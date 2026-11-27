@@ -47,6 +47,7 @@ public class ModLanguageProvider extends LanguageProvider {
         addItem(ModItems.ANVIL_MODULE, "Anvil Module");
         addItem(ModItems.BREWING_MODULE, "Brewing Module");
         addItem(ModItems.EJECTION_MODULE, "Ejection Module");
+        addItem(ModItems.BLOCK_MANIPULATOR_MODULE, "Block Manipulator Module");
         addItem(ModItems.JUKEBOX_MODULE, "Jukebox Module");
         addItem(ModItems.REDSTONE_MODULE, "Redstone Module");
         addItem(ModItems.SIGNAL_SOURCE, "Signal Source");
@@ -130,6 +131,16 @@ public class ModLanguageProvider extends LanguageProvider {
             "Enable verbose debug logging for all machine modules. Generates a large amount of log output — only enable for debugging.");
         add("text.autoconfig.praeteritum_futurum.option.machine.enableDebugLogging.tooltip",
             "Enable verbose debug logging for all machine modules. Generates a large amount of log output — only enable for debugging.");
+        add("text.autoconfig.praeteritum_futurum.option.machine.blockModuleTickRate", "Block Manipulator Tick Rate");
+        add("text.autoconfig.praeteritum_futurum.option.machine.blockModuleTickRate.@",
+            "How many ticks between Block Manipulator operations. Higher values reduce server load but slow operations. Default: 8 ticks.");
+        add("text.autoconfig.praeteritum_futurum.option.machine.blockModuleTickRate.tooltip",
+            "How many ticks between Block Manipulator operations. Higher values reduce server load but slow operations. Default: 8 ticks.");
+        add("text.autoconfig.praeteritum_futurum.option.machine.allowFloatingBlocks", "Allow Floating Blocks");
+        add("text.autoconfig.praeteritum_futurum.option.machine.allowFloatingBlocks.@",
+            "Allow the Block Manipulator to place blocks without valid support. Disabled by default.");
+        add("text.autoconfig.praeteritum_futurum.option.machine.allowFloatingBlocks.tooltip",
+            "Allow the Block Manipulator to place blocks without valid support. Disabled by default.");
 
         // Worldgen category options
         add("text.autoconfig.praeteritum_futurum.option.worldgen.ruinedOutpostSpawnRate", "Ruined Outpost Spawn Rate");

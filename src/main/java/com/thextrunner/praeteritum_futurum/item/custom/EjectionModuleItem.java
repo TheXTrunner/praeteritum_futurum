@@ -148,6 +148,18 @@ public class EjectionModuleItem extends LogisticsModuleItem {
     }
 
     @Override
+    public List<Component> getRedstoneControlTooltip(ItemStack stack) {
+        if (getRedstoneControlMode(stack) != RedstoneControlMode.PULSE) {
+            return super.getRedstoneControlTooltip(stack);
+        }
+        return List.of(
+                Component.literal("Redstone control").withStyle(ChatFormatting.AQUA),
+                Component.literal("Eject on pulse").withStyle(ChatFormatting.LIGHT_PURPLE),
+                Component.literal("Runs one ejection pass when the signal changes from off to on.")
+        );
+    }
+
+    @Override
     public RedstoneControlMode[] getSupportedRedstoneControlModes() {
         return new RedstoneControlMode[]{
                 RedstoneControlMode.IGNORE,

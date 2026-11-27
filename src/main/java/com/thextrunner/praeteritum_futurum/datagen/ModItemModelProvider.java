@@ -108,6 +108,10 @@ public class ModItemModelProvider extends ItemModelProvider {
                 mcLoc("item/generated"))
                 .texture("layer0", modLoc("item/ejection_module"));
 
+        withExistingParent(ModItems.BLOCK_MANIPULATOR_MODULE.getId().getPath(),
+                mcLoc("item/generated"))
+                .texture("layer0", modLoc("item/block_manipulator_module"));
+
         withExistingParent(ModItems.JUKEBOX_MODULE.getId().getPath(),
                 mcLoc("item/generated"))
                 .texture("layer0", modLoc("item/jukebox_module"));

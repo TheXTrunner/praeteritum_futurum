@@ -6,6 +6,7 @@ import com.mojang.logging.LogUtils;
 import com.thextrunner.praeteritum_futurum.block.custom.MachineFrameworkBlock;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.accessor.PistonBlockEntityPatch;
+import com.thextrunner.praeteritum_futurum.gametest.PistonAbortTestFixture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -97,18 +98,33 @@ public abstract class PistonBaseBlockMixin extends DirectionalBlock {
 
         PistonStructureResolver pistonHandler = new PistonStructureResolver(world, pos, dir, extending);
         boolean resolved = pistonHandler.resolve();
-        List<BlockPos> list = resolved ? new ArrayList<>(pistonHandler.getToPush()) : new ArrayList<>();
+        List<BlockPos> resolverPositions = new ArrayList<>(pistonHandler.getToPush());
+        List<BlockPos> list = resolved ? new ArrayList<>(resolverPositions) : new ArrayList<>();
         // Sticky retraction considers the block two spaces ahead separately
         // from the resolver's ordinary push list. Include a machine there so
         // its block entity data follows the pulled block.
         BlockPos stickyPullPos = pos.relative(dir, 2);
-        boolean hasStickyPulledMachine = !extending && isSticky
+        boolean hasDirectStickyPulledMachine = !extending && isSticky
                 && world.getBlockState(stickyPullPos).getBlock() instanceof MachineFrameworkBlock;
-        if (hasStickyPulledMachine
+        if (hasDirectStickyPulledMachine
                 && !list.contains(stickyPullPos)) {
             list.add(stickyPullPos);
             LOGGER.info("[PISTON DEBUG] Added sticky-pulled MachineFrameworkBlock at {}", stickyPullPos);
         }
+        if (!extending && isSticky) {
+            List<BlockPos> stickyRetractionPositions = resolved ? list : new ArrayList<>(resolverPositions);
+            if (hasDirectStickyPulledMachine && !stickyRetractionPositions.contains(stickyPullPos)) {
+                stickyRetractionPositions.add(stickyPullPos);
+            }
+            boolean hasSideBranchMachine = mte_addStickySideBranchMachines(
+                    world, dir, stickyRetractionPositions);
+            if (!resolved && hasSideBranchMachine) {
+                list = stickyRetractionPositions;
+            }
+        }
+        boolean hasStickyPulledMachine = !extending && isSticky && list.stream()
+                .map(world::getBlockState)
+                .anyMatch(state -> state.getBlock() instanceof MachineFrameworkBlock);
         if (!extending && isSticky) {
             LOGGER.info("[PISTON DEBUG] Sticky retract at {}: candidate={}, candidateState={}, resolverPositions={}, finalPositions={}",
                     pos, stickyPullPos, world.getBlockState(stickyPullPos), pistonHandler.getToPush(), list);
@@ -121,6 +137,13 @@ public abstract class PistonBaseBlockMixin extends DirectionalBlock {
                 .map(world::getBlockState)
                 .anyMatch(state -> state.getBlock() instanceof MachineFrameworkBlock);
         if (!hasMachineFramework) {
+            return;
+        }
+
+        List<BlockPos> list3 = resolved ? new ArrayList<>(pistonHandler.getToDestroy()) : List.of();
+        if (!mte_preflightMovement(world, list, list3, dir, extending)) {
+            LOGGER.warn("[PISTON DEBUG] Aborting machine move because a source, destination, or destruction position is unavailable");
+            cir.setReturnValue(false);
             return;
         }
 
@@ -149,7 +172,6 @@ public abstract class PistonBaseBlockMixin extends DirectionalBlock {
             map.put(blockPos2, blockState);
         }
 
-        List<BlockPos> list3 = resolved ? pistonHandler.getToDestroy() : List.of();
         BlockState[] blockStates = new BlockState[list.size() + list3.size()];
         int i = 0;
 
@@ -261,6 +283,59 @@ public abstract class PistonBaseBlockMixin extends DirectionalBlock {
 
         LOGGER.info("[PISTON DEBUG] moveBlocks completed successfully");
         cir.setReturnValue(true);
+    }
+
+    @Unique
+    private static boolean mte_addStickySideBranchMachines(Level world, Direction pistonDirection,
+                                                            List<BlockPos> movingPositions) {
+        List<BlockPos> sideBranchMachines = new ArrayList<>();
+        boolean foundSideBranchMachine = false;
+        for (BlockPos movingPos : new ArrayList<>(movingPositions)) {
+            BlockState movingState = world.getBlockState(movingPos);
+            if (!movingState.is(Blocks.SLIME_BLOCK) && !movingState.is(Blocks.HONEY_BLOCK)) {
+                continue;
+            }
+
+            for (Direction side : Direction.values()) {
+                if (side.getAxis() == pistonDirection.getAxis()) {
+                    continue;
+                }
+                BlockPos sidePos = movingPos.relative(side);
+                if (world.getBlockState(sidePos).getBlock() instanceof MachineFrameworkBlock) {
+                    foundSideBranchMachine = true;
+                    if (!movingPositions.contains(sidePos) && !sideBranchMachines.contains(sidePos)) {
+                        sideBranchMachines.add(sidePos);
+                    }
+                }
+            }
+        }
+        movingPositions.addAll(sideBranchMachines);
+        return foundSideBranchMachine;
+    }
+
+    @Unique
+    private static boolean mte_preflightMovement(Level world, List<BlockPos> movingPositions,
+                                                  List<BlockPos> destructionPositions,
+                                                  Direction pistonDirection, boolean extending) {
+        Direction movementDirection = extending ? pistonDirection : pistonDirection.getOpposite();
+        for (BlockPos sourcePos : movingPositions) {
+            if (!world.hasChunkAt(sourcePos)) {
+                return false;
+            }
+            BlockPos destinationPos = sourcePos.relative(movementDirection);
+            if (PistonAbortTestFixture.isForcedUnloaded(world, destinationPos)
+                    || !world.hasChunkAt(destinationPos)) {
+                return false;
+            }
+        }
+
+        for (BlockPos destructionPos : destructionPositions) {
+            if (PistonAbortTestFixture.isForcedUnloadedDestructionPosition(world, destructionPos)
+                    || !world.hasChunkAt(destructionPos)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

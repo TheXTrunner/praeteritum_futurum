@@ -1,4 +1,4 @@
-package com.thextrunner.praeteritum_futurum.item.custom;
+package com.thextrunner.praeteritum_futurum.blockmanipulator;
 
 import com.mojang.logging.LogUtils;
 import com.thextrunner.praeteritum_futurum.Config;
@@ -148,7 +148,8 @@ public class BlockManipulatorPlacementEngine {
 
         // Scaffolding: special case — allow even if target is not air (stacking on existing scaffolding)
         if (block == Blocks.SCAFFOLDING) {
-            if (tryPlaceScaffolding(level, targetPos, blockStateNbt, blockEntityNbt, itemHandler, invSlot, worldDirection, machineFacing)) {
+            if (BlockManipulatorScaffoldingPlacementEngine.tryPlace(
+                    level, targetPos, itemHandler, invSlot, worldDirection)) {
                 return;
             }
         }
@@ -740,148 +741,6 @@ public class BlockManipulatorPlacementEngine {
         return true;
     }
 
-    /**
-     * Handles scaffolding placement with direction-aware logic.
-     * Vertical output (UP/DOWN): Stack upward, finding the top of existing scaffolding.
-     * Horizontal output: Place in the direction of output, extending horizontally like a player.
-     * If no existing scaffolding, places normally at the target position.
-     */
-    private static boolean tryPlaceScaffolding(
-            Level level,
-            BlockPos targetPos,
-            CompoundTag blockStateNbt,
-            CompoundTag blockEntityNbt,
-            ItemStackHandler itemHandler,
-            int invSlot,
-            Direction worldDirection,
-            Direction machineFacing
-    ) {
-        BlockPos placePos;
-
-        // Vertical output (UP/DOWN): Stack upward behavior
-        if (worldDirection.getAxis().isVertical()) {
-            // Check if scaffolding already exists at the target position — stacking case
-            if (level.getBlockState(targetPos).is(Blocks.SCAFFOLDING)) {
-                BlockPos stackTop = findScaffoldingStackTop(level, targetPos);
-                if (stackTop == null || stackTop.getY() >= level.getMaxBuildHeight() - 1) {
-                    return false;
-                }
-                placePos = stackTop.above();
-            } else {
-                // No scaffolding at target — normal placement
-                placePos = targetPos;
-            }
-        } else {
-            // Horizontal output: Extend in the direction of output, like player placement
-            // Check if scaffolding already exists at the target position
-            if (level.getBlockState(targetPos).is(Blocks.SCAFFOLDING)) {
-                // Find the end of the horizontal scaffolding chain in the output direction
-                BlockPos chainEnd = findScaffoldingChainEnd(level, targetPos, worldDirection);
-                placePos = chainEnd.relative(worldDirection);
-            } else {
-                // No scaffolding at target — normal placement
-                placePos = targetPos;
-            }
-        }
-
-        // Check place position is clear
-        if (!isPositionValidForPlacement(level, placePos, Blocks.SCAFFOLDING)) {
-            return false;
-        }
-        // Calculate distance, excluding the machine block from counting as support
-        BlockPos machinePos = targetPos.relative(worldDirection.getOpposite());
-        int distance = calculateScaffoldingDistance(level, placePos, machinePos);
-        boolean bottom = !level.getBlockState(placePos.below()).is(Blocks.SCAFFOLDING);
-        BlockState placeState = Blocks.SCAFFOLDING.defaultBlockState()
-                .setValue(net.minecraft.world.level.block.ScaffoldingBlock.DISTANCE, distance)
-                .setValue(net.minecraft.world.level.block.ScaffoldingBlock.BOTTOM, bottom);
-        // Apply waterlogging
-        if (placeState.hasProperty(BlockStateProperties.WATERLOGGED)) {
-            FluidState fluidState = level.getFluidState(placePos);
-            placeState = placeState.setValue(BlockStateProperties.WATERLOGGED,
-                    fluidState.is(Fluids.WATER) && fluidState.isSource());
-        }
-
-        if (level.setBlock(placePos, placeState, 3)) {
-            itemHandler.extractItem(invSlot, 1, false);
-            net.minecraft.world.level.block.SoundType soundType = placeState.getSoundType();
-            net.minecraft.sounds.SoundEvent placeSound = soundType.getPlaceSound();
-            if (placeSound != null) {
-                level.playSound(null, placePos, placeSound,
-                        net.minecraft.sounds.SoundSource.BLOCKS, soundType.getVolume(), soundType.getPitch());
-            }
-            return true;
-        }
-        return false;
-    }
-
-    /**
-     * Finds the end of a horizontal scaffolding chain in the given direction.
-     * Starting from the given position, follows scaffolding blocks in the direction
-     * until a non-scaffolding block is found, then returns the last scaffolding position.
-     */
-    private static BlockPos findScaffoldingChainEnd(Level level, BlockPos startPos, Direction direction) {
-        BlockPos current = startPos;
-        while (level.getBlockState(current).is(Blocks.SCAFFOLDING)) {
-            BlockPos next = current.relative(direction);
-            if (!level.getBlockState(next).is(Blocks.SCAFFOLDING)) {
-                break;
-            }
-            current = next;
-        }
-        return current; // Return the last scaffolding block in the chain
-    }
-
-    /**
-     * Finds the top of a scaffolding stack by going up from the given position.
-     * Returns the highest scaffolding position in the stack.
-     */
-    private static BlockPos findScaffoldingStackTop(Level level, BlockPos pos) {
-        BlockPos top = pos;
-        while (level.getBlockState(top).is(Blocks.SCAFFOLDING)) {
-            top = top.above();
-        }
-        return top.below(); // Return the last scaffolding block
-    }
-
-    /**
-     * Calculates the scaffolding DISTANCE property for a position.
-     * Distance is the minimum horizontal distance from a solid supporting block.
-     * Scaffolding can survive up to distance 6 from support.
-     * The machine position is excluded so the machine itself doesn't count as support.
-     */
-    private static int calculateScaffoldingDistance(Level level, BlockPos pos, BlockPos machinePos) {
-        // Check if there's scaffolding below — inherit its distance
-        BlockState below = level.getBlockState(pos.below());
-        if (below.is(Blocks.SCAFFOLDING)) {
-            return below.getValue(net.minecraft.world.level.block.ScaffoldingBlock.DISTANCE);
-        }
-        // Check if there's a solid block below — distance 0 (but not the machine)
-        if (pos.below().equals(machinePos)) {
-            // Machine is below — don't count it as support
-        } else if (below.isSolidRender(level, pos.below()) && below.getBlock() != Blocks.AIR) {
-            return 0;
-        }
-        // Check horizontal directions for nearby scaffolding or solid blocks
-        int minDistance = 7;
-        for (Direction dir : Direction.Plane.HORIZONTAL) {
-            BlockPos adjPos = pos.relative(dir);
-            // Skip the machine's position
-            if (adjPos.equals(machinePos)) {
-                continue;
-            }
-            BlockState adjState = level.getBlockState(adjPos);
-            if (adjState.is(Blocks.SCAFFOLDING)) {
-                int adjDistance = adjState.getValue(net.minecraft.world.level.block.ScaffoldingBlock.DISTANCE);
-                if (adjDistance < minDistance) {
-                    minDistance = adjDistance;
-                }
-            } else if (adjState.isSolidRender(level, adjPos) && adjState.getBlock() != Blocks.AIR) {
-                return 0;
-            }
-        }
-        return Math.min(minDistance + 1, 7);
-    }
 
     /**
      * Handles candle stacking — if a candle already exists at the target position,
@@ -2265,7 +2124,7 @@ public class BlockManipulatorPlacementEngine {
      * Checks if a position is valid for placing the given block.
      * Water sources can be replaced by waterloggable blocks and full collision blocks.
      */
-    private static boolean isPositionValidForPlacement(Level level, BlockPos pos, Block block) {
+    static boolean isPositionValidForPlacement(Level level, BlockPos pos, Block block) {
         BlockState state = level.getBlockState(pos);
         if (state.isAir()) {
             return true;

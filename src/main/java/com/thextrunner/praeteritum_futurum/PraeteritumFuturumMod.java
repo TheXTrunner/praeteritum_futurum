@@ -5,6 +5,7 @@ import com.thextrunner.praeteritum_futurum.block.ModBlocks;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.block.entity.ModBlockEntities;
 import com.thextrunner.praeteritum_futurum.gametest.BlueprintItemGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.BlockManipulatorGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.EjectionModuleGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.MachineFrameworkBlockEntityGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.ModuleMenuProviderGameTests;
@@ -194,6 +195,7 @@ public class PraeteritumFuturumMod {
 
     private void registerGameTests(RegisterGameTestsEvent event) {
         event.register(BlueprintItemGameTests.class);
+        event.register(BlockManipulatorGameTests.class);
         event.register(RedstoneCircuitGameTests.class);
         event.register(ProcessingModuleGameTests.class);
         event.register(EjectionModuleGameTests.class);

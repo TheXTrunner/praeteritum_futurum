@@ -1,4 +1,4 @@
-package com.thextrunner.praeteritum_futurum.item.custom;
+package com.thextrunner.praeteritum_futurum.blockmanipulator;
 
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import net.minecraft.core.BlockPos;
@@ -7,6 +7,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtUtils;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
@@ -16,13 +17,11 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ButtonBlock;
-import net.minecraft.world.level.block.CandleBlock;
 import net.minecraft.world.level.block.RailBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
-import net.minecraft.world.level.block.state.properties.Property;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.ItemStackHandler;
@@ -33,16 +32,16 @@ import java.util.List;
 /**
  * Handles all block breaking logic for the Block Manipulator Module.
  * <p>
- * Breaks blocks instantly (no progress tracking) and stores them in the inventory,
- * preserving block entity data (NBT) for blocks like chests, furnaces, and Machine Framework blocks.
+ * Breaks blocks instantly (no progress tracking) and stores the block's Silk Touch loot
+ * in the inventory, with special preservation for selected block-entity data.
  * <p>
  * Special handling for:
  * <ul>
- *   <li>Stacking blocks (candles, sea pickles, snow, turtle eggs, pink petals) — extracts all stacked items</li>
  *   <li>Kelp columns — breaks the entire column and stores the correct count</li>
  *   <li>Machine Framework blocks — preserves all modules, inventory, and config data</li>
  *   <li>Shulker boxes — preserves contents via CONTAINER component</li>
- *   <li>Beehives/Bee nests — uses Silk Touch to preserve bees</li>
+ *   <li>Beehives/Bee nests — Silk Touch loot preserves bees</li>
+ *   <li>Spawners and trial spawners — preserves block-entity data; budding amethyst is also collectible</li>
  *   <li>Double-height blocks (doors, tall plants) — removes both halves</li>
  *   <li>Beds — removes both head and foot parts</li>
  * </ul>
@@ -52,7 +51,7 @@ public class BlockManipulatorBreakingEngine {
     /**
      * Breaks a block in the world in the given world direction and stores it in a specific inventory slot.
      * Instant break for testing purposes (no progress tracking).
-     * Preserves block entity data (NBT) for blocks like chests, furnaces, and Machine Framework blocks.
+     * Uses vanilla Silk Touch loot, except for the Block Manipulator's explicit pickup exceptions.
      */
     public static void breakBlockInSlot(
             Level level,
@@ -84,35 +83,11 @@ public class BlockManipulatorBreakingEngine {
             return;
         }
 
-        // Get the block and create the drop item
-        // Use getCloneItemStack to get the correct item with block state properties (e.g., facing, axis)
-        ItemStack dropStack = block.getCloneItemStack(level, targetPos, targetState);
+        BlockEntity blockEntityAtPos = level.getBlockEntity(targetPos);
+        List<ItemStack> drops = getSilkTouchDrops(level, block, targetState, targetPos, blockEntityAtPos);
 
-        // For stacking blocks, set the drop count to match the stacking property value
-        // so all stacked items are extracted (e.g., 4 candles drops 4 candle items)
-        if (block instanceof CandleBlock) {
-            int candles = targetState.getValue(CandleBlock.CANDLES);
-            dropStack.setCount(candles);
-        } else if (block instanceof net.minecraft.world.level.block.SeaPickleBlock) {
-            int pickles = targetState.getValue(net.minecraft.world.level.block.SeaPickleBlock.PICKLES);
-            dropStack.setCount(pickles);
-        } else if (block instanceof net.minecraft.world.level.block.SnowLayerBlock) {
-            int layers = targetState.getValue(net.minecraft.world.level.block.SnowLayerBlock.LAYERS);
-            dropStack.setCount(layers);
-        } else if (block instanceof net.minecraft.world.level.block.TurtleEggBlock) {
-            int eggs = targetState.getValue(net.minecraft.world.level.block.TurtleEggBlock.EGGS);
-            dropStack.setCount(eggs);
-        } else if (block instanceof net.minecraft.world.level.block.PinkPetalsBlock) {
-            // Look up flower_amount property by name (Parchment mappings may rename the class field)
-            for (Property<?> prop : targetState.getProperties()) {
-                if (prop.getName().equals("flower_amount") && prop instanceof net.minecraft.world.level.block.state.properties.IntegerProperty) {
-                    dropStack.setCount(targetState.getValue((net.minecraft.world.level.block.state.properties.IntegerProperty) prop));
-                    break;
-                }
-            }
-        } else if (block instanceof net.minecraft.world.level.block.KelpBlock) {
-            // Kelp: in vanilla, breaking the bottom kelp breaks the entire column above.
-            // Count the full column height so we store the correct number of kelp items.
+        // Breaking the bottom kelp breaks the whole column, so collect one item per segment.
+        if (block instanceof net.minecraft.world.level.block.KelpBlock && !drops.isEmpty()) {
             int kelpCount = 1;
             BlockPos checkAbove = targetPos.above();
             while (checkAbove.getY() < level.getMaxBuildHeight()
@@ -120,17 +95,17 @@ public class BlockManipulatorBreakingEngine {
                 kelpCount++;
                 checkAbove = checkAbove.above();
             }
-            dropStack.setCount(kelpCount);
+            drops.get(0).setCount(kelpCount);
         }
 
         // Handle block entity data preservation.
         // - Machine Framework blocks: preserve all data (modules, inventory, config) via CUSTOM_DATA.BlockEntityTag
         // - Shulker boxes: preserve contents via CONTAINER component (vanilla behavior)
-        // - Beehives/Bee nests: use getDrops() with Silk Touch to get the block with bees preserved (vanilla behavior)
-        // - Banners: vanilla destroyBlock() automatically preserves patterns via data components — no custom code needed
+        // - Beehives/Bee nests: Silk Touch loot preserves bees in their item component
+        // - Spawners and trial spawners: preserve their block entity data in the item component
+        // - Banners and similar blocks: rely on their vanilla loot tables to copy data components
         // All other vanilla blocks (chests, furnaces, signs, etc.) behave like normal vanilla block breaking —
         // they drop their contents as item entities and save only the block itself without data.
-        BlockEntity blockEntityAtPos = level.getBlockEntity(targetPos);
         if (blockEntityAtPos instanceof MachineFrameworkBlockEntity machineBe) {
             // Preserve block state (facing, axis, etc.) so the placed block matches the original
             CompoundTag blockStateNbt = NbtUtils.writeBlockState(targetState);
@@ -141,7 +116,12 @@ public class BlockManipulatorBreakingEngine {
                 CompoundTag itemNbt = new CompoundTag();
                 itemNbt.put("BlockState", blockStateNbt);
                 itemNbt.put("BlockEntityTag", blockEntityNbt);
-                dropStack.set(DataComponents.CUSTOM_DATA, CustomData.of(itemNbt));
+                for (ItemStack dropStack : drops) {
+                    if (dropStack.getItem() == block.asItem()) {
+                        dropStack.set(DataComponents.CUSTOM_DATA, CustomData.of(itemNbt));
+                        break;
+                    }
+                }
             }
 
             // Clear the machine framework's inventory to prevent drops when the block is destroyed
@@ -154,20 +134,6 @@ public class BlockManipulatorBreakingEngine {
                 invHandler.setStackInSlot(i, ItemStack.EMPTY);
             }
             machineBe.setChanged();
-        } else if (block == Blocks.BEEHIVE || block == Blocks.BEE_NEST) {
-            // Beehives and bee nests need Silk Touch to preserve bees inside.
-            // Use getDrops() with a Silk Touch tool to simulate Silk Touch breaking.
-            // Create a Silk Touch axe to simulate Silk Touch breaking
-            ItemStack silkTouchTool = new ItemStack(Items.STONE_AXE);
-            silkTouchTool.enchant(level.registryAccess().registryOrThrow(Registries.ENCHANTMENT).getHolder(Enchantments.SILK_TOUCH).orElseThrow(), 1);
-
-            // Get the drops as if broken with Silk Touch
-            // getDrops signature: (BlockState, ServerLevel, BlockPos, BlockEntity, Entity, ItemStack)
-            List<ItemStack> drops = block.getDrops(targetState, (net.minecraft.server.level.ServerLevel) level, targetPos, blockEntityAtPos, null, silkTouchTool);
-            if (!drops.isEmpty()) {
-                // Replace the dropStack with the Silk Touch drop (which has bees preserved)
-                dropStack = drops.get(0);
-            }
         } else if (blockEntityAtPos != null) {
             // Check if this is a shulker box (preserves contents via CONTAINER component)
             if (block instanceof net.minecraft.world.level.block.ShulkerBoxBlock) {
@@ -183,30 +149,40 @@ public class BlockManipulatorBreakingEngine {
                         if (!s.isEmpty()) nonEmptyCount++;
                     }
                     if (nonEmptyCount > 0) {
-                        dropStack.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(inventoryStacks));
+                        for (ItemStack dropStack : drops) {
+                            if (dropStack.getItem() == block.asItem()) {
+                                dropStack.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(inventoryStacks));
+                                break;
+                            }
+                        }
                         // Clear the shulker box inventory to prevent drops when destroyed
                         for (int i = 0; i < itemHandlerCap.getSlots(); i++) {
                             itemHandlerCap.extractItem(i, itemHandlerCap.getStackInSlot(i).getCount(), false);
                         }
                     }
                 }
-            } else {
-                // For other vanilla block entities (chests, furnaces, signs, banners, etc.),
-                // let them drop their contents naturally via destroyBlock() — no data preservation needed.
-                // Banners are handled automatically by vanilla destroyBlock() via data components.
+            } else if (block == Blocks.SPAWNER || block == Blocks.TRIAL_SPAWNER) {
+                for (ItemStack dropStack : drops) {
+                    if (dropStack.getItem() == block.asItem()) {
+                        blockEntityAtPos.saveToItem(dropStack, level.registryAccess());
+                        break;
+                    }
+                }
             }
-        } else {
         }
 
-        // Try to insert into the specific inventory slot
-        ItemStack remainder = itemHandler.insertItem(invSlot, dropStack, false);
-        if (remainder.isEmpty()) {
-        } else {
-            // Inventory slot full — drop the item in the world
-            net.minecraft.world.entity.item.ItemEntity itemEntity = new net.minecraft.world.entity.item.ItemEntity(
-                    level, targetPos.getX() + 0.5, targetPos.getY() + 0.5, targetPos.getZ() + 0.5, remainder
-            );
-            level.addFreshEntity(itemEntity);
+        for (ItemStack dropStack : drops) {
+            if (dropStack.isEmpty()) continue;
+
+            // Try to insert each vanilla loot stack into the configured inventory slot.
+            ItemStack remainder = itemHandler.insertItem(invSlot, dropStack, false);
+            if (!remainder.isEmpty()) {
+                // Inventory slot full — drop the remainder in the world.
+                net.minecraft.world.entity.item.ItemEntity itemEntity = new net.minecraft.world.entity.item.ItemEntity(
+                        level, targetPos.getX() + 0.5, targetPos.getY() + 0.5, targetPos.getZ() + 0.5, remainder
+                );
+                level.addFreshEntity(itemEntity);
+            }
         }
 
         // Destroy the block instantly (drop=false means no block item drop)
@@ -247,5 +223,22 @@ public class BlockManipulatorBreakingEngine {
         }
 
         level.destroyBlock(targetPos, false);
+    }
+
+    private static List<ItemStack> getSilkTouchDrops(Level level, Block block, BlockState state,
+                                                      BlockPos pos, BlockEntity blockEntity) {
+        if (block == Blocks.BUDDING_AMETHYST || block == Blocks.SPAWNER || block == Blocks.TRIAL_SPAWNER) {
+            ItemStack specialPickup = block.getCloneItemStack(level, pos, state);
+            return specialPickup.isEmpty() ? new ArrayList<>() : new ArrayList<>(List.of(specialPickup));
+        }
+
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return new ArrayList<>();
+        }
+
+        ItemStack silkTouchTool = new ItemStack(Items.DIAMOND_PICKAXE);
+        silkTouchTool.enchant(level.registryAccess().registryOrThrow(Registries.ENCHANTMENT)
+                .getHolder(Enchantments.SILK_TOUCH).orElseThrow(), 1);
+        return new ArrayList<>(block.getDrops(state, serverLevel, pos, blockEntity, null, silkTouchTool));
     }
 }

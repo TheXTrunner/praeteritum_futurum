@@ -141,6 +141,25 @@ public class Config {
                 .translation("text.autoconfig.praeteritum_futurum.option.machine.redstoneEvaluationTickRate")
                 .defineInRange("redstoneEvaluationTickRate", 5, 1, 100);
 
+        public static final ModConfigSpec.IntValue BLOCK_MODULE_TICK_RATE = BUILDER
+                .comment(
+                        "How many ticks between Block Manipulator operations",
+                        "Higher values = slower operations but less server load",
+                        "Default: 8",
+                        "Range: 1-100"
+                )
+                .translation("text.autoconfig.praeteritum_futurum.option.machine.blockModuleTickRate")
+                .defineInRange("blockModuleTickRate", 8, 1, 100);
+
+        public static final ModConfigSpec.BooleanValue ALLOW_FLOATING_BLOCKS = BUILDER
+                .comment(
+                        "Allow the Block Manipulator to place blocks without valid support",
+                        "When disabled, blocks that cannot survive at the target position are not placed",
+                        "Default: false"
+                )
+                .translation("text.autoconfig.praeteritum_futurum.option.machine.allowFloatingBlocks")
+                .define("allowFloatingBlocks", false);
+
         static {
             BUILDER.pop();
         }
@@ -273,6 +292,8 @@ public class Config {
         ignore = Machine.ANVIL_MAX_REPAIR_COST;
         ignore = Machine.ENABLE_DEBUG_LOGGING;
         ignore = Machine.REDSTONE_EVALUATION_TICK_RATE;
+        ignore = Machine.BLOCK_MODULE_TICK_RATE;
+        ignore = Machine.ALLOW_FLOATING_BLOCKS;
         ignore = Loot.ENABLE_HUSK_SAND_DROP;
         ignore = Loot.HUSK_SAND_DROP_CHANCE;
         ignore = Loot.HUSK_SAND_DROP_MIN;
@@ -362,5 +383,13 @@ public class Config {
      */
     public static int getRedstoneEvaluationTickRate() {
         return Machine.REDSTONE_EVALUATION_TICK_RATE.get();
+    }
+
+    public static int getBlockModuleTickRate() {
+        return Machine.BLOCK_MODULE_TICK_RATE.get();
+    }
+
+    public static boolean isAllowFloatingBlocks() {
+        return Machine.ALLOW_FLOATING_BLOCKS.get();
     }
 }

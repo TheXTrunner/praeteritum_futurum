@@ -1,37 +1,43 @@
-# Block Manipulator Module — Engine Architecture
+# Block Manipulator Module - Engine Architecture
 
 [Documentation index](README.md) | [Architecture overview](ARCHITECTURE.md)
 
-This guide documents the internal architecture of the Block Manipulator Module, which places and breaks blocks in the world on behalf of a Machine Framework. It explains the three-class design, the placement algorithm, the breaking algorithm, and how to extend the module with new block types.
+This guide documents the internal architecture of the Block Manipulator Module, which places and breaks blocks in the world on behalf of a Machine Framework. It explains the five-class design, the placement algorithm, the breaking algorithm, and how to extend the module with new block types.
 
-## Why Three Classes?
+## Why Five Classes?
 
-The Block Manipulator was originally a single 3,000+ line class. It was refactored into three focused classes to make the code maintainable and extensible:
+The Block Manipulator was originally a single 3,000+ line class. Its active behavior is now separated into five focused classes:
 
-| Class | Lines | Responsibility |
-|---|---|---|
-| `BlockManipulatorModuleItem` | ~530 | Orchestrator: UI, NBT config, tick scheduling, IO/Inventory module discovery |
-| `BlockManipulatorPlacementEngine` | ~2,460 | Placement: smart orientation, block-type-specific placement, state creation |
-| `BlockManipulatorBreakingEngine` | ~250 | Breaking: instant break, NBT preservation, stacking block handling |
+| Class | Responsibility |
+|---|---|
+| `BlockManipulatorModuleItem` | Item behavior: UI, NBT config, redstone control, and tick cadence |
+| `BlockManipulatorProcessingEngine` | Runtime coordination: IO/Inventory discovery and action dispatch |
+| `BlockManipulatorPlacementEngine` | Placement dispatch, smart orientation, and shared placement helpers |
+| `BlockManipulatorScaffoldingPlacementEngine` | Scaffolding-specific stacking, extension, and support calculations |
+| `BlockManipulatorBreakingEngine` | Breaking: drops, block entity data handling, and related-block removal |
 
-The orchestrator knows *when* and *where* to place or break. The engines know *how*.
+The module item owns its configuration and decides when a processing pass is eligible. The processing engine finds adjacent modules and dispatches operations. The placement engines and breaking engine handle world changes.
 
 ## Class Responsibilities
 
-### `BlockManipulatorModuleItem` — Orchestrator
+### `BlockManipulatorModuleItem` - Module Item
 
 The main module item class. It handles:
 
 - **UI rendering**: overlay buttons (U/D/L/R/X), mode cycling, click handling
 - **NBT serialization**: saving and loading `ManipulatorMode` per direction
-- **Tick orchestration**: finding adjacent IO and Inventory modules, dispatching to placement/breaking engines
+- **Redstone and tick cadence**: deciding whether a processing pass is eligible
 - **Tooltip**: showing whether the module is configured
 
-Key method: `processModule()` — runs every tick, finds IO modules, determines world direction, and calls the appropriate engine.
+The `processModule()` hook applies the configured tick rate and passes eligible work to `BlockManipulatorProcessingEngine`.
 
-### `BlockManipulatorPlacementEngine` — Placement
+### `BlockManipulatorProcessingEngine` - Runtime Coordination
 
-All block placement logic lives here. The entry point is `placeBlockFromSlot()`, which:
+Finds adjacent IO and Inventory modules, matches configured inventory modes to IO faces, consumes a queued pulse when a pass can run, and dispatches operations to the placement or breaking engine.
+
+### `BlockManipulatorPlacementEngine` - Placement
+
+Most block placement logic lives here. The entry point is `placeBlockFromSlot()`, which:
 
 1. Extracts block state and block entity NBT from the stored item
 2. Merges CONTAINER data component (vanilla 1.21+ inventory storage) into block entity NBT
@@ -41,21 +47,21 @@ All block placement logic lives here. The entry point is `placeBlockFromSlot()`,
 
 The placement engine contains:
 
-- **15 special-case `tryPlaceX` methods** for block types that need custom logic
+- **Block-specific handlers** for block types that need custom logic; scaffolding is delegated to `BlockManipulatorScaffoldingPlacementEngine`
 - **`trySmartPlacement()`** — the generic placement algorithm with orientation logic
 - **`createPlacementState()`** — creates a `BlockState` with correct properties for a given facing
 - **`getWallVariant()`** — maps floor/ceiling blocks to wall-mounted equivalents
 - **Utility methods**: `canBlockSurvive()`, `isPositionValidForPlacement()`, `getWallPlacementDirections()`
 
-### `BlockManipulatorBreakingEngine` — Breaking
+### `BlockManipulatorBreakingEngine` - Breaking
 
 All block breaking logic lives here. The entry point is `breakBlockInSlot()`, which:
 
-1. Gets the block's clone item stack (preserving block state properties)
-2. Adjusts the drop count for stacking blocks (candles, sea pickles, snow, etc.)
-3. Preserves block entity data for Machine Framework blocks, shulker boxes, and beehives
-4. Inserts the item into the inventory slot
-5. Destroys the block and any related blocks (double-height halves, kelp columns)
+1. Gets the block's loot using a Silk Touch tool, except for explicit pickup exceptions
+2. Preserves Machine Framework data, shulker contents, and spawner data where required
+3. Inserts each loot stack into the configured inventory slot and drops any overflow
+4. Removes related blocks such as the other half of a door or bed
+5. Counts a kelp column as one stack with the corresponding item count
 
 ## Placement Algorithm
 
@@ -104,13 +110,15 @@ Creates a `BlockState` with the correct properties for a given facing direction:
 
 | Block type | Behavior |
 |---|---|
-| Bedrock, barrier, portal frames | Skipped — cannot be broken |
-| Redstone components | Skipped — belong in Redstone Module |
-| Stacking blocks | Extracts all stacked items (candles ×4, snow ×8, etc.) |
-| Kelp | Breaks entire column, stores correct count |
-| Machine Framework | Preserves all modules, inventory, config via CUSTOM_DATA |
-| Shulker boxes | Preserves contents via CONTAINER component |
-| Beehives/nests | Uses Silk Touch simulation to preserve bees |
+| Bedrock, barrier, portal blocks, portal frames | Skipped |
+| Redstone components | Skipped; these are handled by the Redstone Module |
+| Other blocks | Uses the block's Silk Touch loot-table result |
+| Kelp | Breaks the column and stores the number of kelp segments |
+| Machine Framework | Preserves block state and machine data via `CUSTOM_DATA` |
+| Shulker boxes | Preserves contents via the `CONTAINER` component |
+| Beehives and bee nests | Uses Silk Touch loot so the bee data is retained by vanilla loot behavior |
+| Spawners and trial spawners | Explicitly collectible; block entity data is saved to the item |
+| Budding amethyst | Explicit pickup exception despite its vanilla no-drop loot |
 | Double-height blocks | Removes both halves |
 | Beds | Removes both head and foot parts |
 
@@ -189,15 +197,7 @@ private static boolean tryPlaceNewBlockType(
 
 ### Step 4: Handle Breaking (if needed)
 
-If the new block type has special breaking behavior (stacking, multi-block, etc.), add handling in `BlockManipulatorBreakingEngine.breakBlockInSlot()`:
-
-```java
-// For stacking blocks, set the drop count to match the stacking property
-if (block instanceof NewBlockType) {
-    int count = targetState.getValue(NewBlockType.COUNT_PROPERTY);
-    dropStack.setCount(count);
-}
-```
+Breaking normally follows that block's Silk Touch loot table. Add a special case to `BlockManipulatorBreakingEngine.breakBlockInSlot()` only when the module intentionally needs behavior beyond those drops, such as a pickup exception or custom block-entity data preservation.
 
 ### Step 5: Document the New Block Type
 
@@ -228,12 +228,13 @@ Currently, block breaking is instant (no progress tracking). Adding progress tra
 
 ### Block Entity Data for Vanilla Blocks
 
-Currently, only Machine Framework blocks, shulker boxes, and beehives preserve block entity data. Extending this to all vanilla block entities (chests, furnaces, signs, etc.) would make the module a complete block cloning tool.
+Vanilla Silk Touch loot determines which block data is retained in ordinary drops. The Block Manipulator adds explicit preservation for Machine Framework blocks, shulker boxes, spawners, and trial spawners; other block entities are not copied generically.
 
 ## Related Files
 
 - `BlockManipulatorModuleItem.java` — Orchestrator class
 - `BlockManipulatorPlacementEngine.java` — Placement engine
+- `BlockManipulatorScaffoldingPlacementEngine.java` — Scaffolding placement helper engine
 - `BlockManipulatorBreakingEngine.java` — Breaking engine
 - `IoModuleItem.java` — IO module configuration
 - `InventoryModuleItem.java` — Inventory module configuration

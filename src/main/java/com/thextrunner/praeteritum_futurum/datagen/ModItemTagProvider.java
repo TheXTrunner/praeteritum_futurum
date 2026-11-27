@@ -46,6 +46,7 @@ public class ModItemTagProvider extends ItemTagsProvider {
                 ModItems.ANVIL_MODULE.get(),
                 ModItems.BREWING_MODULE.get(),
                 ModItems.EJECTION_MODULE.get(),
+                ModItems.BLOCK_MANIPULATOR_MODULE.get(),
                 ModItems.JUKEBOX_MODULE.get(),
                 ModItems.REDSTONE_MODULE.get()
         );
@@ -71,6 +72,7 @@ public class ModItemTagProvider extends ItemTagsProvider {
                 ModItems.ANVIL_MODULE.get(),
                 ModItems.BREWING_MODULE.get(),
                 ModItems.EJECTION_MODULE.get(),
+                ModItems.BLOCK_MANIPULATOR_MODULE.get(),
                 ModItems.JUKEBOX_MODULE.get(),
                 ModItems.REDSTONE_MODULE.get()
         );

@@ -186,7 +186,7 @@ public class BaseModuleItem extends Item implements IItemHandlerModule {
             case IGNORE -> "Always run";
             case HIGH -> "Run when powered";
             case LOW -> "Run when unpowered";
-            case PULSE -> "Eject on pulse";
+            case PULSE -> "Activate on pulse";
         };
         ChatFormatting color = switch (mode) {
             case IGNORE -> ChatFormatting.YELLOW;
@@ -198,7 +198,7 @@ public class BaseModuleItem extends Item implements IItemHandlerModule {
                 Component.literal("Redstone control").withStyle(ChatFormatting.AQUA),
                 Component.literal(label).withStyle(color),
                 Component.literal(mode == RedstoneControlMode.PULSE
-                                ? "Runs one ejection pass when the signal changes from off to on."
+                                ? "Runs one operation when the signal changes from off to on."
                                 : "Uses the strongest enabled I/O input or adjacent redstone-module border.")
                         .withStyle(ChatFormatting.GRAY),
                 Component.literal("Click to cycle; Shift-click to cycle backward")

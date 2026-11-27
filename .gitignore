@@ -48,3 +48,5 @@ repo/
 
 ### Local development notes ###
 /.github/DEVELOPMENT.md
+/.junie/
+/src/generated/

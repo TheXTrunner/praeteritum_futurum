@@ -67,6 +67,7 @@ public class ModCreativeTabs {
                         output.accept(ModItems.ANVIL_MODULE.get());
                         output.accept(ModItems.BREWING_MODULE.get());
                         output.accept(ModItems.EJECTION_MODULE.get());
+                        output.accept(ModItems.BLOCK_MANIPULATOR_MODULE.get());
                         output.accept(ModItems.JUKEBOX_MODULE.get());
                         output.accept(ModItems.REDSTONE_MODULE.get());
                         output.accept(ModItems.SIGNAL_SOURCE.get());

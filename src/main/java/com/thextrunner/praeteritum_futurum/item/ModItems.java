@@ -235,6 +235,9 @@ public class ModItems {
     public static final DeferredItem<EjectionModuleItem> EJECTION_MODULE =
             ITEMS.registerItem("ejection_module", EjectionModuleItem::new);
 
+    public static final DeferredItem<BlockManipulatorModuleItem> BLOCK_MANIPULATOR_MODULE =
+            ITEMS.registerItem("block_manipulator_module", BlockManipulatorModuleItem::new);
+
     /**
      * Jukebox Module — plays music discs held in its own inventory slot.
      * The module slot holds a single disc; placing a disc starts playback,
