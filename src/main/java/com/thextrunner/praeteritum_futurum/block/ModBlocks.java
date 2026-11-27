@@ -1,5 +1,6 @@
 package com.thextrunner.praeteritum_futurum.block;
 
+import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.block.custom.MachineFrameworkBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockBehaviour;
@@ -23,12 +24,6 @@ public class ModBlocks {
     // It's tied to our mod ID so all registered blocks get the "praeteritum_futurum:" prefix.
     public static final DeferredRegister.Blocks BLOCKS =
             DeferredRegister.createBlocks(PraeteritumFuturumMod.MODID);
-
-    // ITEMS register is kept here alongside BLOCKS for convenience — block items
-    // (the pickable forms of blocks) are registered in ModItems, but they reference
-    // the DeferredBlock handles defined here.
-    public static final DeferredRegister.Items ITEMS =
-            DeferredRegister.createItems(PraeteritumFuturumMod.MODID);
 
     /**
      * Salvage Framing — a basic decorative/structural block that drops the resource.
@@ -77,6 +72,23 @@ public class ModBlocks {
                                     .mapColor(MapColor.METAL)
                                     .destroyTime(3.5f)
                                     .requiresCorrectToolForDrops()
+                    )
+            );
+
+    /**
+     * Scrap Block — the block form of Salvage Scrap.
+     * <p>
+     * Crafted from 9 Salvage Scrap (reversible). In the redstone circuit grid,
+     * it acts as a WALL component — a solid block that can be powered by adjacent
+     * redstone, enabling torch inversion circuits.
+     */
+    public static final DeferredBlock<Block> SCRAP_BLOCK =
+            BLOCKS.register(
+                    "scrap_block",
+                    () -> new Block(
+                            BlockBehaviour.Properties.of()
+                                    .mapColor(MapColor.METAL)
+                                    .destroyTime(2.0f)
                     )
             );
 }

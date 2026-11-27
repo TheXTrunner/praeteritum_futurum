@@ -1,7 +1,7 @@
 package com.thextrunner.praeteritum_futurum.item;
 
+import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.block.ModBlocks;
-import com.thextrunner.praeteritum_futurum.item.AnomalyCompassItem;
 import com.thextrunner.praeteritum_futurum.item.custom.*;
 import net.minecraft.world.item.*;
 import net.neoforged.bus.api.IEventBus;
@@ -117,6 +117,15 @@ public class ModItems {
             );
 
     /**
+     * Scrap Block BlockItem — the pickable form of the Scrap Block.
+     * In the redstone circuit grid, it acts as a WALL component.
+     */
+    public static final DeferredItem<BlockItem> SCRAP_BLOCK_ITEM =
+            ITEMS.registerSimpleBlockItem("scrap_block",
+                    ModBlocks.SCRAP_BLOCK
+            );
+
+    /**
      * Yool — a special tool. Uses YoolItem for custom right-click behavior with the machine framework
      * Stacks to 1.
      */
@@ -163,6 +172,20 @@ public class ModItems {
             ITEMS.registerItem("smelting_module", SmeltingModuleItem::new);
 
     /**
+     * Blast Module — adds blast furnace smelting capability to the machine.
+     * Smelts ores and metals faster than the Smelting Module (100 ticks instead of 200).
+     */
+    public static final DeferredItem<BlastModuleItem> BLAST_MODULE =
+            ITEMS.registerItem("blast_module", BlastModuleItem::new);
+
+    /**
+     * Smoker Module — adds smoker cooking capability to the machine.
+     * Cooks food items faster than the Smelting Module (100 ticks instead of 200).
+     */
+    public static final DeferredItem<SmokerModuleItem> SMOKER_MODULE =
+            ITEMS.registerItem("smoker_module", SmokerModuleItem::new);
+
+    /**
      * Stonecutter Module — adds stonecutter processing to the machine.
      * Can cut stone, stone bricks, glass, and other stonecutter-compatible materials.
      */
@@ -182,6 +205,58 @@ public class ModItems {
      */
     public static final DeferredItem<GrindstoneModuleItem> GRINDSTONE_MODULE =
             ITEMS.registerItem("grindstone_module", GrindstoneModuleItem::new);
+
+    /**
+     * Cartography Module — adds cartography table functionality to the machine.
+     * Can clone maps, scale maps, and create maps.
+     */
+    public static final DeferredItem<CartographyModuleItem> CARTOGRAPHY_MODULE =
+            ITEMS.registerItem("cartography_module", CartographyModuleItem::new);
+
+    /**
+     * Anvil Module — adds anvil functionality to the machine.
+     * Can repair items and combine enchanted items.
+     */
+    public static final DeferredItem<AnvilModuleItem> ANVIL_MODULE =
+            ITEMS.registerItem("anvil_module", AnvilModuleItem::new);
+
+    /**
+     * Brewing Module — adds brewing stand functionality to the machine.
+     * Can brew potions using Blaze Powder as fuel and various ingredients.
+     */
+    public static final DeferredItem<BrewingModuleItem> BREWING_MODULE =
+            ITEMS.registerItem("brewing_module", BrewingModuleItem::new);
+
+    /**
+     * Ejection Module — adds dispenser/dropper functionality to the machine.
+     * Can dispense items (arrows, snowballs, seeds, etc.) with smart dispenser behavior
+     * or simply drop them as entity drops (dropper behavior).
+     */
+    public static final DeferredItem<EjectionModuleItem> EJECTION_MODULE =
+            ITEMS.registerItem("ejection_module", EjectionModuleItem::new);
+
+    /**
+     * Jukebox Module — plays music discs held in its own inventory slot.
+     * The module slot holds a single disc; placing a disc starts playback,
+     * removing it stops. Adjacent IO modules auto-feed discs from external
+     * inventories in queue or shuffle mode.
+     */
+     public static final DeferredItem<JukeboxModuleItem> JUKEBOX_MODULE =
+             ITEMS.registerItem("jukebox_module", JukeboxModuleItem::new);
+
+    /**
+     * Redstone Module — a 9×6 grid that simulates a single layer of vanilla redstone.
+     * Players place redstone components (dust, repeaters, comparators, torches, levers,
+     * redstone blocks) to build custom logic circuits inside the machine framework.
+     */
+    public static final DeferredItem<RedstoneModuleItem> REDSTONE_MODULE =
+            ITEMS.registerItem("redstone_module", RedstoneModuleItem::new);
+
+    /** Configurable 0-15 source component used in the redstone grid. */
+    public static final DeferredItem<Item> SIGNAL_SOURCE = ITEMS.registerSimpleItem(
+            "signal_source",
+            new Item.Properties()
+    );
 
     /**
      * Blueprint — a utility item that copies the entire configuration of one Machine Framework

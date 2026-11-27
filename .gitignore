@@ -1,5 +1,5 @@
 ### Gradle ###
-.gradle
+.gradle/
 build/
 !gradle/wrapper/gradle-wrapper.jar
 !**/src/**/build/
@@ -11,7 +11,6 @@ build/
 *.ipr
 out/
 !**/src/**/out/
-
 .run/
 
 ### Eclipse ###
@@ -32,10 +31,20 @@ bin/
 ### Mac OS ###
 .DS_Store
 
+### Python ###
+.venv/
+
+### Junie AI ###
+/.junie/
+
 ### Minecraft Modding ###
 run/
 !**/src/**/run/
 run-gametest/
+src/generated/
 **/src/generated/**/.cache/
 repo/
 !**/src/**/repo/
+
+### Local development notes ###
+/.github/DEVELOPMENT.md

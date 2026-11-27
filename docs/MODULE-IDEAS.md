@@ -1,18 +1,48 @@
-# Deferred Module Ideas
+# Module Roadmap
 
-These are proposals, not implemented features. Check the [project README](../README.md) for the current feature overview, or return to the [documentation index](README.md).
-
-Modules planned for future implementation, organized by release timeline.
+This page tracks proposed module work. The Redstone Module and its current circuit behavior are implemented; see [REDSTONE-MODULE.md](REDSTONE-MODULE.md) for the developer reference. The circuit model is internal, and custom redstone component registration is not currently an add-on API.
 
 ---
 
-# Vanilla Modules (Upcoming — pre 1.0.0)
+## Implemented on Dev (New Engine System)
+
+These features are implemented on the dev branch and form a separate engine system for block manipulation and piston movement. Work on this system is paused temporarily but ongoing.
+
+### Block Manipulator Module
+
+**Summary:** Places and breaks blocks in the world with smart orientation and NBT data preservation.
+
+**Implemented mechanics:**
+- Per-direction mode configuration: DISABLED, PLACE, or BREAK
+- Smart block placement with automatic orientation detection
+- NBT data preservation when breaking and placing blocks
+- Integration with IO module for block input/output routing
+- Support for double-height blocks
+- Excludes redstone components from placement
+
+**Notes:** Part of the new engine system. Future documentation on this feature underway.
+
+### Piston Module
+
+**GitHub Issue:** [#8](https://github.com/TheXTrunner/praeteritum_futurum/issues/8)
+
+**Summary:** Lets the machine push or pull blocks in the world.
+
+**Implemented mechanics:**
+- Highly configurable push/pull behavior.
+- Block entities can be pushed.
+
+**Notes:** Part of the new engine system. High complexity but now possible.
+
+---
+
+## Vanilla Modules (Upcoming, pre 1.0.0)
 
 These modules automate existing vanilla Minecraft mechanics and are planned for upcoming builds.
 
-## Trader Module
+### Trader Module
 
-**GitHub Issue:** #12
+**GitHub Issue:** [#12](https://github.com/TheXTrunner/praeteritum_futurum/issues/12)
 
 **Summary:** Configurable module that inputs emeralds and outputs traded items.
 
@@ -21,11 +51,11 @@ These modules automate existing vanilla Minecraft mechanics and are planned for 
 - Detects a job station through an IO slot or adjacent module acting as a station.
 - Allows rerolling trades with a single button.
 
-**Notes:** Complex implementation — requires villager capture mechanics and job station detection.
+**Notes:** Complex implementation, requires villager capture mechanics and job station detection.
 
-## Crafter Module
+### Crafter Module
 
-**GitHub Issue:** #9
+**GitHub Issue:** [#9](https://github.com/TheXTrunner/praeteritum_futurum/issues/9)
 
 **Summary:** Automates the auto-crafting behavior of vanilla Crafter blocks.
 
@@ -34,31 +64,10 @@ These modules automate existing vanilla Minecraft mechanics and are planned for 
 - May include filtering for inputs and outputs.
 - Will likely require a custom UI.
 
-## Piston Module
 
-**GitHub Issue:** #8
+### More Logistic Modules
 
-**Summary:** Lets the machine push or pull blocks in the world.
-
-**Proposed mechanics:**
-- Highly configurable push/pull behavior.
-- ~~Needs to determine whether pushing/pulling block entities is possible in Java.~~ They can be pushed now.
-
-**Notes:** High complexity but it is possible now!.
-
-## Redstone Logic Modules
-
-**GitHub Issue:** #7
-
-**Summary:** Add redstone modules to tie together modules with redstone logic and custom circuits.
-
-**Proposed mechanics:**
-- Interface with processing modules and IO modules.
-- Create redstone logic on block faces and within the grid itself.
-
-## More Logistic Modules
-
-**GitHub Issue:** #6
+**GitHub Issue:** [#6](https://github.com/TheXTrunner/praeteritum_futurum/issues/6)
 
 **Summary:** Modules to handle liquids, piping of items and liquids, and advanced IO/Filter modules.
 
@@ -67,22 +76,19 @@ These modules automate existing vanilla Minecraft mechanics and are planned for 
 - Liquid handling and piping.
 - Advanced filtering beyond the current Filter module.
 
-## Dispenser/Dropper Module
+#### Entity Inventory Detection
 
-**Summary:** Makes the machine act as a vanilla Dispenser or Dropper, projecting items from adjacent inventory slots.
+**Summary:** Allow IO modules to detect and interact with entity inventories (e.g., minecarts with chests, hoppers on minecarts) in addition to block inventories.
 
 **Proposed mechanics:**
-- Uses adjacent IO/INPUT slots as the source of items to dispense.
-- Projects items (arrows, snowballs, eggs, firework rockets, etc.) in the direction configured via an adjacent IO module or the module's face setting.
-- Dispenser variant can also place blocks, activate levers/buttons, and harvest crops (vanilla dispenser behavior).
-- Dropper variant simply drops items as entity drops in the target direction.
-- Tick rate or activation can be tied to redstone signals or a configurable delay.
+- IO modules query entity capabilities at adjacent positions, not just block capabilities.
+- Supports minecarts with chests, hoppers on minecarts, and other entity inventories.
 
-**Notes:** Vanilla behavior only — no custom projectiles or enhanced range. The module could be a single item that toggles between Dispenser and Dropper modes via the config slot.
+**Notes:** IO modules will query entity capabilities at adjacent positions in addition to block capabilities, requiring changes to the existing adjacency detection logic.
 
-## Fluid/Block Interaction Module
+### Fluid/Block Interaction Module
 
-**GitHub Issue:** #14
+**GitHub Issue:** [#14](https://github.com/TheXTrunner/praeteritum_futurum/issues/14)
 
 **Summary:** A module that creates products from the mix of fluids and blocks.
 
@@ -90,20 +96,53 @@ These modules automate existing vanilla Minecraft mechanics and are planned for 
 - Pulls fluids from tank modules to interact with items in inventory slots.
 - Examples: lava + water = obsidian, water + blue ice = packed ice, etc.
 - Cobblestone generator automation.
+- Infinite water source.
+- Lava generator (dripstone interaction)
 
-# Non-Vanilla Modules (Post 1.0.0)
+### Apiary Module
+
+**GitHub Issue:** [#17](https://github.com/TheXTrunner/praeteritum_futurum/issues/17)
+
+**Summary:** Converts a bee hive block into an automated honey harvesting system.
+
+**Proposed mechanics:**
+- Places a bee hive block as part of the module structure.
+- Uses adjacent IO module output faces to determine where bees spawn and pop off from.
+- Handles full hive load automatically: the module manages bee population internally.
+- **Honey harvesting:** Input an empty bottle, output a honey bottle.
+- **Wax harvesting:** Input scissors (consumes durability), output wax (honeycomb block or wax item).
+
+**Notes:** Needs to determine how to handle bee spawning and hive fullness detection. The module should prevent bees from leaving the hive structure and manage the pollination cycle internally.
+
+### Note Block Module 🔴
+
+**GitHub Issue:** [#19](https://github.com/TheXTrunner/praeteritum_futurum/issues/19)
+
+**Summary:** Automates note block music playing, allowing machines to play melodies via configured sequences.
+
+**Proposed mechanics:**
+- Related to [#16](https://github.com/TheXTrunner/praeteritum_futurum/issues/16) (Jukebox Module, released v0.1.3)
+- Note blocks have 12 pitches + 15 instrument types: UI for configuring sequences will need to be intuitive
+- How does a player input a melody? (e.g., a "score" item, a config screen with a piano roll, or detecting adjacent note block patterns?)
+- Does the module physically place note blocks, or simulate the sound server-side?
+- Tempo/rate control: how fast does it cycle through notes?
+- Can multiple Note Block modules sync to play harmonies?
+
+**Notes:** Will hook into the Redstone Module's circuit system (🔴) for programmable melody sequences. Note blocks are a vanilla Minecraft mechanic.
+
+## Non-Vanilla Modules (Post 1.0.0)
 
 These modules require new items, non-vanilla mechanics, or custom design beyond what vanilla Minecraft provides.
 
-## Fletching Module
+### Fletching Module
 
-**GitHub Issue:** #13
+**GitHub Issue:** [#13](https://github.com/TheXTrunner/praeteritum_futurum/issues/13)
 
 **Summary:** Streamlines the creation of arrows and tipped arrows.
 
 **Proposed mechanics:**
 - Inputs materials or potions (as fuel/charge) and outputs arrows/tipped arrows.
-- Needs non-vanilla design — vanilla fletching table has no meaningful use beyond villager trading.
+- Needs non-vanilla design, vanilla fletching table has no meaningful use beyond villager trading.
 
 **Ideas for non-vanilla extensions:**
 - Bulk arrow crafting with custom recipes (e.g., tipped arrows from potions + feathers)
@@ -111,9 +150,9 @@ These modules require new items, non-vanilla mechanics, or custom design beyond 
 - Custom arrow types (explosive, piercing, etc.) if other mods add them
 - Feather/stick processing (splitting, sharpening)
 
-## Smithing Table
+### Smithing Table
 
-**Summary:** Deferred — niche use case.
+**Summary:** Deferred, niche use case.
 
 **Reason:** Players only use the Smithing Table a couple of times per playthrough (diamond to netherite upgrade, occasional armor trims). Not worth automating unless given additional uses.
 
@@ -121,24 +160,23 @@ These modules require new items, non-vanilla mechanics, or custom design beyond 
 - Custom upgrade materials beyond netherite
 - Modular armor enhancement system
 - Tool/weapon upgrade paths (e.g., adding enchantment-like properties through materials)
-- If the mod adds new armor tiers or materials, Smithing Table becomes more relevant
+- Future new armor tiers or materials?
 
-## Block Placer / Block Breaker Module
+### RC Module (Remote Signal) 🔴
 
-**GitHub Issue:** #10
-
-**Summary:** Places and breaks blocks in the world for structure building automation.
+**Summary:** A module that enables remote signal activation without physical connections.
 
 **Proposed mechanics:**
-- Places/breaks blocks according to adjacent IO slots.
-- Inputs or outputs items in adjacent inventory slots.
-- Pairs well with Piston modules for structure building.
+- Two RC modules can be paired to transmit signals across distance without wire.
+- Frequency-based channels allow multiple pairs to operate independently.
+- Supports both momentary (pulse) and toggle (latch) signal modes.
+- Configurable range limit for balance.
 
-**Notes:** Should be released in its own update alongside Piston modules.
+**Notes:** Will hook into the Redstone Module's circuit system (🔴) for signal transmission logic. Pairing and frequency channel state will need to be stored per-module.
 
-## Woodcutter Module
+### Woodcutter Module
 
-**GitHub Issue:** #11
+**GitHub Issue:** [#11](https://github.com/TheXTrunner/praeteritum_futurum/issues/11)
 
 **Summary:** Converts logs into stripped logs and planks into decorative wood variants.
 
@@ -146,20 +184,32 @@ These modules require new items, non-vanilla mechanics, or custom design beyond 
 - Acts as a dedicated wood-based stonecutter.
 - Custom recipes for streamlining wood building blocks.
 
-## Loom Module (Non-Vanilla)
+### Loom Module (Non-Vanilla)
 
 **Summary:** Cross-color banner copier that consumes a custom fuel item.
 
-**Reason:** Vanilla already supports banner copying (same base color), so a simple Loom module offers little value.
+**Proposed mechanics:**
+- **Color Mix item:** crafted from primary color dyes, acts as fuel for the module.
+- **Center config slot:** holds the source banner (blueprint with patterns to copy).
+- **Input slot:** accepts blank banners of any base color.
+- **Output slot:** produces an exact clone of the source banner in the input banner's base color.
+- **Fuel consumption:** each copy consumes Color Mix, scaling with pattern count.
 
-**Design:**
-- **Color Mix item** — crafted by combining all three primary color dyes (red, blue, yellow/lime), acting like a printer cartridge. This is the fuel for the module.
-- **Center config slot** — holds the source banner (the blueprint with patterns to copy).
-- **Input slot** — accepts blank banners of *any* base color.
-- **Output slot** — produces an exact clone of the source banner, but in the base color of the input blank banner.
-- **Fuel consumption** — each copy consumes a portion of the Color Mix stack. The amount consumed could scale with the number of patterns on the source banner.
+**Notes:** Color Mix fuel consumption will scale with the number of patterns on the source banner, similar to how the Smelting module tracks fuel levels.
 
-**Implementation notes:**
-- Requires a new item (Color Mix) with its own texture, recipe, and registration.
-- The module needs to read `DataComponents.BANNER_PATTERNS` from the source banner and apply it to a new banner of a different base color. This requires creating a `BannerPatternLayers` instance from the source's patterns, which is not directly accessible in NeoForge 1.21.1 — may need reflection or a workaround similar to the Brewing module's hardcoded approach.
-- The overlay should show a fuel bar for the Color Mix level, similar to the Smelting module.
+### Grinder Module
+
+**Summary:** A module that attacks entities in the world based on IO module direction, functioning as an automated entity damager.
+
+**Proposed mechanics:**
+- Uses adjacent IO module output faces to determine which direction(s) to target entities.
+- Detects entities within range and deals damage at a configurable tick rate.
+- Damaged entities drop XP orbs, which the machine collects into its internal inventory.
+
+**Open design questions:**
+- **Damage scaling:** Fixed per hit, fuel-based, grid-scaling, or config-item-based?
+- **XP capture:** From damage or kills only? Stored as XP bottles or custom item? Output to enchanting module?
+- **Targeting rules:** All entities, hostile only, passive only, or filter-configurable?
+- **Range and rate:** Configurable or fixed to prevent performance issues?
+
+**Notes:** Entity detection and damage logic will need to respect server tick rates and spawn lag limits to avoid performance issues.

@@ -3153,7 +3153,7 @@ ModRecipeSerializers.register(modEventBus);
 
 ### 4. Create the Recipe File
 
-Lastly, just add the single static recipe definition at: `src/main/resources/data/praeteritum_futurum/recipe/module_cleaning.json`
+Lastly, just add the single static recipe definition at: `../src/main/resources/data/praeteritum_futurum/recipe/data_cleaning.json`
 
 ```json
 {
@@ -4088,7 +4088,7 @@ That error happens because your project is stored on a secondary drive or partit
 To fix it instantly, run the exact command Git suggested right there in your terminal:
 
 ```powershell
-git config --global --add safe.directory E:/Projects/praeteritum_futurum
+git config --global --add safe.directory PROJECT_ROOT
 ```
 
 After running that, execute the sequence again:

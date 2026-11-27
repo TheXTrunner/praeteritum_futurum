@@ -1,8 +1,13 @@
 {
   "homepage": "https://github.com/TheXTrunner/praeteritum_futurum",
-  "promos": {
-    "1.21.1-latest": "0.1.1",
-    "1.21.1-recommended": "0.1.1"
+  "1.21.1": {
+    "0.1.1": "See the full changelog: https://github.com/TheXTrunner/praeteritum_futurum/blob/main/CHANGELOG.md#011",
+    "0.1.2": "See the full changelog: https://github.com/TheXTrunner/praeteritum_futurum/blob/main/CHANGELOG.md#012",
+    "0.1.3": "See the full changelog: https://github.com/TheXtrunner/praeteritum_futurum/blob/main/CHANGELOG.md#013",
+    "0.2.0": "See the full changelog: https://github.com/TheXtrunner/praeteritum_futurum/blob/main/CHANGELOG.md#020"
   },
-  "refreshed": 20261029
+  "promos": {
+    "1.21.1-latest": "0.2.0",
+    "1.21.1-recommended": "0.2.0"
+  }
 }
