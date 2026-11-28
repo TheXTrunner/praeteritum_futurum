@@ -6,8 +6,8 @@ This folder contains technical documentation for contributors and third-party mo
 
 | Audience | Location | Content |
 |---|---|---|
-| **Players** | [GitHub Wiki](https://github.com/TheXTrunner/praeteritum_futurum/wiki) | Getting started, module reference, redstone guide, quick start |
-| **Contributors and code readers** | `docs/` (this folder) | Code architecture, API reference, redstone implementation, internal roadmap |
+| **Players** | [GitHub Wiki](https://github.com/TheXTrunner/praeteritum_futurum/wiki) | Getting started, module reference, Block Manipulator and redstone guides |
+| **Contributors and code readers** | `docs/` (this folder) | Code architecture, API reference, implementation guides, test scenarios, internal ideas |
 | **Third-party modders** | `docs/MODULE-API-GUIDE.md` | Full API guide for creating custom modules |
 
 ## Files in This Folder
@@ -15,14 +15,17 @@ This folder contains technical documentation for contributors and third-party mo
 | File | Purpose |
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Code-oriented map: package structure, class relationships, runtime behavior |
+| [BLOCK-MANIPULATOR-ENGINE.md](BLOCK-MANIPULATOR-ENGINE.md) | Block Manipulator placement and breaking architecture, compatibility limits, and extension guidance |
 | [MODULE-API-GUIDE.md](MODULE-API-GUIDE.md) | Step-by-step guide for third-party modders creating custom modules |
 | [MODULE-IDEAS.md](MODULE-IDEAS.md) | Internal roadmap of planned modules (not public-facing) |
+| [PISTON_TEST_SCENARIOS.md](PISTON_TEST_SCENARIOS.md) | Manual and GameTest scenarios for piston, machine movement, and simulation-distance behavior |
+| [PISTON_TROUBLESHOOTING.md](PISTON_TROUBLESHOOTING.md) | Piston and IO troubleshooting, known behavior, and diagnostic log interpretation |
 | [REDSTONE-MODULE.md](REDSTONE-MODULE.md) | Redstone circuit system: architecture, components, signal propagation, and UI |
-| [REDSTONE-TESTS.md](REDSTONE-TESTS.md) | Player playtest scenarios, edge-case checks, and issue-reporting guidance |
+| [REDSTONE-TESTS.md](REDSTONE-TESTS.md) | Redstone validation scenarios and edge-case checks for contributors |
 
 ## Contributor Workflow
 
 1. Read the [project README](../README.md) for the mod overview.
 2. Follow [CONTRIBUTING.md](../CONTRIBUTING.md) to set up, build, and run the project.
-3. Open [ARCHITECTURE.md](ARCHITECTURE.md) to locate the code you need to change.
+3. Open [ARCHITECTURE.md](ARCHITECTURE.md) to locate the code you need to change, then follow the relevant feature guide.
 4. Open [MODULE-API-GUIDE.md](MODULE-API-GUIDE.md) if you are creating a custom module from another mod.

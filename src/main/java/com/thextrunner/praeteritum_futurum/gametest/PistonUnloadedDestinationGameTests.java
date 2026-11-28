@@ -12,6 +12,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 
@@ -74,6 +75,70 @@ public final class PistonUnloadedDestinationGameTests {
                     || remaining.getInventoryHandler().getStackInSlot(0).getCount() != 3
                     || !remaining.getInventoryHandler().getStackInSlot(0).is(Items.DIAMOND)) {
                 helper.fail("Machine module or inventory data changed despite the abort", machinePos);
+                return;
+            }
+
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "unsupportedBlockEntity", timeoutTicks = 40)
+    public static void abortsMachineMoveContainingAnotherBlockEntity(GameTestHelper helper) {
+        BlockPos pistonPos = new BlockPos(1, 1, 1);
+        BlockPos machinePos = pistonPos.relative(Direction.EAST);
+        BlockPos chestPos = machinePos.relative(Direction.EAST);
+        BlockPos absoluteChestPos = helper.absolutePos(chestPos);
+
+        helper.setBlock(pistonPos, Blocks.PISTON.defaultBlockState()
+                .setValue(PistonBaseBlock.FACING, Direction.EAST));
+        helper.setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState()
+                .setValue(MachineFrameworkBlock.FACING, Direction.NORTH));
+        helper.setBlock(chestPos, Blocks.CHEST);
+
+        if (!(helper.getBlockEntity(machinePos) instanceof MachineFrameworkBlockEntity machine)) {
+            helper.fail("Machine block entity was not created", machinePos);
+            return;
+        }
+        if (!(helper.getBlockEntity(chestPos) instanceof ChestBlockEntity chest)) {
+            helper.fail("Chest block entity was not created", chestPos);
+            return;
+        }
+        machine.getInventoryHandler().setStackInSlot(0, new ItemStack(Items.DIAMOND, 3));
+        chest.setItem(0, new ItemStack(Items.EMERALD, 4));
+
+        // Simulate another mod making the chest pushable so the machine-specific
+        // move path must reject the unsupported mixed block-entity structure.
+        PistonAbortTestFixture.forcePushableBlockEntity(helper.getLevel(), absoluteChestPos, 20);
+        helper.setBlock(pistonPos.below(), Blocks.REDSTONE_BLOCK);
+
+        helper.runAfterDelay(5, () -> {
+            int pushabilityChecks = PistonAbortTestFixture.pushabilityCheckCount(
+                    helper.getLevel(), absoluteChestPos);
+            PistonAbortTestFixture.clearForcedPushableBlockEntity(helper.getLevel(), absoluteChestPos);
+
+            if (pushabilityChecks == 0) {
+                helper.fail("Test fixture did not make the chest pushable", chestPos);
+                return;
+            }
+            if (helper.getBlockState(pistonPos).getValue(PistonBaseBlock.EXTENDED)) {
+                helper.fail("Piston moved a structure containing an unsupported block entity", pistonPos);
+                return;
+            }
+            if (!helper.getBlockState(machinePos).is(ModBlocks.MACHINE_FRAMEWORK.get())
+                    || !helper.getBlockState(chestPos).is(Blocks.CHEST)) {
+                helper.fail("Machine or chest changed despite the unsupported block-entity abort", machinePos);
+                return;
+            }
+
+            MachineFrameworkBlockEntity remainingMachine = helper.getBlockEntity(machinePos);
+            ChestBlockEntity remainingChest = helper.getBlockEntity(chestPos);
+            if (remainingMachine == null
+                    || remainingMachine.getInventoryHandler().getStackInSlot(0).getCount() != 3
+                    || !remainingMachine.getInventoryHandler().getStackInSlot(0).is(Items.DIAMOND)
+                    || remainingChest == null
+                    || remainingChest.getItem(0).getCount() != 4
+                    || !remainingChest.getItem(0).is(Items.EMERALD)) {
+                helper.fail("Block-entity data changed despite the unsupported block-entity abort", machinePos);
                 return;
             }
 

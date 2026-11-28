@@ -43,6 +43,7 @@ Modules that manage item flow, filtering, and storage.
 | **IO Module** | Directional item routing and world-redstone input/output | INPUT, OUTPUT, OPEN, DISABLED |
 | **Filter Module** | Whitelist/blacklist item filtering with ghost item containers | None (configured via screen) |
 | **Ejection Module** | Eject items with dispenser or dropper behavior | DISPENSE, DROP, CATCH |
+| **Block Manipulator** | Place blocks from configured inventories and break blocks through a selected IO Module | PLACE, BREAK (inventory links) |
 
 ### Mode descriptions
 
@@ -66,6 +67,10 @@ Modules that manage item flow, filtering, and storage.
   - **CATCH** - capture returned item entities and route them to this inventory slot (ex. shears + sheep = wool)
   - Directions not yet assigned will simply be ignored.
 
+## Block Manipulator
+
+The Block Manipulator places blocks from adjacent Inventory Modules and breaks world blocks into configured inventories, using an adjacent IO Module to choose target faces. See the [[Block-Manipulator]] guide for setup, inventory pooling, redstone control, and compatibility details.
+
 ## Redstone Module
 
 The Redstone Module provides a 9-by-6 circuit grid with vanilla-inspired components, timed behavior, and signal connections to the world through I/O Modules. See [[Redstone]] for component behavior, Config Mode controls, I/O signal routing, and known limits.
@@ -77,16 +82,16 @@ The control button in a module's machine configuration overlay sets how its norm
 - **IGNORE** - run normally, without checking redstone. This is the default.
 - **HIGH** - run while the strongest eligible signal is above 0.
 - **LOW** - run while the strongest eligible signal is 0.
-- **PULSE** - available on the Ejection Module only; queue one ejection pass for each off-to-on signal change. A held signal does not retrigger it.
+- **PULSE** - available on the Ejection Module and Block Manipulator; queue one operation pass for each off-to-on signal change. A held signal does not retrigger it.
 
-Regular processing modules support IGNORE, HIGH, and LOW, except the Jukebox. The Ejection Module supports all four options. A paused processing module keeps its progress and items; I/O transfers are a separate machine phase and can continue.
+Most processing modules support IGNORE, HIGH, and LOW; the Ejection Module and Block Manipulator also support PULSE, while the Jukebox does not use this control. A paused processing module keeps its progress and items; I/O transfers are a separate machine phase and can continue.
 
 Control signals combine the strongest world input from I/O faces set to INPUT or OPEN with the facing-edge output of any immediately adjacent Redstone Module. No redstone component grid is needed for simple direct world-signal control. The basic Filter, I/O, Inventory, Redstone, and Jukebox modules do not use this control button.
 
 ## How Modules Work
 
-- Place a module in any slot of the Machine Framework by opening it with the Yool wrench by right-clicking
-- Right-Click the machine with an empty hand and click on the corresponding module to configure direction buttons (U/D/L/R) to point to adjacent modules
+- Use the Yool Wrench to install or remove modules in the Machine Framework grid.
+- Right-click the Machine Framework normally to open its UI, then left-click a module to configure its direction buttons (U/D/L/R) to point to adjacent module slots.
 - Use IO modules to connect to external inventories (these extract and push items from/to adjacent inventory modules)
 - Use Filter modules to control which items pass through
 - Mix and match to create custom automation pipelines

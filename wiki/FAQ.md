@@ -41,6 +41,10 @@ Place a configured module or Blueprint alone in any crafting grid to clear its s
 
 The Public/Private toggle prevents other players from using or modifying your machine on multiplayer. Set it to Private for anti-grief protection.
 
+### Can pistons move the Machine Framework?
+
+Yes. The Machine Framework is the only block entity this mod adds piston-movement support for. Its modules, stored items, and configuration are preserved during supported pushes and sticky retractions. If a required position is unavailable, or a move would also move another block entity, the move is aborted before it begins. Other blocks keep their own piston behavior.
+
 ### How do IO modules work?
 
 I/O Modules connect your machine to external chests and hoppers. Place an I/O Module next to an Inventory Module, then configure its faces to point at the external block. Items transfer automatically at the configured tick rate. The same face settings control redstone: INPUT reads world power, OUTPUT exposes the machine's circuit output as weak power, OPEN does both, and DISABLED does neither. See [[Redstone]] for the shared input bus and circuit details.
@@ -61,7 +65,7 @@ Yes. The mod has a public API for third-party modders. See the [Module API Guide
 
 ### What modules are planned?
 
-Check the [Module Roadmap](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/MODULE-IDEAS.md) for upcoming modules and future features.
+There is no fixed public release roadmap. Check [GitHub Issues](https://github.com/TheXTrunner/praeteritum_futurum/issues) for proposed features and current work.
 
 ## Exploration
 

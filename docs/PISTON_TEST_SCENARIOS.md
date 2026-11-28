@@ -9,6 +9,7 @@ For symptoms, log interpretation, and the fixes found during testing, see the [P
 - A machine's normal block-entity ticker does work only while Minecraft ticks the machine's chunk. This mod does not add a machine chunk loader.
 - IO checks that an adjacent chunk is ticking before querying its inventory capability. A chunk being loaded is not enough; IO skips inventories outside the active block-ticking area.
 - A piston move that includes a MachineFrameworkBlock aborts before changing blocks if any required destination or destruction chunk is not loaded.
+- The custom move path supports only the Machine Framework block entity and aborts a mixed structure containing another block entity.
 
 `hasChunkAt` means **loaded**, not **inside simulation distance**. Player simulation-distance loading can keep a one-chunk border around ticking chunks loaded. Thus moving one chunk past the simulation-distance edge does not guarantee an adjacent chest or piston destination is unloaded. These commands report loaded status only: `/execute if loaded <x> <y> <z> run say TARGET_LOADED` and `/execute unless loaded <x> <y> <z> run say TARGET_UNLOADED`. For IO ticking status, use `[IO PUSH DIAGNOSTIC]` and the skip/transfer messages described in the troubleshooting guide.
 

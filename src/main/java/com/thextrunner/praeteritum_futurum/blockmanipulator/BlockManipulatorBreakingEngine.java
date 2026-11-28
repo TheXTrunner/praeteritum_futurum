@@ -50,8 +50,14 @@ public class BlockManipulatorBreakingEngine {
 
     /**
      * Breaks a block in the world in the given world direction and stores it in a specific inventory slot.
-     * Instant break for testing purposes (no progress tracking).
      * Uses vanilla Silk Touch loot, except for the Block Manipulator's explicit pickup exceptions.
+     *
+     * @param level world containing the target block
+     * @param machinePos position of the Machine Framework
+     * @param blockEntity machine state used when preserving a Machine Framework block
+     * @param itemHandler machine inventory handler receiving the drops
+     * @param invSlot destination inventory slot
+     * @param worldDirection direction from the machine toward the target block
      */
     public static void breakBlockInSlot(
             Level level,
@@ -61,6 +67,32 @@ public class BlockManipulatorBreakingEngine {
             int invSlot,
             Direction worldDirection
     ) {
+        breakBlockInSlots(level, machinePos, blockEntity, itemHandler, List.of(invSlot), worldDirection);
+    }
+
+    /**
+     * Breaks a block and distributes its Silk Touch loot across the configured inventory slots.
+     * Any remainder that cannot fit is dropped at the broken block's position.
+     *
+     * @param level world containing the target block
+     * @param machinePos position of the Machine Framework
+     * @param blockEntity machine state used when preserving a Machine Framework block
+     * @param itemHandler machine inventory handler receiving the drops
+     * @param inventorySlots configured destination slots, in insertion-priority order
+     * @param worldDirection direction from the machine toward the target block
+     */
+    public static void breakBlockInSlots(
+            Level level,
+            BlockPos machinePos,
+            MachineFrameworkBlockEntity blockEntity,
+            ItemStackHandler itemHandler,
+            List<Integer> inventorySlots,
+            Direction worldDirection
+    ) {
+        if (inventorySlots.isEmpty()) {
+            return;
+        }
+
         BlockPos targetPos = machinePos.relative(worldDirection);
 
         // Check if there's a block to break
@@ -174,10 +206,15 @@ public class BlockManipulatorBreakingEngine {
         for (ItemStack dropStack : drops) {
             if (dropStack.isEmpty()) continue;
 
-            // Try to insert each vanilla loot stack into the configured inventory slot.
-            ItemStack remainder = itemHandler.insertItem(invSlot, dropStack, false);
+            ItemStack remainder = dropStack.copy();
+            for (int inventorySlot : inventorySlots) {
+                if (remainder.isEmpty()) {
+                    break;
+                }
+                remainder = itemHandler.insertItem(inventorySlot, remainder, false);
+            }
             if (!remainder.isEmpty()) {
-                // Inventory slot full — drop the remainder in the world.
+                // All configured inventory slots are full — drop the remainder in the world.
                 net.minecraft.world.entity.item.ItemEntity itemEntity = new net.minecraft.world.entity.item.ItemEntity(
                         level, targetPos.getX() + 0.5, targetPos.getY() + 0.5, targetPos.getZ() + 0.5, remainder
                 );

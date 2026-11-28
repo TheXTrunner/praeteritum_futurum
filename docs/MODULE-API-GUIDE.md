@@ -106,7 +106,7 @@ There are three base classes you can extend, depending on your module's purpose:
 - `RedstoneControlMode.IGNORE`, `HIGH`, and `LOW` mean always allow, allow while powered, and allow while unpowered. The default stored policy is `IGNORE`.
 - `getSupportedRedstoneControlModes()` declares which modes the module exposes. Override it for module-specific options, and use `setRedstoneControlMode()` or `cycleRedstoneControlMode()` to update the per-stack setting.
 - `isRedstoneControlSatisfied(stack, blockEntity, slotIndex)` applies the selected policy. The machine uses this to gate the module's normal tick, not separate machine phases such as I/O item transfers.
-- `PULSE` is available in the shared enum, but `allowsSignal()` only reports whether the current level is nonzero for this mode. A module that offers `PULSE` must track signal transitions and implement its own event handling; the Ejection Module is the built-in example.
+- `PULSE` is available in the shared enum, but `allowsSignal()` only reports whether the current level is nonzero for this mode. A module that offers `PULSE` must track signal transitions and implement its own event handling. The Ejection Module queues ejection passes, while the Block Manipulator queues an operation pass across its configured IO faces.
 
 The common configuration overlay shows a redstone-dust control button for opted-in modules. Click cycles supported policies forward; Shift-click cycles backward. This hook controls module behavior, not the internal redstone circuit solver.
 

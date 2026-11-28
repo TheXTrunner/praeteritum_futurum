@@ -76,6 +76,7 @@ final class BlockManipulatorScaffoldingPlacementEngine {
         return true;
     }
 
+    /** Finds the last contiguous scaffolding position in the requested horizontal direction. */
     private static BlockPos findScaffoldingChainEnd(Level level, BlockPos startPos, Direction direction) {
         BlockPos current = startPos;
         while (level.getBlockState(current).is(Blocks.SCAFFOLDING)) {
@@ -88,6 +89,7 @@ final class BlockManipulatorScaffoldingPlacementEngine {
         return current;
     }
 
+    /** Returns the highest contiguous scaffolding position at or above {@code pos}. */
     private static BlockPos findScaffoldingStackTop(Level level, BlockPos pos) {
         BlockPos top = pos;
         while (level.getBlockState(top).is(Blocks.SCAFFOLDING)) {
@@ -96,6 +98,10 @@ final class BlockManipulatorScaffoldingPlacementEngine {
         return top.below();
     }
 
+    /**
+     * Calculates scaffolding's distance state from solid supports and neighboring scaffolding,
+     * excluding the machine block from support checks.
+     */
     private static int calculateScaffoldingDistance(Level level, BlockPos pos, BlockPos machinePos) {
         BlockPos belowPos = pos.below();
         BlockState below = level.getBlockState(belowPos);

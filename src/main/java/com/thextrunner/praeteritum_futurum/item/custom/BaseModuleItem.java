@@ -30,6 +30,14 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Shared base for module items installed in the Machine Framework grid.
+ * <p>
+ * Provides common overlay and click handling, adjacent-module discovery, direction
+ * configuration hooks, stack data helpers, and optional redstone run control. Subclasses
+ * can override only the behaviors they need; processing and logistics modules build on
+ * this class to provide their own runtime conventions.
+ */
 public class BaseModuleItem extends Item implements IItemHandlerModule {
     public BaseModuleItem(Properties properties) {
         super(properties);
@@ -55,7 +63,10 @@ public class BaseModuleItem extends Item implements IItemHandlerModule {
         this.overlaySlotIndex = index;
     }
 
-    // Default overlay bounds cover the central slot. Subclasses expand this for their buttons.
+    /**
+     * Tests whether a point is inside this module's interactive overlay.
+     * The default bounds cover the center slot; subclasses should expand them for controls they render.
+     */
     public boolean isInsideOverlay(double mouseX, double mouseY, int slotX, int slotY) {
         return isWithinBounds(mouseX, mouseY, slotX, slotY, 16, 16);
     }
@@ -91,10 +102,18 @@ public class BaseModuleItem extends Item implements IItemHandlerModule {
         return false;
     }
 
+    /**
+     * Returns whether configuration is rendered inline over the machine grid.
+     * The default is {@code false}; such modules use a separate configuration menu.
+     */
     public boolean opensInlineOverlay() {
         return false; // Default modules open separate container menus via IConfigurableModule
     }
 
+    /**
+     * Handles a click on this module's inline overlay.
+     * Subclasses override this to apply client-side UI feedback and send the corresponding server update.
+     */
     @SuppressWarnings("unused")
     public void handleCustomClick(double mouseX, double mouseY, int slotX, int slotY, ItemStack stack, MachineFrameworkBlockEntity blockEntity, int slotIndex, Minecraft minecraft) {
         // Default implementation does nothing
@@ -237,8 +256,13 @@ public class BaseModuleItem extends Item implements IItemHandlerModule {
         return false;
     }
 
+    /** Renders the small overlay shown on this module's inventory slot. */
     public void renderModuleOverlay(GuiGraphics graphics, Slot slot, ItemStack stack, MachineFrameworkBlockEntity blockEntity) {}
 
+    /**
+     * Returns whether the configuring overlay covers the target inventory slot.
+     * The default hides the module's own slot and neighboring slots covered by its standard overlay.
+     */
     public boolean shouldHideSlot(int configuringSlotIndex, int targetSlotIndex) {
         int row = configuringSlotIndex / MachineFrameworkBlockEntity.GRID_WIDTH;
         int col = configuringSlotIndex % MachineFrameworkBlockEntity.GRID_WIDTH;
@@ -308,6 +332,11 @@ public class BaseModuleItem extends Item implements IItemHandlerModule {
         return false;
     }
 
+    /**
+     * Returns this module's exposed item handler for automation on a given side.
+     * The default exposes no handler; modules that implement {@link IItemHandlerModule}
+     * override this method to opt into IO transfers.
+     */
     @SuppressWarnings("unused")
     @Override
     public @Nullable IItemHandlerModifiable getItemHandlerForSide(
@@ -320,12 +349,14 @@ public class BaseModuleItem extends Item implements IItemHandlerModule {
         return null;
     }
 
+    /** Returns a copy of the module stack's saved CustomData, or {@code null} if none exists. */
     public CompoundTag getBlueprintData(ItemStack stack) {
         CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
         if (customData == null) return null;
         return customData.copyTag();
     }
 
+    /** Renders the module-specific controls and center-slot contents in its inline overlay. */
     public void renderCustomOverlay(GuiGraphics graphics, int slotX, int slotY, ItemStack stack, MachineFrameworkBlockEntity blockEntity, Font font) {}
 
     /**
@@ -411,6 +442,7 @@ public class BaseModuleItem extends Item implements IItemHandlerModule {
         return Math.clamp(strongestSignal, 0, 15);
     }
 
+    /** Returns the supported redstone policy saved on the stack, defaulting to {@link RedstoneControlMode#IGNORE}. */
     public RedstoneControlMode getRedstoneControlMode(ItemStack stack) {
         if (!supportsRedstoneControl() || stack.isEmpty()) return RedstoneControlMode.IGNORE;
         CompoundTag redstoneControl = getCustomTag(stack, "RedstoneControl");
@@ -418,6 +450,7 @@ public class BaseModuleItem extends Item implements IItemHandlerModule {
         return isRedstoneControlModeSupported(mode) ? mode : RedstoneControlMode.IGNORE;
     }
 
+    /** Stores {@code mode} when redstone control is supported and the mode is valid for this module. */
     public void setRedstoneControlMode(ItemStack stack, RedstoneControlMode mode) {
         if (!supportsRedstoneControl() || stack.isEmpty() || mode == null
                 || !isRedstoneControlModeSupported(mode)) return;
@@ -443,6 +476,7 @@ public class BaseModuleItem extends Item implements IItemHandlerModule {
         return false;
     }
 
+    /** Cycles through the policies returned by {@link #getSupportedRedstoneControlModes()}. */
     public void cycleRedstoneControlMode(ItemStack stack, boolean reverse) {
         if (!supportsRedstoneControl() || stack.isEmpty()) return;
         RedstoneControlMode[] modes = getSupportedRedstoneControlModes();
@@ -470,6 +504,7 @@ public class BaseModuleItem extends Item implements IItemHandlerModule {
         return getRedstoneControlMode(stack).allowsSignal(signalStrength);
     }
 
+    /** Called by the machine tick for this installed module; the base implementation does nothing. */
     public void tickModule(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity, int slotIndex, ItemStack stack) {
     }
 
@@ -570,10 +605,12 @@ public class BaseModuleItem extends Item implements IItemHandlerModule {
         // Default no-op — subclasses override to reset their direction modes
     }
 
+    /** Returns configured IO face modes when this module supplies them; empty by default. */
     public Map<RelativeSide, IoModuleItem.FaceMode> getFaceModes(ItemStack stack) {
         return Map.of();
     }
 
+    /** Opens the module's configuration menu when called by the server; default implementation is a no-op. */
     public void openConfiguration(ServerPlayer player, ItemStack moduleStack, int slotIndex, BlockPos blockPos) {}
 
     /**

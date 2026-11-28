@@ -19,7 +19,7 @@ import java.util.concurrent.CompletableFuture;
  * Defines the module tag hierarchy:
  * <ul>
  *   <li>machine_modules: all modules (parent tag)</li>
- *   <li>logistics_modules: Inventory, IO, Filter, Ejection, Redstone modules</li>
+ *   <li>logistics_modules: Inventory, IO, Filter, Ejection, Block Manipulator, Redstone modules</li>
  *   <li>configurable_modules: modules with a config screen</li>
  *   <li>processing_modules: Smelting, Blast, Smoker, Stonecutter, Composter, Grindstone, Cartography, Anvil, Brewing, Jukebox modules</li>
  *   <li>blueprints: the Blueprint utility item</li>
@@ -56,6 +56,7 @@ public class ModItemTagProvider extends ItemTagsProvider {
                 ModItems.IO_MODULE.get(),
                 ModItems.FILTER_MODULE.get(),
                 ModItems.EJECTION_MODULE.get(),
+                ModItems.BLOCK_MANIPULATOR_MODULE.get(),
                 ModItems.REDSTONE_MODULE.get()
         );
 

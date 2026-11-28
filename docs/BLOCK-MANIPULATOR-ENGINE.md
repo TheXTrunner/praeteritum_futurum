@@ -2,7 +2,7 @@
 
 [Documentation index](README.md) | [Architecture overview](ARCHITECTURE.md)
 
-This guide documents the internal architecture of the Block Manipulator Module, which places and breaks blocks in the world on behalf of a Machine Framework. It explains the five-class design, the placement algorithm, the breaking algorithm, and how to extend the module with new block types.
+This guide documents the internal architecture of the Block Manipulator Module, which places and breaks blocks in the world on behalf of a Machine Framework. It explains the module item's configuration and scheduling, processing coordination, placement and breaking algorithms, compatibility boundary, and how to extend the module with new block types. Player setup instructions are in the [Block Manipulator wiki guide](https://github.com/TheXTrunner/praeteritum_futurum/wiki/Block-Manipulator).
 
 ## Why Five Classes?
 
@@ -33,7 +33,7 @@ The `processModule()` hook applies the configured tick rate and passes eligible 
 
 ### `BlockManipulatorProcessingEngine` - Runtime Coordination
 
-Finds adjacent IO and Inventory modules, matches configured inventory modes to IO faces, consumes a queued pulse when a pass can run, and dispatches operations to the placement or breaking engine.
+Finds adjacent IO and Inventory modules, matches configured inventory modes to IO faces, consumes a queued pulse when a pass can run, and dispatches operations to the placement or breaking engine. For an IO face set to `OPEN`, placement runs before breaking; if placement succeeds into an empty target, that newly placed block can be the block broken immediately afterward.
 
 ### `BlockManipulatorPlacementEngine` - Placement
 
@@ -43,7 +43,9 @@ Most block placement logic lives here. The entry point is `placeBlockFromSlot()`
 2. Merges CONTAINER data component (vanilla 1.21+ inventory storage) into block entity NBT
 3. Dispatches to the appropriate special-case handler based on block type
 4. Falls back to `trySmartPlacement()` for generic blocks
-5. As a last resort, places with stored state if floating blocks are allowed
+5. As a last resort, attempts placement with the stored state if floating blocks are allowed
+
+The source item is only consumed after successful placement. A failed placement leaves the item in its configured inventory.
 
 The placement engine contains:
 
@@ -79,6 +81,12 @@ All block breaking logic lives here. The entry point is `breakBlockInSlot()`, wh
 8. **Kelp** — climbs water columns, places in empty water slots
 9. **Generic smart placement** — orientation-based placement for all other blocks
 10. **Floating block fallback** — places with stored state if config allows
+
+### Placement Compatibility Boundary
+
+The special-case handlers cover known block behaviors that need explicit placement logic; they are not an exhaustive catalog of vanilla or modded blocks. Generic smart placement constructs a state using common block-state properties and checks whether the block can survive at the target. It does not reproduce every player-facing block-item placement interaction or arbitrary custom placement logic, so a block may fail or behave differently from manual placement.
+
+Treat the dispatch list as the current supported coverage, not a compatibility guarantee. When an unexpected case is reported, record the block name or registry ID, expected and actual results, and a reproducible machine setup. Before adding a handler, verify the block's intended placement behavior and add a focused GameTest for the reported case, including relevant failure conditions such as blocked space or missing support.
 
 ### Smart Placement (`trySmartPlacement`)
 

@@ -38,11 +38,11 @@ The server sends a `ClientboundRedstoneCircuitStatePacket` after each redstone e
 
 ### Module Redstone Control Hook
 
-- `BaseModuleItem` provides optional `IGNORE`, `HIGH`, and `LOW` redstone-control policies. Regular processing modules opt in; the Jukebox deliberately does not, because its playlist and playback behavior should remain governed by its own controls. The Ejection Module opts in with an additional `PULSE` policy. The basic Filter Module, I/O Module, Inventory Module, and Redstone Module do not opt in; redstone control for a future Advanced Filter is a separate feature.
+- `BaseModuleItem` provides optional `IGNORE`, `HIGH`, and `LOW` redstone-control policies. Regular processing modules opt in; the Jukebox deliberately does not, because its playlist and playback behavior should remain governed by its own controls. The Ejection Module and Block Manipulator also expose `PULSE`. The basic Filter Module, I/O Module, Inventory Module, and Redstone Module do not opt in; redstone control for a future Advanced Filter is a separate feature.
 - The control signal is the strongest of (1) world redstone entering any effective I/O face configured as `INPUT` or `OPEN`, and (2) outputs from immediately adjacent redstone modules' borders facing the controlled module. `OUTPUT` and `DISABLED` faces do not provide control input. The basic I/O module merges enabled world faces into a shared input bus, and the individual circuit slot producing an adjacent module's border signal is intentionally irrelevant.
 - `IGNORE` is the default and always permits normal module ticks; `HIGH` permits them only while powered; `LOW` permits them only while unpowered. A blocked tick pauses processing without clearing the module's saved progress. The setting is stored per module stack.
-- The Ejection Module additionally supports `PULSE`: each off-to-on signal edge queues one normal ejection pass, held power does not retrigger it, and a falling signal rearms it. Pending pulses wait for the next ejection cadence and are stored with the module stack.
-- In the machine configuration overlay, click the redstone-dust button in the bottom-right corner, opposite the close button, to cycle the policies available to that module; Shift-click cycles backward. Regular processing modules cycle `IGNORE → HIGH → LOW`, while the Ejection Module cycles `IGNORE → HIGH → LOW → PULSE`. The tooltip names the current behavior and signal sources. A world face configured as `OPEN` can receive a machine's own output if the external redstone wiring connects it back, so use `INPUT` when a one-way world-to-machine connection is desired.
+- The Ejection Module additionally supports `PULSE`: each off-to-on signal edge queues one normal ejection pass, held power does not retrigger it, and a falling signal rearms it. The Block Manipulator uses the same edge and queue behavior, but a pulse permits one pass across its configured IO faces, which can perform more than one operation. Pending pulses wait until a pass can run and are stored with the module stack; each queue is capped at 64.
+- In the machine configuration overlay, click the redstone-dust button in the bottom-right corner, opposite the close button, to cycle the policies available to that module; Shift-click cycles backward. Regular processing modules cycle `IGNORE → HIGH → LOW`; the Ejection Module and Block Manipulator cycle `IGNORE → HIGH → LOW → PULSE`. The tooltip names the current behavior and signal sources. A world face configured as `OPEN` can receive a machine's own output if the external redstone wiring connects it back, so use `INPUT` when a one-way world-to-machine connection is desired.
 - `supportsRedstoneControl()` remains the opt-in hook for other module types. The control affects a module's normal processing tick only; separately scheduled systems such as I/O transfers are not globally paused. Jukebox playback and playlist handling are not gated by redstone control.
 
 ## Components
@@ -309,7 +309,7 @@ Run the registered server-side GameTests from the project root with `.\gradlew.b
 - `BlueprintItemGameTests` for required materials, paste behavior, and runtime-state clearing
 - `ModuleMenuProviderGameTests` for saving Filter and Redstone menu contents
 
-These tests verify server-side logic and data handling. They do not replace the client playtest scenarios in [REDSTONE-TESTS.md](REDSTONE-TESTS.md), which cover artwork, screen interactions, and multi-client synchronization.
+These tests verify server-side logic and data handling. They do not replace the manual validation scenarios in [REDSTONE-TESTS.md](REDSTONE-TESTS.md), which cover artwork, screen interactions, and multi-client synchronization.
 
 ## Differences from Vanilla Minecraft
 

@@ -17,14 +17,19 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.entity.BeehiveBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
 import net.minecraft.world.level.block.state.properties.AttachFace;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.phys.AABB;
+import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 @PrefixGameTestTemplate(false)
@@ -173,6 +178,366 @@ public class BlockManipulatorGameTests {
                 return;
             }
             helper.succeed();
+        });
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void blockManipulatorUsesConfiguredPlacementInventoryPool(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = createMachine(helper);
+        if (machine == null) return;
+
+        int firstInventorySlot = GridDirection.DOWN.getAdjacentSlotIndex(MANIPULATOR_SLOT);
+        int secondInventorySlot = GridDirection.LEFT.getAdjacentSlotIndex(MANIPULATOR_SLOT);
+        int thirdInventorySlot = GridDirection.RIGHT.getAdjacentSlotIndex(MANIPULATOR_SLOT);
+        BlockManipulatorModuleItem module = ModItems.BLOCK_MANIPULATOR_MODULE.get();
+        ItemStack moduleStack = configureModule(machine, module, firstInventorySlot,
+                BlockManipulatorModuleItem.ManipulatorMode.PLACE, IoModuleItem.FaceMode.OUTPUT);
+        machine.getModuleHandler().setStackInSlot(secondInventorySlot,
+                new ItemStack(ModItems.INVENTORY_MODULE.get()));
+        machine.getModuleHandler().setStackInSlot(thirdInventorySlot,
+                new ItemStack(ModItems.INVENTORY_MODULE.get()));
+        BlockManipulatorModuleItem.setManipulatorMode(moduleStack, Direction.WEST,
+                BlockManipulatorModuleItem.ManipulatorMode.PLACE, module.getModuleConfigKey());
+        BlockManipulatorModuleItem.setManipulatorMode(moduleStack, Direction.EAST,
+                BlockManipulatorModuleItem.ManipulatorMode.PLACE, module.getModuleConfigKey());
+        machine.getInventoryHandler().setStackInSlot(secondInventorySlot, new ItemStack(Items.COBBLESTONE));
+        machine.getInventoryHandler().setStackInSlot(thirdInventorySlot, new ItemStack(Items.COBBLESTONE));
+
+        Direction machineFacing = helper.getLevel().getBlockState(machine.getBlockPos())
+                .getValue(MachineFrameworkBlock.FACING);
+        BlockPos targetPos = machine.getBlockPos().relative(machineFacing);
+        helper.getLevel().setBlock(targetPos, Blocks.AIR.defaultBlockState(), 3);
+
+        helper.runAfterDelay(Config.getBlockModuleTickRate() + 2, () -> {
+            if (!helper.getLevel().getBlockState(targetPos).is(Blocks.COBBLESTONE)
+                    || !machine.getInventoryHandler().getStackInSlot(secondInventorySlot).isEmpty()
+                    || machine.getInventoryHandler().getStackInSlot(thirdInventorySlot).getCount() != 1) {
+                helper.fail("The Block Manipulator should use a later configured inventory without processing multiple blocks per pass");
+                return;
+            }
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void blockManipulatorStoresBreakLootAcrossConfiguredInventories(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = createMachine(helper);
+        if (machine == null) return;
+
+        int firstInventorySlot = GridDirection.DOWN.getAdjacentSlotIndex(MANIPULATOR_SLOT);
+        int secondInventorySlot = GridDirection.LEFT.getAdjacentSlotIndex(MANIPULATOR_SLOT);
+        int thirdInventorySlot = GridDirection.RIGHT.getAdjacentSlotIndex(MANIPULATOR_SLOT);
+        BlockManipulatorModuleItem module = ModItems.BLOCK_MANIPULATOR_MODULE.get();
+        ItemStack moduleStack = configureModule(machine, module, firstInventorySlot,
+                BlockManipulatorModuleItem.ManipulatorMode.BREAK, IoModuleItem.FaceMode.INPUT);
+        machine.getModuleHandler().setStackInSlot(secondInventorySlot,
+                new ItemStack(ModItems.INVENTORY_MODULE.get()));
+        machine.getModuleHandler().setStackInSlot(thirdInventorySlot,
+                new ItemStack(ModItems.INVENTORY_MODULE.get()));
+        BlockManipulatorModuleItem.setManipulatorMode(moduleStack, Direction.WEST,
+                BlockManipulatorModuleItem.ManipulatorMode.BREAK, module.getModuleConfigKey());
+        BlockManipulatorModuleItem.setManipulatorMode(moduleStack, Direction.EAST,
+                BlockManipulatorModuleItem.ManipulatorMode.BREAK, module.getModuleConfigKey());
+        machine.getInventoryHandler().setStackInSlot(firstInventorySlot, new ItemStack(Items.DIRT, 64));
+        machine.getInventoryHandler().setStackInSlot(secondInventorySlot, new ItemStack(Items.STONE, 64));
+
+        Direction machineFacing = helper.getLevel().getBlockState(machine.getBlockPos())
+                .getValue(MachineFrameworkBlock.FACING);
+        BlockPos targetPos = machine.getBlockPos().relative(machineFacing);
+        helper.getLevel().setBlock(targetPos, Blocks.STONE.defaultBlockState(), 3);
+
+        helper.runAfterDelay(Config.getBlockModuleTickRate() + 2, () -> {
+            ItemStack stored = machine.getInventoryHandler().getStackInSlot(thirdInventorySlot);
+            if (!helper.getLevel().getBlockState(targetPos).isAir()
+                    || stored.getItem() != Items.STONE || stored.getCount() != 1) {
+                helper.fail("Break loot should spill into the next configured inventory with available capacity");
+                return;
+            }
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void blockManipulatorUsesSelectedIoModule(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = createMachine(helper);
+        if (machine == null) return;
+
+        int inventorySlot = GridDirection.DOWN.getAdjacentSlotIndex(MANIPULATOR_SLOT);
+        int selectedIoSlot = GridDirection.LEFT.getAdjacentSlotIndex(MANIPULATOR_SLOT);
+        BlockManipulatorModuleItem module = ModItems.BLOCK_MANIPULATOR_MODULE.get();
+        ItemStack moduleStack = configureModule(machine, module, inventorySlot,
+                BlockManipulatorModuleItem.ManipulatorMode.PLACE, IoModuleItem.FaceMode.OUTPUT);
+        ItemStack selectedIoStack = new ItemStack(ModItems.IO_MODULE.get());
+        IoModuleItem.setFaceMode(selectedIoStack, RelativeSide.RIGHT, IoModuleItem.FaceMode.OUTPUT);
+        machine.getModuleHandler().setStackInSlot(selectedIoSlot, selectedIoStack);
+        module.toggleDirectionMode(moduleStack, GridDirection.LEFT, machine, MANIPULATOR_SLOT, false);
+        machine.getInventoryHandler().setStackInSlot(inventorySlot, new ItemStack(Items.COBBLESTONE));
+
+        Direction machineFacing = helper.getLevel().getBlockState(machine.getBlockPos())
+                .getValue(MachineFrameworkBlock.FACING);
+        BlockPos unselectedTarget = machine.getBlockPos().relative(machineFacing);
+        BlockPos selectedTarget = machine.getBlockPos().relative(RelativeSide.RIGHT.toWorldDirection(machineFacing));
+        helper.getLevel().setBlock(unselectedTarget, Blocks.AIR.defaultBlockState(), 3);
+        helper.getLevel().setBlock(selectedTarget, Blocks.AIR.defaultBlockState(), 3);
+
+        helper.runAfterDelay(Config.getBlockModuleTickRate() + 2, () -> {
+            if (!helper.getLevel().getBlockState(selectedTarget).is(Blocks.COBBLESTONE)
+                    || !helper.getLevel().getBlockState(unselectedTarget).isAir()) {
+                helper.fail("The Block Manipulator should use the configured adjacent IO module instead of the first one found");
+                return;
+            }
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void blockManipulatorDoesNotConsumePlacementStackWhenTargetIsBlocked(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = createMachine(helper);
+        if (machine == null) return;
+
+        int inventorySlot = GridDirection.DOWN.getAdjacentSlotIndex(MANIPULATOR_SLOT);
+        BlockManipulatorModuleItem module = ModItems.BLOCK_MANIPULATOR_MODULE.get();
+        configureModule(machine, module, inventorySlot,
+                BlockManipulatorModuleItem.ManipulatorMode.PLACE, IoModuleItem.FaceMode.OUTPUT);
+        machine.getInventoryHandler().setStackInSlot(inventorySlot, new ItemStack(Items.COBBLESTONE));
+
+        Direction machineFacing = helper.getLevel().getBlockState(machine.getBlockPos())
+                .getValue(MachineFrameworkBlock.FACING);
+        BlockPos targetPos = machine.getBlockPos().relative(machineFacing);
+        helper.getLevel().setBlock(targetPos, Blocks.OBSIDIAN.defaultBlockState(), 3);
+
+        helper.runAfterDelay(Config.getBlockModuleTickRate() + 2, () -> {
+            ItemStack remaining = machine.getInventoryHandler().getStackInSlot(inventorySlot);
+            if (!helper.getLevel().getBlockState(targetPos).is(Blocks.OBSIDIAN)
+                    || remaining.getItem() != Items.COBBLESTONE || remaining.getCount() != 1) {
+                helper.fail("A rejected placement must leave both the occupied target and source item unchanged");
+                return;
+            }
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void blockManipulatorSkipsNonBlockItemsInPlacementPool(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = createMachine(helper);
+        if (machine == null) return;
+
+        int firstInventorySlot = GridDirection.DOWN.getAdjacentSlotIndex(MANIPULATOR_SLOT);
+        int secondInventorySlot = GridDirection.LEFT.getAdjacentSlotIndex(MANIPULATOR_SLOT);
+        int thirdInventorySlot = GridDirection.RIGHT.getAdjacentSlotIndex(MANIPULATOR_SLOT);
+        BlockManipulatorModuleItem module = ModItems.BLOCK_MANIPULATOR_MODULE.get();
+        ItemStack moduleStack = configureModule(machine, module, firstInventorySlot,
+                BlockManipulatorModuleItem.ManipulatorMode.PLACE, IoModuleItem.FaceMode.OUTPUT);
+        machine.getModuleHandler().setStackInSlot(secondInventorySlot,
+                new ItemStack(ModItems.INVENTORY_MODULE.get()));
+        machine.getModuleHandler().setStackInSlot(thirdInventorySlot,
+                new ItemStack(ModItems.INVENTORY_MODULE.get()));
+        BlockManipulatorModuleItem.setManipulatorMode(moduleStack, Direction.WEST,
+                BlockManipulatorModuleItem.ManipulatorMode.PLACE, module.getModuleConfigKey());
+        BlockManipulatorModuleItem.setManipulatorMode(moduleStack, Direction.EAST,
+                BlockManipulatorModuleItem.ManipulatorMode.PLACE, module.getModuleConfigKey());
+        machine.getInventoryHandler().setStackInSlot(firstInventorySlot, new ItemStack(Items.STICK));
+        machine.getInventoryHandler().setStackInSlot(secondInventorySlot, new ItemStack(Items.COBBLESTONE));
+
+        Direction machineFacing = helper.getLevel().getBlockState(machine.getBlockPos())
+                .getValue(MachineFrameworkBlock.FACING);
+        BlockPos targetPos = machine.getBlockPos().relative(machineFacing);
+        helper.getLevel().setBlock(targetPos, Blocks.AIR.defaultBlockState(), 3);
+
+        helper.runAfterDelay(Config.getBlockModuleTickRate() + 2, () -> {
+            ItemStack ignoredStack = machine.getInventoryHandler().getStackInSlot(firstInventorySlot);
+            if (!helper.getLevel().getBlockState(targetPos).is(Blocks.COBBLESTONE)
+                    || ignoredStack.getItem() != Items.STICK || ignoredStack.getCount() != 1
+                    || !machine.getInventoryHandler().getStackInSlot(secondInventorySlot).isEmpty()) {
+                helper.fail("The placement pool should skip non-block items and use the next configured block stack");
+                return;
+            }
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void blockManipulatorDropsBreakLootWhenStoragePoolIsFull(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = createMachine(helper);
+        if (machine == null) return;
+
+        int firstInventorySlot = GridDirection.DOWN.getAdjacentSlotIndex(MANIPULATOR_SLOT);
+        int secondInventorySlot = GridDirection.LEFT.getAdjacentSlotIndex(MANIPULATOR_SLOT);
+        int thirdInventorySlot = GridDirection.RIGHT.getAdjacentSlotIndex(MANIPULATOR_SLOT);
+        BlockManipulatorModuleItem module = ModItems.BLOCK_MANIPULATOR_MODULE.get();
+        ItemStack moduleStack = configureModule(machine, module, firstInventorySlot,
+                BlockManipulatorModuleItem.ManipulatorMode.BREAK, IoModuleItem.FaceMode.INPUT);
+        machine.getModuleHandler().setStackInSlot(secondInventorySlot,
+                new ItemStack(ModItems.INVENTORY_MODULE.get()));
+        machine.getModuleHandler().setStackInSlot(thirdInventorySlot,
+                new ItemStack(ModItems.INVENTORY_MODULE.get()));
+        BlockManipulatorModuleItem.setManipulatorMode(moduleStack, Direction.WEST,
+                BlockManipulatorModuleItem.ManipulatorMode.BREAK, module.getModuleConfigKey());
+        BlockManipulatorModuleItem.setManipulatorMode(moduleStack, Direction.EAST,
+                BlockManipulatorModuleItem.ManipulatorMode.BREAK, module.getModuleConfigKey());
+        machine.getInventoryHandler().setStackInSlot(firstInventorySlot, new ItemStack(Items.DIRT, 64));
+        machine.getInventoryHandler().setStackInSlot(secondInventorySlot, new ItemStack(Items.DIRT, 64));
+        machine.getInventoryHandler().setStackInSlot(thirdInventorySlot, new ItemStack(Items.DIRT, 64));
+
+        Direction machineFacing = helper.getLevel().getBlockState(machine.getBlockPos())
+                .getValue(MachineFrameworkBlock.FACING);
+        BlockPos targetPos = machine.getBlockPos().relative(machineFacing);
+        helper.getLevel().setBlock(targetPos, Blocks.STONE.defaultBlockState(), 3);
+
+        helper.runAfterDelay(Config.getBlockModuleTickRate() + 2, () -> {
+            int droppedStoneCount = helper.getLevel()
+                    .getEntitiesOfClass(ItemEntity.class, new AABB(targetPos).inflate(4))
+                    .stream()
+                    .filter(itemEntity -> itemEntity.getItem().is(Items.STONE))
+                    .mapToInt(itemEntity -> itemEntity.getItem().getCount())
+                    .sum();
+            boolean poolUnchanged = machine.getInventoryHandler().getStackInSlot(firstInventorySlot).getCount() == 64
+                    && machine.getInventoryHandler().getStackInSlot(secondInventorySlot).getCount() == 64
+                    && machine.getInventoryHandler().getStackInSlot(thirdInventorySlot).getCount() == 64;
+            if (!helper.getLevel().getBlockState(targetPos).isAir() || droppedStoneCount != 1 || !poolUnchanged) {
+                helper.fail("When every configured break slot is full, loot should drop once instead of being lost");
+                return;
+            }
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void blockManipulatorPreservesShulkerContents(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = createMachine(helper);
+        if (machine == null) return;
+
+        int inventorySlot = GridDirection.DOWN.getAdjacentSlotIndex(MANIPULATOR_SLOT);
+        BlockManipulatorModuleItem module = ModItems.BLOCK_MANIPULATOR_MODULE.get();
+        configureModule(machine, module, inventorySlot,
+                BlockManipulatorModuleItem.ManipulatorMode.BREAK, IoModuleItem.FaceMode.INPUT);
+        Direction machineFacing = helper.getLevel().getBlockState(machine.getBlockPos())
+                .getValue(MachineFrameworkBlock.FACING);
+        BlockPos targetPos = machine.getBlockPos().relative(machineFacing);
+        helper.getLevel().setBlock(targetPos, Blocks.WHITE_SHULKER_BOX.defaultBlockState(), 3);
+
+        var shulkerInventory = helper.getLevel().getCapability(Capabilities.ItemHandler.BLOCK, targetPos, null);
+        if (shulkerInventory == null || !shulkerInventory.insertItem(0, new ItemStack(Items.DIAMOND, 3), false).isEmpty()) {
+            helper.fail("The test shulker box should accept its contents before breaking");
+            return;
+        }
+
+        helper.runAfterDelay(Config.getBlockModuleTickRate() + 2, () -> {
+            ItemStack stored = machine.getInventoryHandler().getStackInSlot(inventorySlot);
+            var container = stored.get(DataComponents.CONTAINER);
+            if (!helper.getLevel().getBlockState(targetPos).isAir()
+                    || stored.getItem() != Items.WHITE_SHULKER_BOX || container == null
+                    || !container.getStackInSlot(0).is(Items.DIAMOND)
+                    || container.getStackInSlot(0).getCount() != 3) {
+                helper.fail("Breaking a filled shulker box should preserve its inventory in the stored block item");
+                return;
+            }
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void blockManipulatorLeavesRedstoneLeversUnbroken(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = createMachine(helper);
+        if (machine == null) return;
+
+        int inventorySlot = GridDirection.DOWN.getAdjacentSlotIndex(MANIPULATOR_SLOT);
+        BlockManipulatorModuleItem module = ModItems.BLOCK_MANIPULATOR_MODULE.get();
+        configureModule(machine, module, inventorySlot,
+                BlockManipulatorModuleItem.ManipulatorMode.BREAK, IoModuleItem.FaceMode.INPUT);
+        Direction machineFacing = helper.getLevel().getBlockState(machine.getBlockPos())
+                .getValue(MachineFrameworkBlock.FACING);
+        BlockPos targetPos = machine.getBlockPos().relative(machineFacing);
+        helper.getLevel().setBlock(targetPos.below(), Blocks.STONE.defaultBlockState(), 3);
+        helper.getLevel().setBlock(targetPos, Blocks.LEVER.defaultBlockState()
+                .setValue(LeverBlock.FACE, AttachFace.FLOOR), 3);
+
+        helper.runAfterDelay(Config.getBlockModuleTickRate() + 2, () -> {
+            if (!helper.getLevel().getBlockState(targetPos).is(Blocks.LEVER)
+                    || !machine.getInventoryHandler().getStackInSlot(inventorySlot).isEmpty()) {
+                helper.fail("The Block Manipulator should leave redstone levers to the Redstone Module");
+                return;
+            }
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void blockManipulatorDoesNotFallbackFromMissingSelectedIo(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = createMachine(helper);
+        if (machine == null) return;
+
+        int inventorySlot = GridDirection.DOWN.getAdjacentSlotIndex(MANIPULATOR_SLOT);
+        int selectedIoSlot = GridDirection.LEFT.getAdjacentSlotIndex(MANIPULATOR_SLOT);
+        BlockManipulatorModuleItem module = ModItems.BLOCK_MANIPULATOR_MODULE.get();
+        ItemStack moduleStack = configureModule(machine, module, inventorySlot,
+                BlockManipulatorModuleItem.ManipulatorMode.PLACE, IoModuleItem.FaceMode.OUTPUT);
+        ItemStack selectedIo = new ItemStack(ModItems.IO_MODULE.get());
+        IoModuleItem.setFaceMode(selectedIo, RelativeSide.RIGHT, IoModuleItem.FaceMode.OUTPUT);
+        machine.getModuleHandler().setStackInSlot(selectedIoSlot, selectedIo);
+        module.toggleDirectionMode(moduleStack, GridDirection.LEFT, machine, MANIPULATOR_SLOT, false);
+        machine.getModuleHandler().setStackInSlot(selectedIoSlot, ItemStack.EMPTY);
+        machine.getInventoryHandler().setStackInSlot(inventorySlot, new ItemStack(Items.COBBLESTONE));
+
+        Direction machineFacing = helper.getLevel().getBlockState(machine.getBlockPos())
+                .getValue(MachineFrameworkBlock.FACING);
+        BlockPos unselectedTarget = machine.getBlockPos().relative(machineFacing);
+        helper.getLevel().setBlock(unselectedTarget, Blocks.AIR.defaultBlockState(), 3);
+
+        helper.runAfterDelay(Config.getBlockModuleTickRate() + 2, () -> {
+            ItemStack remaining = machine.getInventoryHandler().getStackInSlot(inventorySlot);
+            if (!helper.getLevel().getBlockState(unselectedTarget).isAir()
+                    || remaining.getItem() != Items.COBBLESTONE || remaining.getCount() != 1) {
+                helper.fail("Removing the selected IO module must not silently switch processing to another IO");
+                return;
+            }
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void blockManipulatorPlacesAndBreaksDoorAsPair(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = createMachine(helper);
+        if (machine == null) return;
+
+        int inventorySlot = GridDirection.DOWN.getAdjacentSlotIndex(MANIPULATOR_SLOT);
+        BlockManipulatorModuleItem module = ModItems.BLOCK_MANIPULATOR_MODULE.get();
+        ItemStack moduleStack = configureModule(machine, module, inventorySlot,
+                BlockManipulatorModuleItem.ManipulatorMode.PLACE, IoModuleItem.FaceMode.OUTPUT);
+        machine.getInventoryHandler().setStackInSlot(inventorySlot, new ItemStack(Items.OAK_DOOR));
+
+        Direction machineFacing = helper.getLevel().getBlockState(machine.getBlockPos())
+                .getValue(MachineFrameworkBlock.FACING);
+        BlockPos targetPos = machine.getBlockPos().relative(machineFacing);
+        helper.getLevel().setBlock(targetPos.below(), Blocks.STONE.defaultBlockState(), 3);
+        helper.getLevel().setBlock(targetPos, Blocks.AIR.defaultBlockState(), 3);
+        helper.getLevel().setBlock(targetPos.above(), Blocks.AIR.defaultBlockState(), 3);
+
+        helper.runAfterDelay(Config.getBlockModuleTickRate() + 2, () -> {
+            if (!helper.getLevel().getBlockState(targetPos).is(Blocks.OAK_DOOR)
+                    || helper.getLevel().getBlockState(targetPos).getValue(DoorBlock.HALF) != DoubleBlockHalf.LOWER
+                    || !helper.getLevel().getBlockState(targetPos.above()).is(Blocks.OAK_DOOR)
+                    || helper.getLevel().getBlockState(targetPos.above()).getValue(DoorBlock.HALF) != DoubleBlockHalf.UPPER
+                    || !machine.getInventoryHandler().getStackInSlot(inventorySlot).isEmpty()) {
+                helper.fail("Door placement should create both correctly paired halves and consume one door item");
+                return;
+            }
+
+            ItemStack ioStack = machine.getModuleHandler().getStackInSlot(
+                    GridDirection.UP.getAdjacentSlotIndex(MANIPULATOR_SLOT));
+            IoModuleItem.setFaceMode(ioStack, RelativeSide.FRONT, IoModuleItem.FaceMode.INPUT);
+            BlockManipulatorModuleItem.setManipulatorMode(moduleStack, Direction.DOWN,
+                    BlockManipulatorModuleItem.ManipulatorMode.BREAK, module.getModuleConfigKey());
+            helper.runAfterDelay(Config.getBlockModuleTickRate() + 2, () -> {
+                ItemStack collectedDoor = machine.getInventoryHandler().getStackInSlot(inventorySlot);
+                if (!helper.getLevel().getBlockState(targetPos).isAir()
+                        || !helper.getLevel().getBlockState(targetPos.above()).isAir()
+                        || collectedDoor.getItem() != Items.OAK_DOOR || collectedDoor.getCount() != 1) {
+                    helper.fail("Breaking either door half should remove the pair and store exactly one door item");
+                    return;
+                }
+                helper.succeed();
+            });
         });
     }
 

@@ -7,12 +7,13 @@ import net.neoforged.fml.loading.FMLEnvironment;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Development-only seam for exercising piston preflight against a destination
- * treated as unloaded while the GameTest structure itself remains loaded.
+ * Development-only seams for simulating unavailable piston positions and another mod allowing
+ * a block entity to move, without changing production piston behavior.
  */
 public final class PistonAbortTestFixture {
     private static volatile ForcedDestination forcedDestination;
     private static volatile ForcedDestruction forcedDestruction;
+    private static volatile ForcedPushableBlockEntity forcedPushableBlockEntity;
 
     private PistonAbortTestFixture() {
     }
@@ -82,6 +83,45 @@ public final class PistonAbortTestFixture {
         return active.checks().get();
     }
 
+    public static synchronized void forcePushableBlockEntity(Level level, BlockPos position, long lifetimeTicks) {
+        if (FMLEnvironment.production) {
+            throw new IllegalStateException("Piston test fixture is only available in development environments");
+        }
+        forcedPushableBlockEntity = new ForcedPushableBlockEntity(level, position.immutable(),
+                level.getGameTime() + lifetimeTicks, new AtomicInteger());
+    }
+
+    public static boolean isForcedPushableBlockEntity(Level level, BlockPos pos) {
+        ForcedPushableBlockEntity active = forcedPushableBlockEntity;
+        if (FMLEnvironment.production || active == null) {
+            return false;
+        }
+        if (active.level() != level || level.getGameTime() > active.expiresAt()) {
+            clear(active);
+            return false;
+        }
+        if (!active.position().equals(pos)) {
+            return false;
+        }
+        active.checks().incrementAndGet();
+        return true;
+    }
+
+    public static int pushabilityCheckCount(Level level, BlockPos position) {
+        ForcedPushableBlockEntity active = forcedPushableBlockEntity;
+        if (active == null || active.level() != level || !active.position().equals(position)) {
+            return 0;
+        }
+        return active.checks().get();
+    }
+
+    public static synchronized void clearForcedPushableBlockEntity(Level level, BlockPos position) {
+        ForcedPushableBlockEntity active = forcedPushableBlockEntity;
+        if (active != null && active.level() == level && active.position().equals(position)) {
+            forcedPushableBlockEntity = null;
+        }
+    }
+
     public static synchronized void clearDestructionPosition(Level level, BlockPos position) {
         ForcedDestruction active = forcedDestruction;
         if (active != null && active.level() == level && active.position().equals(position)) {
@@ -108,9 +148,18 @@ public final class PistonAbortTestFixture {
         }
     }
 
+    private static synchronized void clear(ForcedPushableBlockEntity expected) {
+        if (forcedPushableBlockEntity == expected) {
+            forcedPushableBlockEntity = null;
+        }
+    }
+
     private record ForcedDestination(Level level, BlockPos destination, long expiresAt, AtomicInteger checks) {
     }
 
     private record ForcedDestruction(Level level, BlockPos position, long expiresAt, AtomicInteger checks) {
+    }
+
+    private record ForcedPushableBlockEntity(Level level, BlockPos position, long expiresAt, AtomicInteger checks) {
     }
 }

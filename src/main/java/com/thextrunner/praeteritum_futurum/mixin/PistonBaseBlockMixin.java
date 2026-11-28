@@ -3,6 +3,7 @@ package com.thextrunner.praeteritum_futurum.mixin;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.mojang.logging.LogUtils;
+import com.thextrunner.praeteritum_futurum.Config;
 import com.thextrunner.praeteritum_futurum.block.custom.MachineFrameworkBlock;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.accessor.PistonBlockEntityPatch;
@@ -40,11 +41,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Mixin that allows {@link MachineFrameworkBlock} to be moved by pistons,
- * preserving the block entity data during movement.
- * <p>
- * Only MachineFrameworkBlock is affected — other block entities behave normally.
- * For non-MachineFramework operations, we let vanilla handle everything.
+ * Adds piston movement support for {@link MachineFrameworkBlock}, preserving its block entity data.
+ * The custom move path only supports the Machine Framework block entity; a move containing another
+ * block entity is aborted before mutation. Moves without a Machine Framework block remain on the
+ * normal piston path.
  */
 @Mixin(value = PistonBaseBlock.class)
 public abstract class PistonBaseBlockMixin extends DirectionalBlock {
@@ -60,9 +60,8 @@ public abstract class PistonBaseBlockMixin extends DirectionalBlock {
     }
 
     /**
-     * Overrides isPushable to allow block entities to be pushed by pistons.
-     * By injecting at TAIL and setting the return value, we override the vanilla
-     * check that refuses to push blocks with block entities.
+     * Adds pushability only for the Machine Framework block. Every other block keeps the
+     * original result, including blocks made pushable by other mods.
      */
     @Inject(
             method = {"isPushable(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;ZLnet/minecraft/core/Direction;)Z"},
@@ -74,16 +73,23 @@ public abstract class PistonBaseBlockMixin extends DirectionalBlock {
             boolean canBreak, Direction pistonDir,
             CallbackInfoReturnable<Boolean> cir
     ) {
-        // Only allow pushing MachineFrameworkBlock — vanilla refuses blocks with block entities
+        // Only this mod's Machine Framework exception bypasses the normal block-entity restriction.
+        if (PistonAbortTestFixture.isForcedPushableBlockEntity(world, pos)) {
+            cir.setReturnValue(true);
+            return;
+        }
         if (state.getBlock() instanceof MachineFrameworkBlock) {
-            LOGGER.info("[PISTON DEBUG] isPushable: allowing MachineFrameworkBlock at {}", pos);
+            mte_logDebug("[PISTON DEBUG] isPushable: allowing MachineFrameworkBlock at {}", pos);
             cir.setReturnValue(true);
         }
     }
 
     /**
-     * Intercepts moveBlocks to check if MachineFrameworkBlock is involved.
-     * If not, lets vanilla handle it normally. If yes, takes over to preserve block entity data.
+     * Intercepts piston movement to preserve Machine Framework block-entity data.
+     * Moves without a Machine Framework block remain on vanilla's path. For a machine move,
+     * the resolver result is checked and required source, destination, and destruction positions
+     * are preflighted before the custom path mutates the world; unsafe or unavailable moves abort.
+     * Sticky retractions also account for the head-free resolver state and machine side branches.
      */
     @Inject(
             method = {"moveBlocks(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;Z)Z"},
@@ -94,7 +100,7 @@ public abstract class PistonBaseBlockMixin extends DirectionalBlock {
             Level world, BlockPos pos, Direction dir, boolean extending,
             CallbackInfoReturnable<Boolean> cir
     ) {
-        LOGGER.info("[PISTON DEBUG] moveBlocks called: pos={}, dir={}, extending={}, isSticky={}", pos, dir, extending, isSticky);
+        mte_logDebug("[PISTON DEBUG] moveBlocks called: pos={}, dir={}, extending={}, isSticky={}", pos, dir, extending, isSticky);
 
         PistonStructureResolver pistonHandler = new PistonStructureResolver(world, pos, dir, extending);
         boolean resolved = pistonHandler.resolve();
@@ -109,7 +115,7 @@ public abstract class PistonBaseBlockMixin extends DirectionalBlock {
         if (hasDirectStickyPulledMachine
                 && !list.contains(stickyPullPos)) {
             list.add(stickyPullPos);
-            LOGGER.info("[PISTON DEBUG] Added sticky-pulled MachineFrameworkBlock at {}", stickyPullPos);
+            mte_logDebug("[PISTON DEBUG] Added sticky-pulled MachineFrameworkBlock at {}", stickyPullPos);
         }
         if (!extending && isSticky) {
             List<BlockPos> stickyRetractionPositions = resolved ? list : new ArrayList<>(resolverPositions);
@@ -126,11 +132,11 @@ public abstract class PistonBaseBlockMixin extends DirectionalBlock {
                 .map(world::getBlockState)
                 .anyMatch(state -> state.getBlock() instanceof MachineFrameworkBlock);
         if (!extending && isSticky) {
-            LOGGER.info("[PISTON DEBUG] Sticky retract at {}: candidate={}, candidateState={}, resolverPositions={}, finalPositions={}",
+            mte_logDebug("[PISTON DEBUG] Sticky retract at {}: candidate={}, candidateState={}, resolverPositions={}, finalPositions={}",
                     pos, stickyPullPos, world.getBlockState(stickyPullPos), pistonHandler.getToPush(), list);
         }
         if (!resolved && !hasStickyPulledMachine) {
-            LOGGER.info("[PISTON DEBUG] Resolver rejected movement at {}; no sticky-pulled machine candidate", pos);
+            mte_logDebug("[PISTON DEBUG] Resolver rejected movement at {}; no sticky-pulled machine candidate", pos);
             return;
         }
         boolean hasMachineFramework = list.stream()
@@ -141,19 +147,24 @@ public abstract class PistonBaseBlockMixin extends DirectionalBlock {
         }
 
         List<BlockPos> list3 = resolved ? new ArrayList<>(pistonHandler.getToDestroy()) : List.of();
+        if (!mte_onlyMovesSupportedBlockEntities(world, list, list3)) {
+            mte_logDebug("[PISTON DEBUG] Aborting machine move because its structure contains an unsupported block entity");
+            cir.setReturnValue(false);
+            return;
+        }
         if (!mte_preflightMovement(world, list, list3, dir, extending)) {
-            LOGGER.warn("[PISTON DEBUG] Aborting machine move because a source, destination, or destruction position is unavailable");
+            mte_logDebug("[PISTON DEBUG] Aborting machine move because a source, destination, or destruction position is unavailable");
             cir.setReturnValue(false);
             return;
         }
 
-        LOGGER.info("[PISTON DEBUG] MachineFrameworkBlock detected, taking over moveBlocks");
-        LOGGER.info("[PISTON DEBUG] resolve() found {} blocks to push", list.size());
+        mte_logDebug("[PISTON DEBUG] MachineFrameworkBlock detected, taking over moveBlocks");
+        mte_logDebug("[PISTON DEBUG] resolve() found {} blocks to push", list.size());
 
         // Vanilla removes the existing head before resolving a retraction.
         BlockPos blockPos = pos.relative(dir);
         if (!extending && world.getBlockState(blockPos).is(Blocks.PISTON_HEAD)) {
-            LOGGER.info("[PISTON DEBUG] Removing piston head at {}", blockPos);
+            mte_logDebug("[PISTON DEBUG] Removing piston head at {}", blockPos);
             world.setBlock(blockPos, Blocks.AIR.defaultBlockState(), 20);
         }
 
@@ -199,7 +210,7 @@ public abstract class PistonBaseBlockMixin extends DirectionalBlock {
                 heldBlockEntities.put(j, heldData.copy());
                 blockEntity.setChanged();
                 world.removeBlockEntity(blockPos3);
-                LOGGER.info("[PISTON DEBUG] Captured MachineFrameworkBlockEntity at index {} pos {}", j, blockPos3);
+                mte_logDebug("[PISTON DEBUG] Captured MachineFrameworkBlockEntity at index {} pos {}", j, blockPos3);
             }
         }
 
@@ -220,7 +231,7 @@ public abstract class PistonBaseBlockMixin extends DirectionalBlock {
             if (!heldBlockEntities.isEmpty() && heldBlockEntities.containsKey(j)
                     && pushedBlocks instanceof PistonBlockEntityPatch) {
                 ((PistonBlockEntityPatch) pushedBlocks).mte_setHeldBlockEntityData(heldBlockEntities.get(j));
-                LOGGER.info("[PISTON DEBUG] Attached held block entity to PistonMovingBlockEntity at {}", blockPos3);
+                mte_logDebug("[PISTON DEBUG] Attached held block entity to PistonMovingBlockEntity at {}", blockPos3);
             }
 
             world.setBlockEntity(pushedBlocks);
@@ -232,7 +243,7 @@ public abstract class PistonBaseBlockMixin extends DirectionalBlock {
         // Vanilla creates a moving head only while extending. During retraction
         // the head is removed before resolution and the piston base stays at pos.
         if (extending) {
-            LOGGER.info("[PISTON DEBUG] Handling extension - piston head moving out");
+            mte_logDebug("[PISTON DEBUG] Handling extension - piston head moving out");
             PistonType pistonType = this.isSticky ? PistonType.STICKY : PistonType.DEFAULT;
             BlockState pistonHeadState = Blocks.PISTON_HEAD.defaultBlockState()
                     .setValue(PistonHeadBlock.FACING, dir)
@@ -281,10 +292,15 @@ public abstract class PistonBaseBlockMixin extends DirectionalBlock {
             world.updateNeighborsAt(blockPos, Blocks.PISTON_HEAD);
         }
 
-        LOGGER.info("[PISTON DEBUG] moveBlocks completed successfully");
+        mte_logDebug("[PISTON DEBUG] moveBlocks completed successfully");
         cir.setReturnValue(true);
     }
 
+    /**
+     * Adds machine blocks attached to slime or honey side branches to the piston move list.
+     *
+     * @return whether any side-branch machine was found
+     */
     @Unique
     private static boolean mte_addStickySideBranchMachines(Level world, Direction pistonDirection,
                                                             List<BlockPos> movingPositions) {
@@ -313,6 +329,10 @@ public abstract class PistonBaseBlockMixin extends DirectionalBlock {
         return foundSideBranchMachine;
     }
 
+    /**
+     * Confirms every moving source, destination, and destruction position is in a loaded chunk.
+     * This preflight performs no world mutations.
+     */
     @Unique
     private static boolean mte_preflightMovement(Level world, List<BlockPos> movingPositions,
                                                   List<BlockPos> destructionPositions,
@@ -339,11 +359,43 @@ public abstract class PistonBaseBlockMixin extends DirectionalBlock {
     }
 
     /**
+     * Ensures the custom machine move never relocates or destroys a different block entity
+     * without preserving its data.
+     */
+    @Unique
+    private static boolean mte_onlyMovesSupportedBlockEntities(Level world, List<BlockPos> movingPositions,
+                                                                 List<BlockPos> destructionPositions) {
+        for (BlockPos pos : movingPositions) {
+            BlockState state = world.getBlockState(pos);
+            if (state.hasBlockEntity()
+                    && !(world.getBlockEntity(pos) instanceof MachineFrameworkBlockEntity)) {
+                return false;
+            }
+        }
+
+        for (BlockPos pos : destructionPositions) {
+            BlockState state = world.getBlockState(pos);
+            if (state.hasBlockEntity()
+                    && !(world.getBlockEntity(pos) instanceof MachineFrameworkBlockEntity)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * Helper to drop block resources when a block is destroyed during piston movement.
      * Uses the vanilla Block.popResource to drop the block item.
      */
     @Unique
     private static void mte_dropResources(Level world, BlockState state, BlockPos pos, @org.jetbrains.annotations.Nullable BlockEntity blockEntity) {
         Block.popResource(world, pos, state.getBlock().getCloneItemStack(world, pos, state));
+    }
+
+    @Unique
+    private static void mte_logDebug(String message, Object... args) {
+        if (Config.isDebugLoggingEnabled()) {
+            LOGGER.info(message, args);
+        }
     }
 }

@@ -3,7 +3,7 @@
 ## Requirements
 
 - **Minecraft:** 1.21.1
-- **NeoForge:** Latest recommended build
+- **NeoForge:** Use the version specified for the mod release you download
 
 ## Installation
 

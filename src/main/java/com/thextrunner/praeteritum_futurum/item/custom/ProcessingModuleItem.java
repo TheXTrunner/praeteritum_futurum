@@ -124,8 +124,16 @@ public abstract class ProcessingModuleItem extends BaseModuleItem {
         super.appendHoverText(stack, context, tooltipComponents, tooltipFlag);
     }
 
+    /**
+     * Returns the CustomData compound key used to store this module's direction and slot configuration.
+     * The key is owned by the concrete module type and should remain stable for saved module stacks.
+     */
     public abstract String getModuleConfigKey();
 
+    /**
+     * Whether this module reserves its center grid slot for an additional configuration item.
+     * Modules without such a slot use the default value of {@code false}.
+     */
     public boolean hasConfigSlot() {
         return false;
     }
@@ -580,6 +588,10 @@ public abstract class ProcessingModuleItem extends BaseModuleItem {
         return new ResolvedIoSlots(inputs, outputs);
     }
 
+    /**
+     * Restores saved processing channels when needed, then invokes the module-specific tick hook.
+     * The machine calls this only when the module's redstone policy permits its normal tick.
+     */
     @Override
     public void tickModule(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity, int slotIndex, ItemStack stack) {
         // Restore from saved NBT when channels 0 and 2 are zero, but skip if a stalled disc

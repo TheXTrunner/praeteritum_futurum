@@ -2,7 +2,7 @@
 
 The Redstone Module lets you build vanilla-inspired circuits inside a 9-by-6 grid. Use it for clocks, logic, signal routing, and controlling compatible modules in the same machine. The grid works with Minecraft redstone signals, but it does not model every vanilla behavior.
 
-For hands-on checks and issue reporting, see the [Redstone Playtest Guide](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/REDSTONE-TESTS.md). For module setup and machine controls, see [[Modules]].
+For module setup and machine controls, see [[Modules]].
 
 ## The Circuit Grid
 
@@ -61,9 +61,11 @@ The redstone button in a supported module's configuration overlay controls wheth
 - **IGNORE:** Always run. This is the default.
 - **HIGH:** Run when the strongest eligible signal is above zero.
 - **LOW:** Run when the strongest eligible signal is zero.
-- **PULSE:** On the Ejection Module only, queue one ejection pass when the signal changes from off to on. Holding the signal on does not repeat the pulse.
+- **PULSE:** On the Ejection Module and Block Manipulator, queue one operation pass when the signal changes from off to on. Holding the signal on does not repeat the pulse.
 
-Regular processing modules support `IGNORE`, `HIGH`, and `LOW`, except the Jukebox. The Ejection Module supports all four options. A paused processing module keeps its items and progress; separate I/O transfers may continue.
+Most processing modules support `IGNORE`, `HIGH`, and `LOW`; the Ejection Module and Block Manipulator also support `PULSE`, while the Jukebox does not use this control. A paused processing module keeps its items and progress; separate I/O transfers may continue.
+
+For Block Manipulator setup and how one pulse applies across its configured IO faces, see [[Block-Manipulator]].
 
 Control signals combine world input from I/O faces set to `INPUT` or `OPEN` with the facing edge signal from any immediately adjacent Redstone Module. A Redstone Module is not required for simple world-signal control. The basic Filter, I/O, Inventory, Redstone, and Jukebox modules do not have this control button.
 
@@ -81,7 +83,9 @@ The Data Cleaning recipe removes saved custom data. When cleaning a Redstone Mod
 - Timed components use Minecraft's scheduled block tick system, but the grid does not reproduce every vanilla update-order detail.
 - Shared module boundaries settle in a bounded number of rounds. Torch burnout recovery is also a simplified model.
 - Custom redstone components cannot currently be registered by other mods. The circuit implementation is internal.
-- Multiplayer synchronization between two clients has not yet been verified. Please report your results or problems on the [GitHub Issues page](https://github.com/TheXTrunner/praeteritum_futurum/issues).
+- Multiplayer synchronization between two clients has not yet been verified.
+
+If you encounter behavior that differs from this guide, report it on the [GitHub Issues page](https://github.com/TheXTrunner/praeteritum_futurum/issues) with the component layout, expected and actual result, and whether it happened in single-player or multiplayer. A screenshot or steps to reproduce the issue are helpful.
 
 ## References
 

@@ -1,6 +1,7 @@
 package com.thextrunner.praeteritum_futurum.mixin;
 
 import com.mojang.logging.LogUtils;
+import com.thextrunner.praeteritum_futurum.Config;
 import com.thextrunner.praeteritum_futurum.accessor.PistonBlockEntityPatch;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import net.minecraft.core.BlockPos;
@@ -19,8 +20,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.slf4j.Logger;
 
 /**
- * Mixin that patches {@link PistonMovingBlockEntity} to hold a reference to the
- * original block entity during piston movement, and restores it when the animation finishes.
+ * Mixin that stores a copy of Machine Framework block-entity data on a
+ * {@link PistonMovingBlockEntity} and restores it to the moved machine when movement completes.
  */
 @Mixin(value = PistonMovingBlockEntity.class)
 public abstract class PistonBlockEntityMixin extends BlockEntity implements PistonBlockEntityPatch {
@@ -35,16 +36,19 @@ public abstract class PistonBlockEntityMixin extends BlockEntity implements Pist
         super(type, pos, state);
     }
 
+    /** Attaches a defensive copy of machine data to this moving-piston block entity. */
     @Override
     public void mte_setHeldBlockEntityData(CompoundTag data) {
         this.mte_heldBlockEntityData = data == null ? null : data.copy();
     }
 
+    /** Returns a defensive copy of the attached machine data, if present. */
     @Override
     public CompoundTag mte_getHeldBlockEntityData() {
         return this.mte_heldBlockEntityData == null ? null : this.mte_heldBlockEntityData.copy();
     }
 
+    /** Persists the saved machine data so a moving piston can survive chunk saves. */
     @Inject(method = "saveAdditional", at = @At("TAIL"))
     private void mte_saveHeldData(CompoundTag tag, HolderLookup.Provider registries, CallbackInfo ci) {
         if (this.mte_heldBlockEntityData != null) {
@@ -52,6 +56,7 @@ public abstract class PistonBlockEntityMixin extends BlockEntity implements Pist
         }
     }
 
+    /** Restores the saved payload when a moving-piston block entity is loaded. */
     @Inject(method = "loadAdditional", at = @At("TAIL"))
     private void mte_loadHeldData(CompoundTag tag, HolderLookup.Provider registries, CallbackInfo ci) {
         this.mte_heldBlockEntityData = tag.contains("MteHeldBlockEntityData", CompoundTag.TAG_COMPOUND)
@@ -79,20 +84,26 @@ public abstract class PistonBlockEntityMixin extends BlockEntity implements Pist
         Level level = moving.getLevel();
         if (level == null || level.isClientSide) return;
         if (data == null) {
-            MTE_LOGGER.warn("[PISTON DEBUG] No held machine data on moving piston at {} (movedState={})", moving.getBlockPos(), moving.getBlockState());
             return;
         }
         BlockEntity target = level.getBlockEntity(moving.getBlockPos());
         if (target instanceof MachineFrameworkBlockEntity machine) {
             target.loadCustomOnly(data, level.registryAccess());
             target.setChanged();
-            MTE_LOGGER.info("[PISTON DEBUG] Restored machine at {}: dataKeys={}, modules={}, inventory={}, owner={}, public={}",
+            mte_logDebug("[PISTON DEBUG] Restored machine at {}: dataKeys={}, modules={}, inventory={}, owner={}, public={}",
                     moving.getBlockPos(), data.getAllKeys(), occupied(machine.getModuleHandler()), occupied(machine.getInventoryHandler()),
                     machine.getOwnerUUID(), machine.isPublic());
-        } else {
-            MTE_LOGGER.warn("[PISTON DEBUG] Could not restore machine at {}: target={}, targetState={}, dataKeys={}",
+        } else if (!(target instanceof PistonMovingBlockEntity)) {
+            mte_logDebug("[PISTON DEBUG] Could not restore machine at {}: target={}, targetState={}, dataKeys={}",
                     moving.getBlockPos(), target == null ? "null" : target.getClass().getName(),
                     level.getBlockState(moving.getBlockPos()), data.getAllKeys());
+        }
+    }
+
+    @Unique
+    private static void mte_logDebug(String message, Object... args) {
+        if (Config.isDebugLoggingEnabled()) {
+            MTE_LOGGER.info(message, args);
         }
     }
 

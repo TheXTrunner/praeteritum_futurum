@@ -5,6 +5,13 @@ All notable changes to Praeteritum Futurum will be documented in this file.
 
 [Project README](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/README.md) | [Documentation index](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/README.md)
 
+## [0.3.0] - Unreleased
+
+### Added
+- **Block Manipulator engine** for automated block placement and Silk Touch-style breaking, with dedicated handling for supported special blocks and configurable inventory pools
+- **Block Manipulator redstone pulse control** for one-shot activation, regardless of whether the module is set to place or break blocks
+- **Piston movement support for the Machine Framework only**, preserving machine data through pushes and sticky retractions while aborting unsupported mixed block-entity moves
+
 ## [0.2.1] - 2026-11-27
 
 ### Fixed
@@ -35,7 +42,7 @@ All notable changes to Praeteritum Futurum will be documented in this file.
 - Internal refactoring of network packet handling and client rendering for better maintainability (details in [ARCHITECTURE.md](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/ARCHITECTURE.md))
 
 ### Testing
-- Multiplayer redstone configuration sync has not yet been verified with multiple clients. Please follow the [redstone client and multiplayer checks](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/REDSTONE-TESTS.md#13-client-and-multiplayer-checks) and report whether open screens stay synchronized and remain isolated to the correct module.
+- Multiplayer redstone configuration sync has not yet been verified with multiple clients. If you test it, report whether open screens stay synchronized and remain isolated to the correct module on [GitHub Issues](https://github.com/TheXTrunner/praeteritum_futurum/issues).
 
 ## [0.1.3] - 2026-11-17
 

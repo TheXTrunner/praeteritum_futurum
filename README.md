@@ -19,6 +19,7 @@ The mod also includes exploration elements: discover **Ruined Outpost** structur
 ### Machine Framework
 - **27-slot modular grid:** configure each slot with a different module
 - **Modular design:** mix and match modules to create custom automation pipelines
+- **Piston movement:** the Machine Framework is the only block entity this mod supports moving with pistons; its modules, inventory, and configuration are preserved
 - **Blueprint system:** copy configured modules across machines; Survival pasting consumes the required clean modules and embedded redstone components, while Creative pasting is free
 - **Public/Private toggle:** anti-grief protection that prevents other players from using or interacting with your machine
 - **Data Cleaning recipe:** clears a module's or blueprint's saved configuration; components inside a Redstone Module return to your inventory, and any overflow drops nearby
@@ -40,11 +41,12 @@ The mod also includes exploration elements: discover **Ruined Outpost** structur
 | **Smoker Module** | Faster food cooking (100-tick cook time) |
 | **Jukebox Module** | Play music discs with playlist support (queue and shuffle modes) |
 | **Ejection Module** | Eject items with dispenser or dropper behavior |
+| **Block Manipulator** | Place blocks from adjacent inventories and break world blocks into configured inventories |
 | **Redstone Module** | Build 2D redstone circuits, connect adjacent redstone modules, and exchange signals through configured I/O faces |
 
 ### Redstone Control
 - Build circuits from dust, repeaters, comparators, torches, levers, buttons, observers, redstone blocks, Scrap Block wall cells, and a configurable 0-15 Signal Source
-- Configure processing modules and the Ejection Module to ignore signals, run while powered, or run while unpowered; the Ejection Module also supports one ejection pass per rising signal edge
+- Configure supported modules to ignore signals, run while powered, or run while unpowered; the Ejection Module and Block Manipulator also support one action pass per rising signal edge
 - Use I/O face modes to read world signals or expose circuit output as weak redstone power; adjacent redstone modules in the same machine share aligned circuit borders
 - The grid is a 2D, vanilla-inspired system. Vertical dust paths and some vanilla update details are not modeled
 
@@ -71,7 +73,7 @@ The mod also includes exploration elements: discover **Ruined Outpost** structur
 ## Requirements
 
 - **Minecraft:** 1.21.1
-- **NeoForge:** Latest recommended build
+- **NeoForge:** Use the version specified for the mod release you download
 
 ## Manual Installation
 
@@ -82,14 +84,14 @@ The mod also includes exploration elements: discover **Ruined Outpost** structur
 
 ## Documentation
 
-The [documentation index](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/README.md) is the entry point for project documentation. Players can start with the [Redstone Module guide](https://github.com/TheXTrunner/praeteritum_futurum/wiki/Redstone); the [playtest guide](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/REDSTONE-TESTS.md) explains how to check edge cases and report results. Common developer paths:
+The [documentation index](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/README.md) is the entry point for developer documentation. Players can start with the [player wiki](https://github.com/TheXTrunner/praeteritum_futurum/wiki), including its [Modules](https://github.com/TheXTrunner/praeteritum_futurum/wiki/Modules), [Block Manipulator](https://github.com/TheXTrunner/praeteritum_futurum/wiki/Block-Manipulator), and [Redstone](https://github.com/TheXTrunner/praeteritum_futurum/wiki/Redstone) guides. The developer docs include focused guides for the [Block Manipulator engine](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/BLOCK-MANIPULATOR-ENGINE.md), [piston integration](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/PISTON_TROUBLESHOOTING.md), and redstone implementation. Common developer paths:
 
 - To develop the project, start with [CONTRIBUTING.md](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/CONTRIBUTING.md); it links to the [architecture overview](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/ARCHITECTURE.md) and focused guides.
 - To create an add-on module, use the [Module API Guide](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/MODULE-API-GUIDE.md).
 
 ## Release History and Future Ideas
 
-See [CHANGELOG.md](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/CHANGELOG.md) for release history. Report and track planned work in [GitHub Issues](https://github.com/TheXTrunner/praeteritum_futurum/issues). The [Deferred Module Ideas](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/MODULE-IDEAS.md) page contains proposals, not implemented features.
+See [CHANGELOG.md](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/CHANGELOG.md) for release history. Report and track planned work in [GitHub Issues](https://github.com/TheXTrunner/praeteritum_futurum/issues).
 
 ## Contributing
 

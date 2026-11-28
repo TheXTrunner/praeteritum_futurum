@@ -51,10 +51,17 @@ public class BlockManipulatorPlacementEngine {
     private static final Logger LOGGER = LogUtils.getLogger();
 
     /**
-     * Places a block from a specific inventory slot into the world in the given world direction.
-     * Acts like a player placing blocks: tries wall mounting first (based on IO facing),
-     * then floor placement, then ceiling placement. If all fail, drops the item as an entity.
-     * Restores block entity data (NBT) if the stored item contains it.
+     * Attempts to place the block item in a specific inventory slot in the requested world direction.
+     * Special handlers run before generic orientation-based placement; if enabled, floating-block
+     * fallback may use the saved state. Block-entity item data is restored when supported. The source
+     * item is consumed only on successful placement, so a failed attempt leaves it in the inventory.
+     *
+     * @param level world receiving the block
+     * @param machinePos position of the Machine Framework
+     * @param blockEntity machine state used for saved data and facing
+     * @param itemHandler item handler containing the source stack
+     * @param invSlot source inventory slot
+     * @param worldDirection direction from the machine toward the target position
      */
     public static void placeBlockFromSlot(
             Level level,
@@ -65,6 +72,7 @@ public class BlockManipulatorPlacementEngine {
             Direction worldDirection
     ) {
         BlockPos targetPos = machinePos.relative(worldDirection);
+        boolean logDebug = BlockManipulatorDebugLogging.shouldLog(level);
 
         ItemStack stack = itemHandler.getStackInSlot(invSlot);
         if (stack.isEmpty()) {
@@ -166,6 +174,7 @@ public class BlockManipulatorPlacementEngine {
             if (tryPlaceDoubleBlock(level, targetPos, block, blockStateNbt, blockEntityNbt, itemHandler, invSlot, worldDirection, machineFacing)) {
                 return;
             }
+            return;
         }
 
         // Beds: special case — check for floor support and head attachment
@@ -184,6 +193,7 @@ public class BlockManipulatorPlacementEngine {
             if (tryPlaceCandle(level, targetPos, block, blockStateNbt, blockEntityNbt, itemHandler, invSlot, worldDirection)) {
                 return;
             }
+            return;
         }
 
         // Sea Pickles: special case — allow stacking on existing sea pickles at the target position
@@ -191,6 +201,7 @@ public class BlockManipulatorPlacementEngine {
             if (tryPlaceSeaPickle(level, targetPos, block, blockStateNbt, blockEntityNbt, itemHandler, invSlot, worldDirection)) {
                 return;
             }
+            return;
         }
 
         // Snow Layers: special case — allow stacking on existing snow at the target position
@@ -198,6 +209,7 @@ public class BlockManipulatorPlacementEngine {
             if (tryPlaceSnowLayer(level, targetPos, block, blockStateNbt, blockEntityNbt, itemHandler, invSlot, worldDirection)) {
                 return;
             }
+            return;
         }
 
         // Pink Petals: special case — allow stacking on existing pink petals at the target position
@@ -205,6 +217,7 @@ public class BlockManipulatorPlacementEngine {
             if (tryPlacePinkPetals(level, targetPos, block, blockStateNbt, blockEntityNbt, itemHandler, invSlot, worldDirection)) {
                 return;
             }
+            return;
         }
 
         // Pointed Dripstone: special case — allow stacking on existing dripstone or hanging from ceiling
@@ -212,6 +225,7 @@ public class BlockManipulatorPlacementEngine {
             if (tryPlaceDripstone(level, targetPos, block, blockStateNbt, blockEntityNbt, itemHandler, invSlot, worldDirection)) {
                 return;
             }
+            return;
         }
 
         // Turtle Eggs: special case — allow stacking on existing turtle eggs at the target position
@@ -219,6 +233,7 @@ public class BlockManipulatorPlacementEngine {
             if (tryPlaceTurtleEgg(level, targetPos, block, blockStateNbt, blockEntityNbt, itemHandler, invSlot, worldDirection)) {
                 return;
             }
+            return;
         }
 
         // Amethyst buds/clusters: special case — try all 6 directions, machine face last
@@ -226,6 +241,7 @@ public class BlockManipulatorPlacementEngine {
             if (tryPlaceAmethyst(level, targetPos, block, blockStateNbt, blockEntityNbt, itemHandler, invSlot, worldDirection, attachDirection)) {
                 return;
             }
+            return;
         }
 
         // Glow Lichen: special case — try all 6 directions, machine face never tried
@@ -266,14 +282,14 @@ public class BlockManipulatorPlacementEngine {
 
         // Kelp: special case — grows upward in water, can stack on existing kelp
         if (block instanceof net.minecraft.world.level.block.KelpBlock) {
-            if (Config.isDebugLoggingEnabled()) {
+            if (logDebug) {
                 LOGGER.info("[BLOCK MANIPULATOR] [KELP] Detected kelp at target={}, worldDirection={}", targetPos, worldDirection);
             }
             if (tryPlaceKelp(level, targetPos, block, blockStateNbt, blockEntityNbt, itemHandler, invSlot, worldDirection)) {
                 return;
             }
             // Kelp placement failed — reject entirely, don't fall through to normal placement
-            if (Config.isDebugLoggingEnabled()) {
+            if (logDebug) {
                 LOGGER.warn("[BLOCK MANIPULATOR] [KELP] Placement failed for target={}, worldDirection={}", targetPos, worldDirection);
             }
             return;
@@ -301,7 +317,7 @@ public class BlockManipulatorPlacementEngine {
             placed = placeBlockAt(level, targetPos, placeState, blockEntityNbt, itemHandler, invSlot, block, worldDirection);
         }
 
-        if (!placed && Config.isDebugLoggingEnabled()) {
+        if (!placed && logDebug) {
             LOGGER.warn("[BLOCK MANIPULATOR]   All placement attempts failed for {}", block.getDescriptionId());
         }
     }
@@ -1795,7 +1811,7 @@ public class BlockManipulatorPlacementEngine {
     }
 
     /**
-     * Simplified kelp placement: places only when there's a base block on water.
+     * Kelp can be started in source or downward-flowing water when supported by a full block.
      * If the target already has kelp, climbs to the top of the column and keeps
      * going up through water (any water, not just source) until hitting non-water,
      * then places at the last water position.
@@ -1840,11 +1856,11 @@ public class BlockManipulatorPlacementEngine {
             // No kelp at target — this is a new base placement
             // Require: water at target + solid block below
             FluidState targetFluid = level.getFluidState(targetPos);
-            if (!targetFluid.is(Fluids.WATER)) {
+            if (!canPlaceKelpInWater(level, targetPos, targetFluid)) {
                 return false;
             }
             BlockState targetState = level.getBlockState(targetPos);
-            if (!targetState.isAir() && !targetState.getFluidState().is(Fluids.WATER)) {
+            if (!targetState.isAir() && !isWaterFluid(targetState.getFluidState())) {
                 return false;
             }
             BlockState belowState = level.getBlockState(targetPos.below());
@@ -1859,7 +1875,7 @@ public class BlockManipulatorPlacementEngine {
         BlockPos check = searchPos.above();
         while (check.getY() < level.getMaxBuildHeight()) {
             FluidState fluid = level.getFluidState(check);
-            if (!fluid.is(Fluids.WATER)) {
+            if (!isWaterFluid(fluid)) {
                 break; // End of water column
             }
             BlockState state = level.getBlockState(check);
@@ -1878,7 +1894,7 @@ public class BlockManipulatorPlacementEngine {
         }
 
         // Make sure the final position is still in water
-        if (!level.getFluidState(searchPos).is(Fluids.WATER)) {
+        if (!isWaterFluid(level.getFluidState(searchPos))) {
             return false;
         }
         // If we didn't find an empty water slot and searchPos is still the top of the
@@ -1888,6 +1904,15 @@ public class BlockManipulatorPlacementEngine {
         }
 
         return placeKelpAt(level, searchPos, defaultState, ageProp, itemHandler, invSlot);
+    }
+
+    private static boolean isWaterFluid(FluidState fluidState) {
+        return fluidState.is(Fluids.WATER) || fluidState.is(Fluids.FLOWING_WATER);
+    }
+
+    private static boolean canPlaceKelpInWater(Level level, BlockPos pos, FluidState fluidState) {
+        return fluidState.is(Fluids.WATER)
+                || fluidState.is(Fluids.FLOWING_WATER) && fluidState.getFlow(level, pos).y < 0.0;
     }
 
     /**
@@ -2134,7 +2159,7 @@ public class BlockManipulatorPlacementEngine {
             BlockState defaultState = block.defaultBlockState();
             boolean isWaterloggable = defaultState.hasProperty(BlockStateProperties.WATERLOGGED);
             boolean isFullBlock = Block.isShapeFullBlock(defaultState.getCollisionShape(level, pos));
-            if (Config.isDebugLoggingEnabled() && (isWaterloggable || isFullBlock)) {
+            if (BlockManipulatorDebugLogging.shouldLog(level) && (isWaterloggable || isFullBlock)) {
                 LOGGER.info("[BLOCK MANIPULATOR]   Position {} contains water for block {}", pos, block.getDescriptionId());
             }
             return isWaterloggable || isFullBlock;

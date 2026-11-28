@@ -1,6 +1,6 @@
-# Redstone Player Playtest Guide
+# Redstone Manual Validation Scenarios
 
-This guide is for players who want to check redstone behavior in game and report useful edge cases. The circuit is vanilla-inspired, not a complete replacement for every vanilla redstone rule. Each scenario gives a setup and expected result; use a test world or backup when checking destructive actions.
+This guide provides repeatable manual checks for contributors validating redstone behavior in a development or test world. It covers circuit behavior, screen interactions, artwork, and multiplayer synchronization; it complements the automated GameTests rather than serving as player documentation. The circuit is vanilla-inspired, not a complete replacement for every vanilla redstone rule. Each scenario gives a setup and expected result; use a test world or backup when checking destructive actions.
 
 For a feature overview and component controls, see the [Redstone Module Wiki page](https://github.com/TheXTrunner/praeteritum_futurum/wiki/Redstone).
 
@@ -883,6 +883,17 @@ The Jukebox and basic Filter Module do not expose this control. Redstone control
 3. Repeat with a full inventory and check that components which do not fit are dropped near the player instead of disappearing.
 
 **Expected:** The Redstone Module is cleaned, and none of its embedded components are lost. Components go into available inventory slots first; only overflow is dropped nearby.
+
+### Test 13.11: Block Manipulator Pulse Control
+
+**Setup:** Place a Block Manipulator beside one IO Module and at least one Inventory Module. Select the IO Module, configure two world-facing sides as `OUTPUT`, set the adjacent inventory mode to `PLACE`, and put enough ordinary block items in the inventory for both targets. Set redstone control to `PULSE` and ensure both targets are valid and empty.
+
+**Steps:**
+1. Power the control signal long enough for the machine to sample it, then turn it off before the next Block Manipulator operation attempt.
+2. Wait for the next operation cadence and verify both enabled `OUTPUT` faces place a block during that single pass.
+3. Keep the signal off and confirm no further placement occurs. Power it again, wait for the next pass, and confirm both faces process again.
+
+**Expected:** A rising edge queues one pass and a held signal does not retrigger it. One pass may operate on multiple enabled IO faces; it is not a one-block-per-pulse global limit. The setting is stored on the module stack.
 
 ## References
 

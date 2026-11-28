@@ -1,44 +1,12 @@
 # Module Roadmap
 
-This page tracks proposed module work. The Redstone Module and its current circuit behavior are implemented; see [REDSTONE-MODULE.md](REDSTONE-MODULE.md) for the developer reference. The circuit model is internal, and custom redstone component registration is not currently an add-on API.
+This is an internal roadmap of module concepts and open design questions. The sections distinguish the intended planning horizon: pre-1.0.0 ideas are candidates for the development leading up to the first stable release, while post-1.0.0 ideas are deferred until after that release. These are priorities, not promises that every idea will ship; check [GitHub Issues](https://github.com/TheXTrunner/praeteritum_futurum/issues) for active proposals and the changelog for implemented features. The Redstone Module and its current circuit behavior are implemented; see [REDSTONE-MODULE.md](REDSTONE-MODULE.md) for the developer reference. The circuit model is internal, and custom redstone component registration is not currently an add-on API.
 
 ---
 
-## Implemented on Dev (New Engine System)
+## Pre-1.0.0: Vanilla Module Ideas
 
-These features are implemented on the dev branch and form a separate engine system for block manipulation and piston movement. Work on this system is paused temporarily but ongoing.
-
-### Block Manipulator Module
-
-**Summary:** Places and breaks blocks in the world with smart orientation and NBT data preservation.
-
-**Implemented mechanics:**
-- Per-direction mode configuration: DISABLED, PLACE, or BREAK
-- Smart block placement with automatic orientation detection
-- NBT data preservation when breaking and placing blocks
-- Integration with IO module for block input/output routing
-- Support for double-height blocks
-- Excludes redstone components from placement
-
-**Notes:** Part of the new engine system. Future documentation on this feature underway.
-
-### Piston Module
-
-**GitHub Issue:** [#8](https://github.com/TheXTrunner/praeteritum_futurum/issues/8)
-
-**Summary:** Lets the machine push or pull blocks in the world.
-
-**Implemented mechanics:**
-- Highly configurable push/pull behavior.
-- Block entities can be pushed.
-
-**Notes:** Part of the new engine system. High complexity but now possible.
-
----
-
-## Vanilla Modules (Upcoming, pre 1.0.0)
-
-These modules automate existing vanilla Minecraft mechanics and are planned for upcoming builds.
+These are pre-1.0.0 candidates that automate existing vanilla Minecraft mechanics. This is a planning group, not a committed release sequence; item order does not imply priority.
 
 ### Trader Module
 
@@ -130,9 +98,9 @@ These modules automate existing vanilla Minecraft mechanics and are planned for 
 
 **Notes:** Will hook into the Redstone Module's circuit system (🔴) for programmable melody sequences. Note blocks are a vanilla Minecraft mechanic.
 
-## Non-Vanilla Modules (Post 1.0.0)
+## Post-1.0.0: Non-Vanilla Module Ideas
 
-These modules require new items, non-vanilla mechanics, or custom design beyond what vanilla Minecraft provides.
+These concepts are deferred until after 1.0.0 because they require new items, non-vanilla mechanics, or custom design beyond what vanilla Minecraft provides. Their order does not imply priority.
 
 ### Fletching Module
 
@@ -173,6 +141,14 @@ These modules require new items, non-vanilla mechanics, or custom design beyond 
 - Configurable range limit for balance.
 
 **Notes:** Will hook into the Redstone Module's circuit system (🔴) for signal transmission logic. Pairing and frequency channel state will need to be stored per-module.
+
+### Self-Destruct Module
+
+**Summary:** Immediately detonates its Machine Framework when triggered, making the machine act like instant TNT.
+
+**Proposed mechanics:**
+- Requires a Redstone Module circuit to send a signal directly to the Self-Destruct Module; any signal strength detonates it, while an IO module input alone cannot trigger it.
+- Detonates without a fuse, with the power of a normal TNT explosion. The blast destroys the Machine Framework's contents, including installed modules and stored items, without dropping them.
 
 ### Woodcutter Module
 

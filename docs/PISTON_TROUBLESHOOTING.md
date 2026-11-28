@@ -2,10 +2,15 @@
 
 This guide records the behaviors and fixes established during piston and simulation-distance testing. For repeatable test layouts, see [Piston Test Scenarios](PISTON_TEST_SCENARIOS.md).
 
+## Supported Block-Entity Scope
+
+This mod adds piston-movement support only for the Machine Framework block entity. A move that includes the machine and another block entity is rejected before mutation, because the custom movement path only captures and restores Machine Framework data. Moves without a Machine Framework block remain on the normal piston path, so other mods can keep their own piston behavior for standalone blocks.
+
 ## Start With the Right Log
 
 - A running client or dedicated server writes to its own `logs/latest.log`. For the development client, use `run/logs/latest.log`.
 - GameTests run from `runGameTestServer` use `run-gametest/logs/latest.log`. That server has a separate world and does not test or modify the open client world.
+- Piston diagnostics are controlled by the mod's `Enable Debug Logging` setting and are off by default. Enable it temporarily when collecting piston logs, then turn it off again to avoid verbose output.
 - Check timestamps and coordinates before interpreting a message. Old entries can make a new test look like it just ran.
 - `[MACHINE TICK]` means the machine ticker ran at that time. If those entries stop after leaving, the machine chunk is not being ticked. The mod does not add a chunk loader.
 - `[IO MODULE] tickInputs` or `tickOutputs` means the IO face was evaluated. It does not mean a transfer happened.

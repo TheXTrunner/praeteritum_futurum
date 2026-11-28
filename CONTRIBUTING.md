@@ -51,6 +51,13 @@ Commit the generated files in `src/generated/resources/`.
 - Keep magic numbers as named constants
 - Use proper imports instead of fully qualified class names
 
+## Documentation Conventions
+
+- Write player-facing instructions and behavior descriptions in the [GitHub Wiki](https://github.com/TheXTrunner/praeteritum_futurum/wiki).
+- Write implementation details, architecture notes, test scenarios, and contributor guidance in `docs/`; keep its [README](docs/README.md) index current when adding a guide.
+- Document non-obvious class responsibilities and public or protected method contracts with KDoc/Javadoc in the source. Explain assumptions, side effects, and failure behavior rather than repeating the method name.
+- When behavior changes, update the relevant player guide and developer reference, and add or update tests where they define an important compatibility or regression boundary.
+
 ## Module API
 The mod uses a modular API for extensibility:
 - `IConfigurableModule`: for modules with configuration screens

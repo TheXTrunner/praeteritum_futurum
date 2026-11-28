@@ -38,7 +38,7 @@ public class ModTags {
      * <p>
      * Hierarchy:
      * - machine_modules: all modules (parent tag)
-     *   - logistics_modules: IO, Filter, Inventory modules
+     *   - logistics_modules: modules that move or route items, including Block Manipulator
      *   - processing_modules: Smelting, Stonecutter, Composter, Grindstone modules
      *   - configurable_modules: modules that have a config screen
      * - blueprints: the Blueprint utility item
@@ -51,7 +51,7 @@ public class ModTags {
                 ResourceLocation.fromNamespaceAndPath(PraeteritumFuturumMod.MODID, "machine_modules")
         );
 
-        /** Logistics modules: Inventory, IO, and Filter modules that manage item flow. */
+        /** Modules that move or route items, including the Block Manipulator. */
         public static final TagKey<Item> LOGISTICS_MODULES = TagKey.create(
                 Registries.ITEM,
                 ResourceLocation.fromNamespaceAndPath(PraeteritumFuturumMod.MODID, "logistics_modules")
