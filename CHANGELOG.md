@@ -5,6 +5,11 @@ All notable changes to Praeteritum Futurum will be documented in this file.
 
 [Project README](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/README.md) | [Documentation index](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/README.md)
 
+## [0.2.2] - 2026-11-28
+
+### Fixed
+- Added the missing Redstone Module crafting recipe using a Comparator and 4 Refined Scrap.
+
 ## [0.2.1] - 2026-11-27
 
 ### Fixed
