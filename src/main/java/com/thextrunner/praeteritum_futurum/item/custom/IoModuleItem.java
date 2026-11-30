@@ -278,7 +278,7 @@ public class IoModuleItem extends LogisticsModuleItem {
 
         @Override
         public @NotNull ItemStack insertItem(int slot, @NotNull ItemStack stack, boolean simulate) {
-            if (FilterModuleItem.isItemBlockedByFilters(blockEntity, ioModuleSlot, this.targetSlot, stack)) {
+            if (FilterModuleItem.isItemBlockedByFilters(blockEntity, stack, ioModuleSlot, this.targetSlot)) {
                 return stack;
             }
             return super.insertItem(slot, stack, simulate);

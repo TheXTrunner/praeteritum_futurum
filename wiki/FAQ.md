@@ -39,7 +39,7 @@ Place a configured module or Blueprint alone in any crafting grid to clear its s
 
 ### What is the Public/Private toggle?
 
-The Public/Private toggle prevents other players from using or modifying your machine on multiplayer. Set it to Private for anti-grief protection.
+The Public/Private toggle controls Blueprint access and machine pickup. A Block Manipulator can only pick up public Machine Frameworks. With a private machine, only its owner can pick it up by shift-right-clicking with a Yool. Only the owner (or a creative admin) can change the access setting.
 
 ### Can pistons move the Machine Framework?
 
@@ -47,7 +47,7 @@ Yes. The Machine Framework is the only block entity this mod adds piston-movemen
 
 ### How do IO modules work?
 
-I/O Modules connect your machine to external chests and hoppers. Place an I/O Module next to an Inventory Module, then configure its faces to point at the external block. Items transfer automatically at the configured tick rate. The same face settings control redstone: INPUT reads world power, OUTPUT exposes the machine's circuit output as weak power, OPEN does both, and DISABLED does neither. See [[Redstone]] for the shared input bus and circuit details.
+I/O Modules connect your machine to external chests and hoppers. Place an I/O Module next to an Inventory Module, then configure its faces to point at the external block. Items transfer automatically at the configured tick rate. The same face settings control redstone: INPUT reads world power, OUTPUT exposes the machine's circuit output as weak power, OPEN does both, and DISABLED does neither. See [[Redstone]] for circuit input routing and other details.
 
 ### How do I use the Redstone Module?
 

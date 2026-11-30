@@ -10,7 +10,7 @@ import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.items.ItemStackHandler;
 
-/** Handles the Block Manipulator's direction-aware scaffolding placement. */
+/** Handles scaffolding's stacking and chain extension, which can target occupied scaffolding. */
 final class BlockManipulatorScaffoldingPlacementEngine {
 
     private BlockManipulatorScaffoldingPlacementEngine() {
@@ -18,7 +18,13 @@ final class BlockManipulatorScaffoldingPlacementEngine {
 
     /**
      * Places scaffolding by stacking vertically or extending a horizontal chain.
-     * Returns false when the item cannot be placed.
+     *
+     * @param level world receiving the scaffolding
+     * @param targetPos position adjacent to the machine selected by its IO face
+     * @param itemHandler machine inventory containing the scaffold item
+     * @param invSlot source inventory slot
+     * @param worldDirection direction from the machine toward the selected target
+     * @return true if one scaffold was placed and consumed
      */
     static boolean tryPlace(
             Level level,

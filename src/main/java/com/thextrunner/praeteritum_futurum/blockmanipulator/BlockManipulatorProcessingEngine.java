@@ -6,11 +6,12 @@ import com.thextrunner.praeteritum_futurum.block.custom.MachineFrameworkBlock;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.item.custom.BlockManipulatorModuleItem;
+import com.thextrunner.praeteritum_futurum.item.custom.FilterModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.IoModuleItem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.items.ItemStackHandler;
@@ -21,7 +22,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 
-/** Coordinates Block Manipulator processing with adjacent IO and Inventory modules. */
+/**
+ * Coordinates a Block Manipulator pass: resolve its adjacent modules and inventory pools,
+ * translate enabled IO faces into world directions, then dispatch placement and breaking.
+ */
 public final class BlockManipulatorProcessingEngine {
 
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -36,7 +40,8 @@ public final class BlockManipulatorProcessingEngine {
      * Resolves the selected IO Module and adjacent inventory pools, then performs configured
      * operations for each enabled face of that IO Module. INPUT faces break, OUTPUT faces
      * place, and OPEN faces try placement before breaking at the same target. In pulse mode,
-     * a pending pulse is consumed only after a usable IO Module and adjacent inventories are found.
+     * a pending pulse is consumed after a usable IO Module and at least one adjacent Inventory Module
+     * are found; it authorizes an attempt, not a guaranteed successful operation.
      *
      * @param level server world containing the machine and target blocks
      * @param pos machine block position
@@ -82,6 +87,7 @@ public final class BlockManipulatorProcessingEngine {
             }
         }
 
+        // Resolve the module links and inventory pools before consuming an optional pulse.
         int ioModuleSlot = findAdjacentIoModule(blockEntity, slotIndex, modes, ioSelectionConfigured);
         if (ioModuleSlot < 0) {
             if (logDebug) {
@@ -112,6 +118,7 @@ public final class BlockManipulatorProcessingEngine {
             LOGGER.info("[BLOCK MANIPULATOR] IO Module at slot {}, inventory slots: {}", ioModuleSlot, inventorySlots);
         }
 
+        // Execute each enabled IO face using its configured relative-side mode.
         for (Map.Entry<RelativeSide, IoModuleItem.FaceMode> entry : faceModes.entrySet()) {
             IoModuleItem.FaceMode faceMode = entry.getValue();
             if (faceMode == IoModuleItem.FaceMode.DISABLED) {
@@ -135,9 +142,9 @@ public final class BlockManipulatorProcessingEngine {
                             ioWorldDir, breakSlots);
                 }
                 BlockManipulatorBreakingEngine.breakBlockInSlots(
-                        level, pos, blockEntity, itemHandler, breakSlots, ioWorldDir);
+                        level, pos, blockEntity, itemHandler, breakSlots, slotIndex, ioModuleSlot, ioWorldDir);
             } else if (faceMode == IoModuleItem.FaceMode.OUTPUT) {
-                int targetSlot = findPlacementSourceSlot(itemHandler, placeSlots);
+                int targetSlot = findPlacementSourceSlot(blockEntity, itemHandler, placeSlots, slotIndex, ioModuleSlot);
                 if (targetSlot < 0) {
                     if (logDebug) {
                         LOGGER.info("[BLOCK MANIPULATOR]   No Inventory Module with PLACE mode found for OUTPUT face");
@@ -151,7 +158,7 @@ public final class BlockManipulatorProcessingEngine {
                 BlockManipulatorPlacementEngine.placeBlockFromSlot(
                         level, pos, blockEntity, itemHandler, targetSlot, ioWorldDir);
             } else if (faceMode == IoModuleItem.FaceMode.OPEN) {
-                int placeSlot = findPlacementSourceSlot(itemHandler, placeSlots);
+                int placeSlot = findPlacementSourceSlot(blockEntity, itemHandler, placeSlots, slotIndex, ioModuleSlot);
                 if (placeSlot >= 0) {
                     if (logDebug) {
                         LOGGER.info("[BLOCK MANIPULATOR]   OPEN mode: placing at worldDir {} from slot {}",
@@ -166,12 +173,17 @@ public final class BlockManipulatorProcessingEngine {
                                 ioWorldDir, breakSlots);
                     }
                     BlockManipulatorBreakingEngine.breakBlockInSlots(
-                            level, pos, blockEntity, itemHandler, breakSlots, ioWorldDir);
+                            level, pos, blockEntity, itemHandler, breakSlots, slotIndex, ioModuleSlot, ioWorldDir);
                 }
             }
         }
     }
 
+    // ========================================================================
+    // Module-grid lookup and inventory selection
+    // ========================================================================
+
+    /** Returns the adjacent grid slot in a 2D module direction, or {@code -1} at an edge. */
     private static int getAdjacentSlotByDirection(int slotIndex, Direction dir) {
         int row = slotIndex / MachineFrameworkBlockEntity.GRID_WIDTH;
         int col = slotIndex % MachineFrameworkBlockEntity.GRID_WIDTH;
@@ -185,6 +197,10 @@ public final class BlockManipulatorProcessingEngine {
         };
     }
 
+    /**
+     * Finds the selected adjacent IO Module. An unset selection uses the first adjacent IO as
+     * a legacy fallback; a configured selection does not silently fall back if it is missing.
+     */
     private static int findAdjacentIoModule(
             MachineFrameworkBlockEntity blockEntity,
             int slotIndex,
@@ -210,6 +226,7 @@ public final class BlockManipulatorProcessingEngine {
         return ioSelectionConfigured ? -1 : firstAdjacentIo;
     }
 
+    /** Returns every adjacent Inventory Module slot, regardless of its configured mode. */
     private static List<Integer> findAdjacentInventoryModules(
             MachineFrameworkBlockEntity blockEntity,
             int slotIndex
@@ -225,6 +242,7 @@ public final class BlockManipulatorProcessingEngine {
         return slots;
     }
 
+    /** Returns adjacent Inventory Module slots whose configured direction uses {@code mode}. */
     private static List<Integer> findInventorySlotsByMode(
             MachineFrameworkBlockEntity blockEntity,
             int slotIndex,
@@ -244,10 +262,17 @@ public final class BlockManipulatorProcessingEngine {
         return slots;
     }
 
-    private static int findPlacementSourceSlot(ItemStackHandler itemHandler, List<Integer> inventorySlots) {
+    /** Finds the first configured, filter-allowed placement slot containing a block item. */
+    private static int findPlacementSourceSlot(MachineFrameworkBlockEntity blockEntity,
+                                               ItemStackHandler itemHandler,
+                                               List<Integer> inventorySlots,
+                                               int manipulatorModuleSlot,
+                                               int ioModuleSlot) {
         for (int inventorySlot : inventorySlots) {
             ItemStack stack = itemHandler.getStackInSlot(inventorySlot);
-            if (!stack.isEmpty() && stack.getItem() instanceof BlockItem) {
+            if (!stack.isEmpty() && stack.getItem() instanceof BlockItem
+                    && !FilterModuleItem.isItemBlockedByFilters(
+                            blockEntity, stack, manipulatorModuleSlot, ioModuleSlot, inventorySlot)) {
                 return inventorySlot;
             }
         }

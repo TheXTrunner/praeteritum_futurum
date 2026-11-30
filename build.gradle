@@ -32,6 +32,10 @@ repositories {
         name = "CurseMaven"
         url = "https://cursemaven.com"
     }
+    maven {
+        name = "BlameJared"
+        url = "https://maven.blamejared.com"
+    }
 }
 
 base {
@@ -125,6 +129,10 @@ configurations {
 dependencies {
     // Add JEI for your dev/runtime environment
     localRuntime "curse.maven:jei-238222:8932766"
+
+    // Add MezzConfig and its GUI for your dev/runtime environment
+    localRuntime "net.mezzdev.config:mezz_config-1.21.1-neoforge:0.7.1"
+    localRuntime "net.mezzdev.config:mezz_config_gui-1.21.1-neoforge:mc1.21.1-0.7.1"
 }
 
 // This block of code expands all declared replace properties in the specified resource targets.

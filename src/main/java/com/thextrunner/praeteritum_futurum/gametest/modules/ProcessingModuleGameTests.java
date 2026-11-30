@@ -1,8 +1,9 @@
-package com.thextrunner.praeteritum_futurum.gametest;
+package com.thextrunner.praeteritum_futurum.gametest.modules;
 
 import com.thextrunner.praeteritum_futurum.api.module.ProcessingMode;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
+import com.thextrunner.praeteritum_futurum.item.custom.BaseModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.ProcessingModuleItem;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -63,6 +64,43 @@ public class ProcessingModuleGameTests {
         if (brewingModule.getCycledMode(brewingStack, GridDirection.UP, false) != brewingModes[0]) {
             helper.fail("Brewing should enforce its own one-slot ingredient limit during cycling");
             return;
+        }
+
+        helper.succeed();
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void processingOverlayDoesNotCoverSlotBelowDownButton(GameTestHelper helper) {
+        ProcessingModuleItem module = ModItems.SMELTING_MODULE.get();
+        if (module.doesOverlayCoverSlot(0, 0, 0, 36)) {
+            helper.fail("The processing overlay must not cover the slot below its DOWN button");
+            return;
+        }
+
+        helper.succeed();
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void adjacentModuleOverlaysIgnoreButtonsBeyondGridBorders(GameTestHelper helper) {
+        BaseModuleItem[] modules = {
+                ModItems.SMELTING_MODULE.get(),
+                ModItems.EJECTION_MODULE.get(),
+                ModItems.JUKEBOX_MODULE.get(),
+                ModItems.BLOCK_MANIPULATOR_MODULE.get()
+        };
+
+        for (BaseModuleItem module : modules) {
+            module.setOverlaySlotIndex(18);
+            boolean downButtonHit = module.isInsideOverlay(8, 80, 0, 54);
+            boolean leftButtonHit = module.isInsideOverlay(-10, 62, 0, 54);
+            boolean validUpButtonHit = module.isInsideOverlay(8, 44, 0, 54);
+            boolean hidesPlayerInventory = module.doesOverlayCoverSlot(0, 54, 0, 84);
+            module.setOverlaySlotIndex(-1);
+
+            if (downButtonHit || leftButtonHit || !validUpButtonHit || hidesPlayerInventory) {
+                helper.fail("Configurable module overlays should ignore out-of-grid buttons without hiding player inventory");
+                return;
+            }
         }
 
         helper.succeed();

@@ -41,6 +41,9 @@ package com.thextrunner.praeteritum_futurum.redstone;
  *   <li>{@code observerScheduledGameTime} — OBSERVER; due time of its next pulse transition</li>
  *   <li>{@code observerLastObservedRotation} / {@code observerObservedStateSignature} — OBSERVER; stable watched-state tracking</li>
  *   <li>{@code signalSourceStrength} — SIGNAL_SOURCE; configured output strength (0-15)</li>
+ *   <li>{@code blockDetectorTarget} — BLOCK_DETECTOR; configured block registry ID</li>
+ *   <li>{@code blockDetectorSensingSide} — BLOCK_DETECTOR; selected grid edge or automatic/legacy mode</li>
+ *   <li>{@code blockDetectorPowered} — BLOCK_DETECTOR; whether the adjacent I/O route currently matches</li>
  *   <li>{@code signalStrength} — current strength computed by propagation (0-15)</li>
  *   <li>{@code outputSignal} — current directional output for REPEATER, COMPARATOR, and OBSERVER</li>
  *   <li>{@code inputStrength} — latest rear/support input for REPEATER, COMPARATOR, and attached TORCH</li>
@@ -133,6 +136,15 @@ public class RedstoneSlotData {
     /** Configured output strength (0-15) — used by SIGNAL_SOURCE. */
     public int signalSourceStrength;
 
+    /** Block registry ID to detect, or empty when no target has been configured. */
+    public String blockDetectorTarget = "";
+
+    /** Selected circuit edge index (0=N, 1=E, 2=S, 3=W), -1=unselected, or -2=legacy automatic. */
+    public int blockDetectorSensingSide = RedstoneCircuit.BLOCK_DETECTOR_SIDE_UNSELECTED;
+
+    /** Current world match state — recomputed during server circuit evaluation, not persisted. */
+    public boolean blockDetectorPowered;
+
     /** Current signal strength (0-15) — computed by propagation; not persisted in NBT. */
     public int signalStrength;
 
@@ -174,6 +186,8 @@ public class RedstoneSlotData {
         this.observerLastObservedRotation = -1;
         this.observerObservedStateSignature = Long.MIN_VALUE;
         this.signalSourceStrength = 0;
+        this.blockDetectorTarget = "";
+        this.blockDetectorPowered = false;
         this.signalStrength = 0;
     }
 
@@ -209,6 +223,8 @@ public class RedstoneSlotData {
         this.observerLastObservedRotation = -1;
         this.observerObservedStateSignature = Long.MIN_VALUE;
         this.signalSourceStrength = 0;
+        this.blockDetectorTarget = "";
+        this.blockDetectorPowered = false;
         this.signalStrength = 0;
     }
 
@@ -252,6 +268,9 @@ public class RedstoneSlotData {
         copy.observerLastObservedRotation = this.observerLastObservedRotation;
         copy.observerObservedStateSignature = this.observerObservedStateSignature;
         copy.signalSourceStrength = this.signalSourceStrength;
+        copy.blockDetectorTarget = this.blockDetectorTarget;
+        copy.blockDetectorSensingSide = this.blockDetectorSensingSide;
+        copy.blockDetectorPowered = this.blockDetectorPowered;
         copy.signalStrength = this.signalStrength;
         copy.outputSignal = this.outputSignal;
         copy.inputStrength = this.inputStrength;

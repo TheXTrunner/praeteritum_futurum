@@ -7,7 +7,7 @@ import com.thextrunner.praeteritum_futurum.Config;
 import com.thextrunner.praeteritum_futurum.block.custom.MachineFrameworkBlock;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.accessor.PistonBlockEntityPatch;
-import com.thextrunner.praeteritum_futurum.gametest.PistonAbortTestFixture;
+import com.thextrunner.praeteritum_futurum.gametest.piston.PistonAbortTestFixture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -153,7 +153,7 @@ public abstract class PistonBaseBlockMixin extends DirectionalBlock {
             return;
         }
         if (!mte_preflightMovement(world, list, list3, dir, extending)) {
-            mte_logDebug("[PISTON DEBUG] Aborting machine move because a source, destination, or destruction position is unavailable");
+            mte_logDebug("[PISTON DEBUG] Aborting machine move because a position is unavailable or a destination block entity would be overwritten");
             cir.setReturnValue(false);
             return;
         }
@@ -273,7 +273,6 @@ public abstract class PistonBaseBlockMixin extends DirectionalBlock {
             blockState5.updateNeighbourShapes(world, blockPos5, 2);
             blockState5.updateIndirectNeighbourShapes(world, blockPos5, 2);
         }
-
         // Update neighbors for destroyed blocks
         i = 0;
         for (k = list3.size() - 1; k >= 0; --k) {
@@ -330,8 +329,8 @@ public abstract class PistonBaseBlockMixin extends DirectionalBlock {
     }
 
     /**
-     * Confirms every moving source, destination, and destruction position is in a loaded chunk.
-     * This preflight performs no world mutations.
+     * Checks that move positions are loaded and that no moving block will overwrite a block
+     * entity outside the resolved move or destruction set. This preflight performs no mutations.
      */
     @Unique
     private static boolean mte_preflightMovement(Level world, List<BlockPos> movingPositions,
@@ -345,6 +344,13 @@ public abstract class PistonBaseBlockMixin extends DirectionalBlock {
             BlockPos destinationPos = sourcePos.relative(movementDirection);
             if (PistonAbortTestFixture.isForcedUnloaded(world, destinationPos)
                     || !world.hasChunkAt(destinationPos)) {
+                return false;
+            }
+            if (!movingPositions.contains(destinationPos)
+                    && !destructionPositions.contains(destinationPos)
+                    && world.getBlockEntity(destinationPos) != null) {
+                // A custom sticky side branch must never overwrite a block entity that the
+                // vanilla resolver did not include in the same move or destruction set.
                 return false;
             }
         }

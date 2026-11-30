@@ -10,7 +10,7 @@ For module setup and machine controls, see [[Modules]].
 - Place redstone items into the grid with Config Mode off. The item stays in its slot while you configure it.
 - With Config Mode on, clicks configure components instead of moving items. Turn it off again for normal inventory actions.
 - Tooltips show signal strength, inputs, outputs, facing, attachment, or timing where relevant.
-- Adjacent Redstone Modules in the same machine share a metaphorical wall. Signals cross at matching row or column positions, and the modules settle together as one circuit.
+- Adjacent Redstone Modules in the same machine share a metaphorical one-block wall. Signals cross only at matching row or column positions and follow vanilla-style weak/strong power: weak power can reach repeaters and comparators across the wall, while dust on the other side requires strong power.
 
 ## Config Mode Controls
 
@@ -22,6 +22,7 @@ For module setup and machine controls, see [[Modules]].
 | Torch | No action | Cycle through nearby supports and standing mode |
 | Button | Press | Cycle attachment direction |
 | Observer | No action | Rotate watched direction |
+| Block Detector | Set target to the held block item; click its small corner badge to cycle sensing side | Clear target |
 | Signal Source | Open or update its strength editor | No action |
 
 The Signal Source editor has a slider and `-` and `+` buttons for choosing an exact strength from 0 to 15. New Signal Sources start at 0, so they do not power the circuit until changed.
@@ -37,7 +38,10 @@ The Signal Source editor has a slider and `-` and `+` buttons for choosing an ex
 - **Observer:** Watches the adjacent slot in its selected direction. A watched change produces a delayed pulse lasting two game ticks. The grid compares a simplified slot state rather than every vanilla block update.
 - **Redstone Block:** A constant strength-15 source.
 - **Scrap Block wall:** Acts as the grid's abstract wall cell. A powered wall can pass strong power to adjacent dust, but it does not represent every vanilla block's conductivity.
+- **Block Detector:** Checks for a selected block through an adjacent I/O Module's `INPUT` or `OPEN` face. Along one circuit edge, it automatically uses the adjacent I/O Module. In a corner with two adjacent I/O Modules, click the small direction badge in Config Mode to choose which one to sense; a new detector stays inactive until you choose. Its signal still enters both available inner circuit neighbors, and it does not directly power either outer edge.
 - **Signal Source:** A custom analog source that emits the chosen strength from 0 to 15.
+
+For a corner detector that reads from one I/O Module and signals another, select the sensing side with the badge, set that I/O face to `INPUT`, set the other face to `OUTPUT`, and place redstone dust in the circuit edge slot beside the output I/O Module. The badge shows the chosen circuit edge (`N`, `E`, `S`, or `W`). Dust can still route the signal back through a sensing face set to `OPEN`; `INPUT` prevents that output.
 
 ## I/O Module and World Redstone
 
@@ -48,9 +52,9 @@ The I/O Module's face settings govern world redstone exchange as well as item tr
 - **OPEN** reads and emits on the same face.
 - **DISABLED** does neither.
 
-The strongest signal from all enabled `INPUT` and `OPEN` faces becomes one shared input bus supplied to all four edges of the circuit grid. The basic I/O Module does not map each world face to a particular grid edge. A future upgraded I/O Module may offer that mapping.
+Each Redstone Module reads world signals only from I/O Modules directly beside it in the machine grid. An adjacent I/O Module combines its configured `INPUT` and `OPEN` world-face signals and sends the strongest one only to the circuit edge matching its grid position: above to top, below to bottom, left to left, and right to right. An I/O Module that is not beside that Redstone Module cannot feed its circuit. The former behavior that broadcast one machine-wide signal to every circuit edge was an old implementation artifact, not intended behavior.
 
-For output, the machine uses the strongest aggregate signal from the Redstone Modules and exposes it on each face set to `OUTPUT` or `OPEN`. The machine provides weak redstone power, not direct strong power into the neighboring block.
+For output, each Redstone Module sends only the signal from the circuit edge facing its directly adjacent I/O Module. That I/O Module can then expose the routed signal on any of its world faces set to `OUTPUT` or `OPEN`. If multiple Redstone Modules touch the same I/O Module, their matching edge signals combine using the strongest value. The machine provides weak redstone power, not direct strong power into the neighboring block.
 
 `OPEN` is deliberately bidirectional. If you connect a machine's output back to an enabled input through world wiring, its signal can return to the circuit. That may be useful for feedback designs; use `INPUT` or `OUTPUT`, or add a repeater, when you want a one-way connection.
 
@@ -90,6 +94,7 @@ If you encounter behavior that differs from this guide, report it on the [GitHub
 ## References
 
 - [Minecraft Wiki: Redstone dust](https://minecraft.wiki/w/Redstone_dust)
+- [Minecraft Wiki: Redstone mechanics](https://minecraft.wiki/w/Redstone_mechanics)
 - [Minecraft Wiki: Redstone repeater](https://minecraft.wiki/w/Redstone_Repeater)
 - [Minecraft Wiki: Redstone comparator](https://minecraft.wiki/w/Redstone_Comparator)
 - [Minecraft Wiki: Redstone torch](https://minecraft.wiki/w/Redstone_Torch)

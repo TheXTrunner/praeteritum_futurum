@@ -51,6 +51,7 @@ public class ModLanguageProvider extends LanguageProvider {
         addItem(ModItems.JUKEBOX_MODULE, "Jukebox Module");
         addItem(ModItems.REDSTONE_MODULE, "Redstone Module");
         addItem(ModItems.SIGNAL_SOURCE, "Signal Source");
+        addItem(ModItems.BLOCK_DETECTOR, "Block Detector");
 
         addItem(ModItems.BLUEPRINT, "Blueprint");
 
@@ -66,6 +67,7 @@ public class ModLanguageProvider extends LanguageProvider {
         // Tags (Fixes JEI missing lang keys)
         add("tag.item.praeteritum_futurum.machine_modules", "Machine Modules");
         add("tag.item.praeteritum_futurum.configurable_modules", "Configurable Modules");
+        add("tag.item.praeteritum_futurum.redstone_control_modules", "Redstone-Controlled Modules");
         add("tag.item.praeteritum_futurum.processing_modules", "Processing Modules");
         add("tag.item.praeteritum_futurum.logistics_modules", "Logistics Modules");
         add("tag.block.praeteritum_futurum.salvage_blocks", "Salvage Blocks");
@@ -131,6 +133,11 @@ public class ModLanguageProvider extends LanguageProvider {
             "Enable verbose debug logging for all machine modules. Generates a large amount of log output — only enable for debugging.");
         add("text.autoconfig.praeteritum_futurum.option.machine.enableDebugLogging.tooltip",
             "Enable verbose debug logging for all machine modules. Generates a large amount of log output — only enable for debugging.");
+        add("text.autoconfig.praeteritum_futurum.option.machine.redstoneEvaluationTickRate", "Redstone Evaluation Tick Rate");
+        add("text.autoconfig.praeteritum_futurum.option.machine.redstoneEvaluationTickRate.@",
+            "How many ticks between Redstone Module circuit evaluations. Higher values slow redstone response but reduce server load. Default: 5 ticks (4 evaluations per second). Range: 1-100.");
+        add("text.autoconfig.praeteritum_futurum.option.machine.redstoneEvaluationTickRate.tooltip",
+            "How often the Redstone Module evaluates its circuit. Higher values reduce server load but slow redstone response. Default: 5 ticks (4 evaluations per second).");
         add("text.autoconfig.praeteritum_futurum.option.machine.blockModuleTickRate", "Block Manipulator Tick Rate");
         add("text.autoconfig.praeteritum_futurum.option.machine.blockModuleTickRate.@",
             "How many ticks between Block Manipulator operations. Higher values reduce server load but slow operations. Default: 8 ticks.");
@@ -182,7 +189,10 @@ public class ModLanguageProvider extends LanguageProvider {
         add("screen.praeteritum_futurum.anvil_name_input.hint", "Enter name...");
 
         // Machine lock toggle tooltips
-        add("tooltip.praeteritum_futurum.machine_public", "Public: Anyone can apply blueprints");
-        add("tooltip.praeteritum_futurum.machine_private", "Private: Only the owner can apply blueprints");
+        add("tooltip.praeteritum_futurum.machine_owner", "Owner: %s");
+        add("tooltip.praeteritum_futurum.unknown_owner", "Unknown");
+        add("tooltip.praeteritum_futurum.machine_public", "Public: Anyone can apply blueprints or pick it up with Yool or a Block Manipulator");
+        add("tooltip.praeteritum_futurum.machine_private", "Private: Only the owner can apply blueprints or use Yool pickup; Block Manipulators cannot pick it up");
+        add("message.praeteritum_futurum.machine_pickup_locked", "This private machine can only be picked up by its owner.");
     }
 }

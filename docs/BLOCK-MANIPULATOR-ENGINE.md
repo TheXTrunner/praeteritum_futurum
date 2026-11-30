@@ -33,7 +33,7 @@ The `processModule()` hook applies the configured tick rate and passes eligible 
 
 ### `BlockManipulatorProcessingEngine` - Runtime Coordination
 
-Finds adjacent IO and Inventory modules, matches configured inventory modes to IO faces, consumes a queued pulse when a pass can run, and dispatches operations to the placement or breaking engine. For an IO face set to `OPEN`, placement runs before breaking; if placement succeeds into an empty target, that newly placed block can be the block broken immediately afterward.
+Finds adjacent IO and Inventory modules, matches configured inventory modes to IO faces, consumes a queued pulse when a pass can run, and dispatches operations to the placement or breaking engine. The basic Filter Module applies item-type whitelist/blacklist rules to these actions: placement skips disallowed source stacks, while breaking checks the target block's item type before changing the world and routes drops only to allowed BREAK inventories. Filters adjacent to the Block Manipulator apply to every action it performs; filters adjacent to the selected IO Module apply to every route through that IO; filters adjacent to an inventory module apply to that inventory route. All linked filters must allow an item for the operation or route to proceed. Item components and block-entity data are not considered by the basic filter. A pulse authorizes one pass, not a guaranteed successful operation: once the IO and at least one adjacent Inventory Module are available, the pulse is consumed even if no configured face can act, a placement source is empty, or a target is blocked. Missing IO or adjacent Inventory Modules leave the pulse queued. For an IO face set to `OPEN`, placement runs before breaking; if placement succeeds into an empty target, that newly placed block can be the block broken immediately afterward.
 
 ### `BlockManipulatorPlacementEngine` - Placement
 
@@ -110,7 +110,7 @@ Creates a `BlockState` with the correct properties for a given facing direction:
 - Applies `HORIZONTAL_FACING`, `FACING`, `ATTACH_FACE`, `AXIS`, `HANGING`
 - Special handling for stairs (HALF), trapdoors (HALF + FACING), slabs (TYPE)
 - Applies `WATERLOGGED` based on current fluid state
-- For Machine Framework blocks, preserves the saved facing from NBT
+- Machine Framework items keep only their block-entity data; placement faces the horizontal output direction, or the placer machine's facing for vertical output
 
 ## Breaking Algorithm
 
@@ -120,9 +120,11 @@ Creates a `BlockState` with the correct properties for a given facing direction:
 |---|---|
 | Bedrock, barrier, portal blocks, portal frames | Skipped |
 | Redstone components | Skipped; these are handled by the Redstone Module |
+| Moving piston blocks and piston heads | Skipped; these are transient parts of a piston move and may carry machine data |
+| Private Machine Framework | Skipped; private machines cannot be collected by a Block Manipulator |
 | Other blocks | Uses the block's Silk Touch loot-table result |
 | Kelp | Breaks the column and stores the number of kelp segments |
-| Machine Framework | Preserves block state and machine data via `CUSTOM_DATA` |
+| Machine Framework | Preserves machine data via `BLOCK_ENTITY_DATA`; placement orientation comes from the placing machine |
 | Shulker boxes | Preserves contents via the `CONTAINER` component |
 | Beehives and bee nests | Uses Silk Touch loot so the bee data is retained by vanilla loot behavior |
 | Spawners and trial spawners | Explicitly collectible; block entity data is saved to the item |
@@ -130,13 +132,14 @@ Creates a `BlockState` with the correct properties for a given facing direction:
 | Double-height blocks | Removes both halves |
 | Beds | Removes both head and foot parts |
 
+Collected spawner and trial-spawner items retain their block-entity data and can be placed by Survival players. `SpawnerBlockEntityMixin` only relaxes the operator-only item-data check for those two block-entity types; it does not change item-data permissions for other blocks.
+
 ### NBT Preservation
 
 For Machine Framework blocks, the breaking engine:
-1. Writes the block state to NBT (facing, axis, etc.)
-2. Saves all machine framework custom data (modules, inventory, config)
-3. Attaches both to the drop item via `CUSTOM_DATA` component
-4. Clears the machine's inventory to prevent duplicate drops
+1. Saves all machine framework data (modules, inventory, config) with `saveToItem`, matching Yool pickup's `BLOCK_ENTITY_DATA`
+2. Does not preserve the old block facing; the placing machine determines the new orientation
+3. Clears the machine's inventory to prevent duplicate drops
 
 ## Adding Support for a New Block Type
 
@@ -236,7 +239,7 @@ Currently, block breaking is instant (no progress tracking). Adding progress tra
 
 ### Block Entity Data for Vanilla Blocks
 
-Vanilla Silk Touch loot determines which block data is retained in ordinary drops. The Block Manipulator adds explicit preservation for Machine Framework blocks, shulker boxes, spawners, and trial spawners; other block entities are not copied generically.
+Vanilla Silk Touch loot determines which block data is retained in ordinary drops. The Block Manipulator adds explicit preservation for Machine Framework blocks, shulker boxes, spawners, and trial spawners; other block entities are not copied generically. The spawner item data is accepted during ordinary Survival placement by a targeted mixin for the two spawner block-entity classes.
 
 ## Related Files
 

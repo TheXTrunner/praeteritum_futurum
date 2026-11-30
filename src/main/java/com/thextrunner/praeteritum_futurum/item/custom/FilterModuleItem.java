@@ -32,11 +32,12 @@ import java.util.Objects;
 import java.util.function.Consumer;
 
 /**
- * Filter Module — controls which items pass through adjacent IO and Inventory modules.
+ * Filter Module: controls which item types pass through adjacent logistics routes.
  * <p>
  * Extends LogisticsModuleItem to provide whitelist/blacklist filtering. When placed
- * adjacent to an IO module or Inventory module, it checks each item against its
- * 27-slot filter list. Items that don't match the filter criteria are blocked.
+ * adjacent to a participating logistics module or inventory route, it checks each item
+ * against its 27-slot filter list. The basic filter matches item identity only; item
+ * components and block-entity data are reserved for more advanced filtering behavior.
  * <p>
  * Two modes:
  * <ul>
@@ -229,27 +230,23 @@ public class FilterModuleItem extends LogisticsModuleItem implements IModuleMenu
         updateStackSize(stack, true);
     }
 
-    public static boolean isItemBlockedByFilters(MachineFrameworkBlockEntity blockEntity, int ioModuleSlot, int targetSlotIndex, ItemStack stack) {
+    /** Returns true when a filter beside any linked module slot rejects the item type. */
+    public static boolean isItemBlockedByFilters(MachineFrameworkBlockEntity blockEntity, ItemStack stack,
+                                                 int... linkedModuleSlots) {
         Level level = blockEntity.getLevel();
         if (level == null) return false;
         HolderLookup.Provider registries = level.registryAccess();
 
-        int[] ioNeighbors = blockEntity.getAdjacentSlots(ioModuleSlot);
-        for (int adj : ioNeighbors) {
-            ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(adj);
-            if (moduleStack.is(ModItems.FILTER_MODULE.get())) {
-                if (!test(moduleStack, stack, registries)) {
-                    return true; // Blocked by IO filter
-                }
+        for (int linkedModuleSlot : linkedModuleSlots) {
+            if (linkedModuleSlot < 0 || linkedModuleSlot >= blockEntity.getModuleHandler().getSlots()) {
+                continue;
             }
-        }
-
-        int[] invNeighbors = blockEntity.getAdjacentSlots(targetSlotIndex);
-        for (int adj : invNeighbors) {
-            ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(adj);
-            if (moduleStack.is(ModItems.FILTER_MODULE.get())) {
-                if (!test(moduleStack, stack, registries)) {
-                    return true; // Blocked by Inventory filter
+            for (int adj : blockEntity.getAdjacentSlots(linkedModuleSlot)) {
+                ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(adj);
+                if (moduleStack.is(ModItems.FILTER_MODULE.get())) {
+                    if (!test(moduleStack, stack, registries)) {
+                        return true;
+                    }
                 }
             }
         }
@@ -257,15 +254,20 @@ public class FilterModuleItem extends LogisticsModuleItem implements IModuleMenu
         return false;
     }
 
+    /**
+     * Tests an item against a filter's type-only whitelist or blacklist. Empty targets match no type,
+     * so they pass blacklists and fail whitelists.
+     */
     public static boolean test(ItemStack filterModuleStack, ItemStack targetStack, HolderLookup.Provider registries) {
-        if (targetStack.isEmpty()) return false;
-        ItemStackHandler handler = getFilterInventory(filterModuleStack, registries);
         FilterMode mode = getFilterMode(filterModuleStack);
+        if (targetStack.isEmpty()) return mode == FilterMode.BLACKLIST;
+
+        ItemStackHandler handler = getFilterInventory(filterModuleStack, registries);
 
         boolean foundMatch = false;
         for (int i = 0; i < handler.getSlots(); i++) {
             ItemStack filterItem = handler.getStackInSlot(i);
-            if (!filterItem.isEmpty() && ItemStack.isSameItemSameComponents(filterItem, targetStack)) {
+            if (!filterItem.isEmpty() && filterItem.is(targetStack.getItem())) {
                 foundMatch = true;
                 break;
             }

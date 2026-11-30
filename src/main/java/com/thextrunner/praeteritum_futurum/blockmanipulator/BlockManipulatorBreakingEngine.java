@@ -1,17 +1,16 @@
 package com.thextrunner.praeteritum_futurum.blockmanipulator;
 
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
+import com.thextrunner.praeteritum_futurum.item.custom.FilterModuleItem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtUtils;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
-import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -67,8 +66,12 @@ public class BlockManipulatorBreakingEngine {
             int invSlot,
             Direction worldDirection
     ) {
-        breakBlockInSlots(level, machinePos, blockEntity, itemHandler, List.of(invSlot), worldDirection);
+        breakBlockInSlots(level, machinePos, blockEntity, itemHandler, List.of(invSlot), -1, -1, worldDirection);
     }
+
+    // ========================================================================
+    // Target validation and loot preparation
+    // ========================================================================
 
     /**
      * Breaks a block and distributes its Silk Touch loot across the configured inventory slots.
@@ -89,6 +92,33 @@ public class BlockManipulatorBreakingEngine {
             List<Integer> inventorySlots,
             Direction worldDirection
     ) {
+        breakBlockInSlots(level, machinePos, blockEntity, itemHandler, inventorySlots, -1, -1, worldDirection);
+    }
+
+    /**
+     * Breaks a target only if at least one configured destination route allows its block item type.
+     * Filters beside the Block Manipulator or selected IO Module apply to every route; filters
+     * beside a BREAK inventory determine whether that inventory can receive this block's loot.
+     *
+     * @param level world containing the target block
+     * @param machinePos position of the Machine Framework
+     * @param blockEntity machine state used when preserving a Machine Framework block
+     * @param itemHandler machine inventory handler receiving the drops
+     * @param inventorySlots configured destination slots, in insertion-priority order
+     * @param manipulatorModuleSlot grid slot containing the Block Manipulator, or {@code -1} when unavailable
+     * @param ioModuleSlot selected IO Module grid slot, or {@code -1} when there is no IO route
+     * @param worldDirection direction from the machine toward the target block
+     */
+    public static void breakBlockInSlots(
+            Level level,
+            BlockPos machinePos,
+            MachineFrameworkBlockEntity blockEntity,
+            ItemStackHandler itemHandler,
+            List<Integer> inventorySlots,
+            int manipulatorModuleSlot,
+            int ioModuleSlot,
+            Direction worldDirection
+    ) {
         if (inventorySlots.isEmpty()) {
             return;
         }
@@ -103,6 +133,12 @@ public class BlockManipulatorBreakingEngine {
 
         Block block = targetState.getBlock();
 
+        // Moving pistons may be the only carrier of a pushed block entity's saved data.
+        // Neither the moving block nor its temporary head is a valid manipulation target.
+        if (block == Blocks.MOVING_PISTON || block == Blocks.PISTON_HEAD) {
+            return;
+        }
+
         // Skip indestructible portal frames — End Portal Frame, End Portal, and End Gateway cannot be broken in vanilla
         if (block == Blocks.END_PORTAL_FRAME || block == Blocks.END_PORTAL || block == Blocks.END_GATEWAY) {
             return;
@@ -115,15 +151,28 @@ public class BlockManipulatorBreakingEngine {
             return;
         }
 
+        ItemStack targetBlockItem = block.asItem() == Items.AIR ? ItemStack.EMPTY : new ItemStack(block.asItem());
+        List<Integer> allowedInventorySlots = inventorySlots.stream()
+                .filter(inventorySlot -> !FilterModuleItem.isItemBlockedByFilters(
+                        blockEntity, targetBlockItem, manipulatorModuleSlot, ioModuleSlot, inventorySlot))
+                .toList();
+        if (allowedInventorySlots.isEmpty()) {
+            return;
+        }
+
         BlockEntity blockEntityAtPos = level.getBlockEntity(targetPos);
+        if (blockEntityAtPos instanceof MachineFrameworkBlockEntity targetMachine
+                && !targetMachine.canBePickedUpByBlockManipulator()) {
+            return;
+        }
         List<ItemStack> drops = getSilkTouchDrops(level, block, targetState, targetPos, blockEntityAtPos);
 
         // Breaking the bottom kelp breaks the whole column, so collect one item per segment.
-        if (block instanceof net.minecraft.world.level.block.KelpBlock && !drops.isEmpty()) {
+        if (isKelpColumnBlock(targetState) && !drops.isEmpty()) {
             int kelpCount = 1;
             BlockPos checkAbove = targetPos.above();
             while (checkAbove.getY() < level.getMaxBuildHeight()
-                    && level.getBlockState(checkAbove).getBlock() instanceof net.minecraft.world.level.block.KelpBlock) {
+                    && isKelpColumnBlock(level.getBlockState(checkAbove))) {
                 kelpCount++;
                 checkAbove = checkAbove.above();
             }
@@ -131,7 +180,7 @@ public class BlockManipulatorBreakingEngine {
         }
 
         // Handle block entity data preservation.
-        // - Machine Framework blocks: preserve all data (modules, inventory, config) via CUSTOM_DATA.BlockEntityTag
+        // - Machine Framework blocks: preserve all data (modules, inventory, config) via BLOCK_ENTITY_DATA
         // - Shulker boxes: preserve contents via CONTAINER component (vanilla behavior)
         // - Beehives/Bee nests: Silk Touch loot preserves bees in their item component
         // - Spawners and trial spawners: preserve their block entity data in the item component
@@ -139,20 +188,11 @@ public class BlockManipulatorBreakingEngine {
         // All other vanilla blocks (chests, furnaces, signs, etc.) behave like normal vanilla block breaking —
         // they drop their contents as item entities and save only the block itself without data.
         if (blockEntityAtPos instanceof MachineFrameworkBlockEntity machineBe) {
-            // Preserve block state (facing, axis, etc.) so the placed block matches the original
-            CompoundTag blockStateNbt = NbtUtils.writeBlockState(targetState);
-
-            // Preserve all machine framework data (modules, inventory, config, etc.)
-            CompoundTag blockEntityNbt = machineBe.saveCustomOnly(level.registryAccess());
-            if (!blockEntityNbt.isEmpty()) {
-                CompoundTag itemNbt = new CompoundTag();
-                itemNbt.put("BlockState", blockStateNbt);
-                itemNbt.put("BlockEntityTag", blockEntityNbt);
-                for (ItemStack dropStack : drops) {
-                    if (dropStack.getItem() == block.asItem()) {
-                        dropStack.set(DataComponents.CUSTOM_DATA, CustomData.of(itemNbt));
-                        break;
-                    }
+            // Use the same block-entity item data as Yool pickup; orientation comes from the placer.
+            for (ItemStack dropStack : drops) {
+                if (dropStack.getItem() == block.asItem()) {
+                    machineBe.saveToItem(dropStack, level.registryAccess());
+                    break;
                 }
             }
 
@@ -203,11 +243,12 @@ public class BlockManipulatorBreakingEngine {
             }
         }
 
+        // Route each loot stack through the configured pool, then drop any remainder nearby.
         for (ItemStack dropStack : drops) {
             if (dropStack.isEmpty()) continue;
 
             ItemStack remainder = dropStack.copy();
-            for (int inventorySlot : inventorySlots) {
+            for (int inventorySlot : allowedInventorySlots) {
                 if (remainder.isEmpty()) {
                     break;
                 }
@@ -222,6 +263,7 @@ public class BlockManipulatorBreakingEngine {
             }
         }
 
+        // Remove paired structures and then the target without asking vanilla to drop loot again.
         // Destroy the block instantly (drop=false means no block item drop)
         // For vanilla block entities, their contents are dropped as item entities by destroyBlock.
         // For machine frameworks, the inventory was already cleared above to prevent drops.
@@ -235,7 +277,9 @@ public class BlockManipulatorBreakingEngine {
             }
         }
 
-        // If this is a bed, also remove the other half
+        boolean bedPairRemoved = false;
+
+        // Remove both bed halves before notifying neighbors so the surviving head cannot drop a second item.
         if (targetState.hasProperty(BlockStateProperties.BED_PART) && targetState.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
             net.minecraft.world.level.block.state.properties.BedPart part = targetState.getValue(BlockStateProperties.BED_PART);
             Direction facing = targetState.getValue(BlockStateProperties.HORIZONTAL_FACING);
@@ -243,29 +287,46 @@ public class BlockManipulatorBreakingEngine {
                     ? targetPos.relative(facing)
                     : targetPos.relative(facing.getOpposite());
             BlockState otherState = level.getBlockState(otherPos);
-            if (otherState.is(targetState.getBlock())) {
-                level.destroyBlock(otherPos, false);
+            if (otherState.is(block)) {
+                int removalFlags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS;
+                level.setBlock(targetPos, Blocks.AIR.defaultBlockState(), removalFlags);
+                level.setBlock(otherPos, Blocks.AIR.defaultBlockState(), removalFlags);
+                level.updateNeighborsAt(otherPos, block);
+                level.updateNeighborsAt(targetPos, block);
+                bedPairRemoved = true;
             }
         }
 
         // If this is kelp, also remove the entire column above (vanilla behavior:
         // breaking the bottom kelp breaks the whole column)
-        if (block instanceof net.minecraft.world.level.block.KelpBlock) {
+        if (isKelpColumnBlock(targetState)) {
             BlockPos checkAbove = targetPos.above();
             while (checkAbove.getY() < level.getMaxBuildHeight()
-                    && level.getBlockState(checkAbove).getBlock() instanceof net.minecraft.world.level.block.KelpBlock) {
+                    && isKelpColumnBlock(level.getBlockState(checkAbove))) {
                 level.destroyBlock(checkAbove, false);
                 checkAbove = checkAbove.above();
             }
         }
 
-        level.destroyBlock(targetPos, false);
+        if (!bedPairRemoved) {
+            level.destroyBlock(targetPos, false);
+        }
     }
 
+    /** Returns whether the state is either the kelp base or one of its plant segments. */
+    private static boolean isKelpColumnBlock(BlockState state) {
+        return state.getBlock() instanceof net.minecraft.world.level.block.KelpBlock
+                || state.getBlock() instanceof net.minecraft.world.level.block.KelpPlantBlock;
+    }
+
+    /**
+     * Gets the block's Silk Touch loot-table result, except for the explicit collectible
+     * exceptions that vanilla normally prevents from dropping as items.
+     */
     private static List<ItemStack> getSilkTouchDrops(Level level, Block block, BlockState state,
                                                       BlockPos pos, BlockEntity blockEntity) {
         if (block == Blocks.BUDDING_AMETHYST || block == Blocks.SPAWNER || block == Blocks.TRIAL_SPAWNER) {
-            ItemStack specialPickup = block.getCloneItemStack(level, pos, state);
+            ItemStack specialPickup = new ItemStack(block.asItem());
             return specialPickup.isEmpty() ? new ArrayList<>() : new ArrayList<>(List.of(specialPickup));
         }
 

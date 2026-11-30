@@ -1,4 +1,4 @@
-package com.thextrunner.praeteritum_futurum.gametest;
+package com.thextrunner.praeteritum_futurum.gametest.machine;
 
 import com.thextrunner.praeteritum_futurum.block.ModBlocks;
 import com.thextrunner.praeteritum_futurum.block.RelativeSide;
@@ -8,6 +8,8 @@ import com.thextrunner.praeteritum_futurum.item.custom.IoModuleItem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -15,6 +17,30 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 public class MachineFrameworkBlockEntityGameTests {
     private static final String TEST_TEMPLATE = "ruined_outpost";
     private static final String TEST_NAMESPACE = "praeteritum_futurum";
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void ownerNameIsSavedForDisplayAndSynced(GameTestHelper helper) {
+        BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
+        var level = helper.getLevel();
+        level.setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
+        if (!(level.getBlockEntity(machinePos) instanceof MachineFrameworkBlockEntity machine)) {
+            helper.fail("Machine framework block must create its block entity");
+            return;
+        }
+
+        Player owner = helper.makeMockPlayer(GameType.SURVIVAL);
+        ModBlocks.MACHINE_FRAMEWORK.get().setPlacedBy(level, machinePos, level.getBlockState(machinePos), owner,
+                ItemStack.EMPTY);
+        var updateTag = machine.getUpdateTag(level.registryAccess());
+        if (!machine.isOwnedBy(owner)
+                || !owner.getGameProfile().getName().equals(machine.getOwnerName())
+                || !owner.getGameProfile().getName().equals(updateTag.getString("OwnerName"))) {
+            helper.fail("The owner's name should be recorded and included in synchronized machine data");
+            return;
+        }
+
+        helper.succeed();
+    }
 
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void failedModuleCleanupDoesNotPreventOtherCleanups(GameTestHelper helper) {

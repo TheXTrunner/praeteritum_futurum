@@ -67,14 +67,9 @@ public abstract class ProcessingModuleItem extends BaseModuleItem {
     @Override
     public boolean isInsideOverlay(double mouseX, double mouseY, int slotX, int slotY) {
         boolean center = isWithinBounds(mouseX, mouseY, slotX, slotY, 16, 16);
-        boolean up = isWithinBounds(mouseX, mouseY, slotX, slotY - 18, 16, 16);
-        // Extended downward to cover the inventory overlap segment
-        boolean down = isWithinBounds(mouseX, mouseY, slotX, slotY + 18, 16, 20);
-        boolean west = isWithinBounds(mouseX, mouseY, slotX - 18, slotY, 16, 16);
-        boolean east = isWithinBounds(mouseX, mouseY, slotX + 18, slotY, 16, 16);
         boolean close = isWithinBounds(mouseX, mouseY, slotX - 18, slotY - 18, 16, 16);
 
-        return center || up || down || west || east || close;
+        return center || isAnyDirectionButtonAt(mouseX, mouseY, slotX, slotY) || close;
     }
 
 

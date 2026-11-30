@@ -46,7 +46,9 @@ public record ServerboundToggleMachinePublicPacket(BlockPos blockPos) implements
                 return;
             }
             if (player.level().getBlockEntity(packet.blockPos()) instanceof MachineFrameworkBlockEntity blockEntity) {
-                blockEntity.togglePublic();
+                if (blockEntity.canChangeAccess(player)) {
+                    blockEntity.togglePublic();
+                }
             }
         });
     }

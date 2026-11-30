@@ -55,6 +55,12 @@ public class RedstoneCircuit {
     /** Total number of slots in the grid (9 × 6 = 54). */
     public static final int GRID_SIZE = GRID_WIDTH * GRID_HEIGHT; // 54 slots (double chest layout: 9 columns × 6 rows)
 
+    /** A new corner detector waits for the player to choose one of its adjacent sensing edges. */
+    public static final int BLOCK_DETECTOR_SIDE_UNSELECTED = -1;
+
+    /** Older detector saves did not choose an edge and retain their original either-side behavior. */
+    public static final int BLOCK_DETECTOR_SIDE_LEGACY_AUTO = -2;
+
     /** Vanilla comparator delay in game ticks. */
     public static final int COMPARATOR_DELAY_GAME_TICKS = 2;
 
@@ -88,14 +94,20 @@ public class RedstoneCircuit {
     /** Current input signals from the 4 borders: [top, bottom, left, right]. Set before propagation. */
     private int[] inputSignals;
 
-    /** Per-position signals arriving through neighboring modules' shared border walls. */
+    /** Weak-power signals arriving through neighboring modules' shared border walls. */
     private int[][] boundaryInputSignals = createBoundarySignalMatrix();
+
+    /** Strong power arriving through neighboring modules' shared border walls. */
+    private int[][] boundaryStrongInputSignals = createBoundarySignalMatrix();
 
     /** Strong power received by each slot on the previous propagation pass. */
     private final int[] previousStrongPower = new int[GRID_SIZE];
 
-    /** Per-position signal strengths this circuit outputs into neighboring modules' border walls. */
+    /** Per-position weak or strong signal strengths this circuit outputs into neighboring modules' border walls. */
     private int[][] boundaryWallOutputs = createBoundarySignalMatrix();
+
+    /** Per-position strong power this circuit outputs into neighboring modules' border walls. */
+    private int[][] boundaryStrongWallOutputs = createBoundarySignalMatrix();
 
     /**
      * Creates an empty redstone circuit with all 54 slots initialized to null.
@@ -217,7 +229,7 @@ public class RedstoneCircuit {
         if (neighbor == null || neighbor.type == null) return false;
 
         return switch (neighbor.type) {
-            case WIRE, REDSTONE_BLOCK, TORCH, LEVER, BUTTON, COMPARATOR, SIGNAL_SOURCE -> true;
+            case WIRE, REDSTONE_BLOCK, TORCH, LEVER, BUTTON, COMPARATOR, SIGNAL_SOURCE, BLOCK_DETECTOR -> true;
             case OBSERVER -> getFacingDirection(neighbor.rotation) == direction;
             case REPEATER -> {
                 Direction facing = getFacingDirection(neighbor.rotation);
@@ -315,6 +327,88 @@ public class RedstoneCircuit {
         RedstoneSlotData data = slots[slotIndex];
         if (data == null || data.type != RedstoneComponent.SIGNAL_SOURCE) return;
         data.signalSourceStrength = Math.clamp(strength, 0, 15);
+    }
+
+    /** Sets the target block registry ID for a BLOCK_DETECTOR component. */
+    public void setBlockDetectorTarget(int slotIndex, String blockId) {
+        if (slotIndex < 0 || slotIndex >= GRID_SIZE) return;
+        RedstoneSlotData data = slots[slotIndex];
+        if (data == null || data.type != RedstoneComponent.BLOCK_DETECTOR) return;
+        data.blockDetectorTarget = blockId == null ? "" : blockId;
+    }
+
+    /** Sets the detector's selected grid edge, or leaves it unselected with {@link #BLOCK_DETECTOR_SIDE_UNSELECTED}. */
+    public void setBlockDetectorSensingSide(int slotIndex, int side) {
+        if (slotIndex < 0 || slotIndex >= GRID_SIZE) return;
+        RedstoneSlotData data = slots[slotIndex];
+        if (data == null || data.type != RedstoneComponent.BLOCK_DETECTOR) return;
+        data.blockDetectorSensingSide = side >= 0 && side < 4
+                ? side : BLOCK_DETECTOR_SIDE_UNSELECTED;
+    }
+
+    /** Returns the detector's selected side index, or an automatic/unselected sentinel. */
+    public int getBlockDetectorSensingSide(int slotIndex) {
+        if (slotIndex < 0 || slotIndex >= GRID_SIZE) return BLOCK_DETECTOR_SIDE_UNSELECTED;
+        RedstoneSlotData data = slots[slotIndex];
+        return data == null || data.type != RedstoneComponent.BLOCK_DETECTOR
+                ? BLOCK_DETECTOR_SIDE_UNSELECTED : data.blockDetectorSensingSide;
+    }
+
+    /** Cycles the selected sensing edge through the boundary edges touched by this detector. */
+    public void cycleBlockDetectorSensingSide(int slotIndex) {
+        if (slotIndex < 0 || slotIndex >= GRID_SIZE) return;
+        RedstoneSlotData data = slots[slotIndex];
+        if (data == null || data.type != RedstoneComponent.BLOCK_DETECTOR) return;
+
+        java.util.List<Direction> sides = getBlockDetectorBoundaryDirections(slotIndex);
+        if (sides.size() < 2) return;
+
+        Direction current = getBlockDetectorSideDirection(data.blockDetectorSensingSide);
+        int currentIndex = sides.indexOf(current);
+        data.blockDetectorSensingSide = getBlockDetectorSideIndex(sides.get((currentIndex + 1) % sides.size()));
+    }
+
+    /** Returns the outer circuit edges touched by a detector slot, in N/E/S/W order. */
+    public static java.util.List<Direction> getBlockDetectorBoundaryDirections(int slotIndex) {
+        if (slotIndex < 0 || slotIndex >= GRID_SIZE) return java.util.List.of();
+        int x = getX(slotIndex);
+        int y = getY(slotIndex);
+        java.util.ArrayList<Direction> sides = new java.util.ArrayList<>(2);
+        if (y == 0) sides.add(Direction.NORTH);
+        if (x == GRID_WIDTH - 1) sides.add(Direction.EAST);
+        if (y == GRID_HEIGHT - 1) sides.add(Direction.SOUTH);
+        if (x == 0) sides.add(Direction.WEST);
+        return sides;
+    }
+
+    /** Maps a circuit edge direction to the detector's persisted 0=N, 1=E, 2=S, 3=W index. */
+    public static int getBlockDetectorSideIndex(Direction direction) {
+        return switch (direction) {
+            case NORTH -> 0;
+            case EAST -> 1;
+            case SOUTH -> 2;
+            case WEST -> 3;
+            default -> BLOCK_DETECTOR_SIDE_UNSELECTED;
+        };
+    }
+
+    /** Maps a persisted detector side index to its circuit edge direction. */
+    public static Direction getBlockDetectorSideDirection(int side) {
+        return switch (side) {
+            case 0 -> Direction.NORTH;
+            case 1 -> Direction.EAST;
+            case 2 -> Direction.SOUTH;
+            case 3 -> Direction.WEST;
+            default -> null;
+        };
+    }
+
+    /** Updates the transient world-match state for a BLOCK_DETECTOR component. */
+    public void setBlockDetectorPowered(int slotIndex, boolean powered) {
+        if (slotIndex < 0 || slotIndex >= GRID_SIZE) return;
+        RedstoneSlotData data = slots[slotIndex];
+        if (data == null || data.type != RedstoneComponent.BLOCK_DETECTOR) return;
+        data.blockDetectorPowered = powered;
     }
 
     /** Activates a button immediately if it is currently released. */
@@ -538,6 +632,9 @@ public class RedstoneCircuit {
             case SIGNAL_SOURCE -> {
                 return data.signalSourceStrength > 0;
             }
+            case BLOCK_DETECTOR -> {
+                return data.blockDetectorPowered;
+            }
             case OBSERVER -> {
                 return data.observerPowered;
             }
@@ -605,6 +702,9 @@ public class RedstoneCircuit {
             }
             case SIGNAL_SOURCE -> {
                 return data.signalSourceStrength > 0;
+            }
+            case BLOCK_DETECTOR -> {
+                return data.blockDetectorPowered;
             }
             case OBSERVER -> {
                 return data.observerPowered;
@@ -733,6 +833,13 @@ public class RedstoneCircuit {
         int side = getBoundarySideIndex(direction);
         if (side < 0 || edgePosition < 0 || edgePosition >= boundaryWallOutputs[side].length) return 0;
         return boundaryWallOutputs[side][edgePosition];
+    }
+
+    /** Returns the strong-power portion of a signal sent into a neighboring module's shared wall. */
+    public int getBoundaryStrongWallOutput(Direction direction, int edgePosition) {
+        int side = getBoundarySideIndex(direction);
+        if (side < 0 || edgePosition < 0 || edgePosition >= boundaryStrongWallOutputs[side].length) return 0;
+        return boundaryStrongWallOutputs[side][edgePosition];
     }
 
     /** Returns the [top, bottom, left, right] index used by per-position boundary signal arrays. */
@@ -872,7 +979,20 @@ public class RedstoneCircuit {
      * @return array of 4 aggregate output strengths [top, bottom, left, right]
      */
     public int[] propagateSignals(int[] inputSignals, int[][] boundaryInputSignals) {
-        return propagateSignals(inputSignals, boundaryInputSignals, /* processLockTransitions= */ true);
+        return propagateSignals(inputSignals, boundaryInputSignals, null, /* processLockTransitions= */ true);
+    }
+
+    /**
+     * Runs propagation with per-position shared-wall inputs.
+     *
+     * @param inputSignals aggregate world input strengths by circuit edge
+     * @param boundaryInputSignals weak shared-wall inputs, readable by components but not by wire
+     * @param boundaryStrongInputSignals strong shared-wall inputs, which can power wire
+     */
+    public int[] propagateSignals(int[] inputSignals, int[][] boundaryInputSignals,
+                                  int[][] boundaryStrongInputSignals) {
+        return propagateSignals(inputSignals, boundaryInputSignals, boundaryStrongInputSignals,
+                /* processLockTransitions= */ true);
     }
 
     /**
@@ -884,16 +1004,23 @@ public class RedstoneCircuit {
      * @return array of 4 output signal strengths [top, bottom, left, right]
      */
     public int[] propagateSignals(int[] inputSignals, boolean processLockTransitions) {
-        return propagateSignals(inputSignals, null, processLockTransitions);
+        return propagateSignals(inputSignals, null, null, processLockTransitions);
     }
 
     /**
      * Runs signal propagation with per-position inputs and control over repeater lock transitions.
      */
     public int[] propagateSignals(int[] inputSignals, int[][] boundaryInputSignals, boolean processLockTransitions) {
+        return propagateSignals(inputSignals, boundaryInputSignals, null, processLockTransitions);
+    }
+
+    /** Runs signal propagation with weak and strong shared-wall inputs and lock-transition control. */
+    public int[] propagateSignals(int[] inputSignals, int[][] boundaryInputSignals,
+                                  int[][] boundaryStrongInputSignals, boolean processLockTransitions) {
         // Store input signals for border wall access during propagation
         this.inputSignals = inputSignals == null ? null : inputSignals.clone();
         this.boundaryInputSignals = copyBoundarySignalMatrix(boundaryInputSignals);
+        this.boundaryStrongInputSignals = copyBoundarySignalMatrix(boundaryStrongInputSignals);
 
         // Save previous signal strengths before reset so lock detection reads the previous
         // propagation state. The frozen output itself comes from repeaterPowered below.
@@ -1147,6 +1274,8 @@ public class RedstoneCircuit {
                     ((long) observed.buttonDurationGameTicks << 4);
             case OBSERVER -> observed.rotation | (observed.observerPowered ? 1L << 2 : 0L);
             case SIGNAL_SOURCE -> observed.signalSourceStrength;
+            case BLOCK_DETECTOR -> observed.blockDetectorTarget.hashCode() |
+                    (observed.blockDetectorPowered ? 1L << 32 : 0L);
             case REDSTONE_BLOCK, WALL -> 0L;
         };
         return ((long) observed.type.getId() + 1L) << 32 | state;
@@ -1293,8 +1422,10 @@ public class RedstoneCircuit {
         // Repeater/comparator/observer outputs and mounted switch support power are handled separately.
         int[] receivedSignals = new int[GRID_SIZE];
         int[] receivedWireSignals = new int[GRID_SIZE];
+        int[] strongPower = new int[GRID_SIZE];
         for (int i = 0; i < GRID_SIZE; i++) {
             receivedSignals[i] = getBoundaryInputSignalForSlot(i);
+            strongPower[i] = getBoundaryStrongInputSignalForSlot(i);
         }
 
         for (int i = 0; i < GRID_SIZE; i++) {
@@ -1313,7 +1444,7 @@ public class RedstoneCircuit {
             if (outputSignal == 0) continue;
 
             // Power sources weakly power adjacent components; attached torches exclude their support.
-            // Redstone blocks, torches, levers, buttons, and signal sources skip adjacent wall blocks.
+            // Redstone blocks, torches, levers, buttons, signal sources, and detectors skip adjacent wall blocks.
             Direction[] dirs = {Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST};
             for (Direction dir : dirs) {
                 if (data.type == RedstoneComponent.TORCH && data.torchRotation < 4 &&
@@ -1327,7 +1458,8 @@ public class RedstoneCircuit {
                         data.type == RedstoneComponent.TORCH ||
                         data.type == RedstoneComponent.LEVER ||
                         data.type == RedstoneComponent.BUTTON ||
-                        data.type == RedstoneComponent.SIGNAL_SOURCE) {
+                        data.type == RedstoneComponent.SIGNAL_SOURCE ||
+                        data.type == RedstoneComponent.BLOCK_DETECTOR) {
                         RedstoneSlotData neighborData = slots[neighborSlot];
                         if (neighborData != null && neighborData.type == RedstoneComponent.WALL) continue;
                     }
@@ -1351,7 +1483,6 @@ public class RedstoneCircuit {
         // Handle directional components: they output directly to their facing neighbor.
         // They do NOT set their own signalStrength — they are pass-through devices.
         // Their output is a strong power signal — the facing wire receives the full strength.
-        int[] strongPower = new int[GRID_SIZE];
         for (int i = 0; i < GRID_SIZE; i++) {
             RedstoneSlotData data = slots[i];
             if (data == null) continue;
@@ -1519,6 +1650,7 @@ public class RedstoneCircuit {
                     newStrengths[i] = data.buttonPowered ? 15 : 0;
                 }
                 case SIGNAL_SOURCE -> newStrengths[i] = Math.clamp(data.signalSourceStrength, 0, 15);
+                case BLOCK_DETECTOR -> newStrengths[i] = data.blockDetectorPowered ? 15 : 0;
                 case REDSTONE_BLOCK -> {
                     // Redstone block: constant power source
                     newStrengths[i] = 15;
@@ -1613,28 +1745,76 @@ public class RedstoneCircuit {
             default -> -1;
         };
 
-        int worldSignal = inputSignals != null && inputSignals.length > side
-                ? Math.clamp(inputSignals[side], 0, 15)
-                : 0;
+        int worldSignal = getBoundaryWorldInputSignal(side);
         int sharedWallSignal = edgePosition >= 0 && edgePosition < boundaryInputSignals[side].length
                 ? boundaryInputSignals[side][edgePosition]
                 : 0;
         return Math.max(worldSignal, sharedWallSignal);
     }
 
+    private int getBoundaryWorldInputSignal(int side) {
+        return inputSignals != null && inputSignals.length > side
+                ? Math.clamp(inputSignals[side], 0, 15)
+                : 0;
+    }
+
+    private int getBoundaryStrongWallInputSignal(int slotIndex, Direction direction) {
+        int side = getBoundarySideIndex(direction);
+        if (side < 0) return 0;
+
+        int edgePosition = switch (direction) {
+            case NORTH, SOUTH -> getX(slotIndex);
+            case WEST, EAST -> getY(slotIndex);
+            default -> -1;
+        };
+        return edgePosition >= 0 && edgePosition < boundaryStrongInputSignals[side].length
+                ? boundaryStrongInputSignals[side][edgePosition]
+                : 0;
+    }
+
     private int getBoundaryInputSignalForSlot(int slotIndex) {
         int x = getX(slotIndex);
         int y = getY(slotIndex);
+        RedstoneSlotData data = slots[slotIndex];
+        boolean isWire = data != null && data.type == RedstoneComponent.WIRE;
         int signal = 0;
-        if (y == 0) signal = Math.max(signal, getBoundaryInputSignal(slotIndex, Direction.NORTH));
-        if (y == GRID_HEIGHT - 1) signal = Math.max(signal, getBoundaryInputSignal(slotIndex, Direction.SOUTH));
-        if (x == 0) signal = Math.max(signal, getBoundaryInputSignal(slotIndex, Direction.WEST));
-        if (x == GRID_WIDTH - 1) signal = Math.max(signal, getBoundaryInputSignal(slotIndex, Direction.EAST));
+        if (y == 0) signal = Math.max(signal, getBoundaryInputSignalForSlot(slotIndex, Direction.NORTH, isWire));
+        if (y == GRID_HEIGHT - 1) {
+            signal = Math.max(signal, getBoundaryInputSignalForSlot(slotIndex, Direction.SOUTH, isWire));
+        }
+        if (x == 0) signal = Math.max(signal, getBoundaryInputSignalForSlot(slotIndex, Direction.WEST, isWire));
+        if (x == GRID_WIDTH - 1) {
+            signal = Math.max(signal, getBoundaryInputSignalForSlot(slotIndex, Direction.EAST, isWire));
+        }
+        return signal;
+    }
+
+    private int getBoundaryInputSignalForSlot(int slotIndex, Direction direction, boolean isWire) {
+        int worldSignal = getBoundaryWorldInputSignal(getBoundarySideIndex(direction));
+        int sharedWallSignal = isWire
+                ? getBoundaryStrongWallInputSignal(slotIndex, direction)
+                : getBoundaryInputSignal(slotIndex, direction);
+        return Math.max(worldSignal, sharedWallSignal);
+    }
+
+    private int getBoundaryStrongInputSignalForSlot(int slotIndex) {
+        int x = getX(slotIndex);
+        int y = getY(slotIndex);
+        int signal = 0;
+        if (y == 0) signal = Math.max(signal, getBoundaryStrongWallInputSignal(slotIndex, Direction.NORTH));
+        if (y == GRID_HEIGHT - 1) {
+            signal = Math.max(signal, getBoundaryStrongWallInputSignal(slotIndex, Direction.SOUTH));
+        }
+        if (x == 0) signal = Math.max(signal, getBoundaryStrongWallInputSignal(slotIndex, Direction.WEST));
+        if (x == GRID_WIDTH - 1) {
+            signal = Math.max(signal, getBoundaryStrongWallInputSignal(slotIndex, Direction.EAST));
+        }
         return signal;
     }
 
     private void calculateBoundaryWallOutputs() {
         boundaryWallOutputs = createBoundarySignalMatrix();
+        boundaryStrongWallOutputs = createBoundarySignalMatrix();
         for (Direction direction : new Direction[]{Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST}) {
             int side = getBoundarySideIndex(direction);
             for (int edgePosition = 0; edgePosition < getBoundaryEdgeLength(direction); edgePosition++) {
@@ -1655,10 +1835,14 @@ public class RedstoneCircuit {
                     // A wall-mounted button strongly powers its attachment wall while pressed.
                     case BUTTON -> data.buttonPowered && data.buttonRotation < 4 &&
                             getFacingDirection(data.buttonRotation) == direction ? 15 : 0;
+                    // The detector faces inward and cannot directly power its sensing-side wall.
                     // Torches, standing sources, and walls do not power wall blocks here.
                     default -> 0;
                 };
                 boundaryWallOutputs[side][edgePosition] = Math.clamp(output, 0, 15);
+                if (data.type != RedstoneComponent.WIRE) {
+                    boundaryStrongWallOutputs[side][edgePosition] = Math.clamp(output, 0, 15);
+                }
             }
         }
     }
@@ -1728,6 +1912,7 @@ public class RedstoneCircuit {
     private int getEdgeOutputStrength(int slotIndex, Direction edgeDirection) {
         RedstoneSlotData data = slots[slotIndex];
         if (data == null) return 0;
+        if (data.type == RedstoneComponent.BLOCK_DETECTOR) return 0;
 
         int output = data.signalStrength;
         if ((data.type == RedstoneComponent.REPEATER || data.type == RedstoneComponent.COMPARATOR) &&
@@ -1788,6 +1973,12 @@ public class RedstoneCircuit {
             slotTag.putInt("ObserverLastObservedRotation", data.observerLastObservedRotation);
             slotTag.putLong("ObserverObservedStateSignature", data.observerObservedStateSignature);
             slotTag.putInt("SignalSourceStrength", data.signalSourceStrength);
+            if (!data.blockDetectorTarget.isEmpty()) {
+                slotTag.putString("BlockDetectorTarget", data.blockDetectorTarget);
+            }
+            if (data.type == RedstoneComponent.BLOCK_DETECTOR) {
+                slotTag.putInt("BlockDetectorSensingSide", data.blockDetectorSensingSide);
+            }
             // Signal strength is a computed value — do not persist it in NBT.
             // It will be recalculated by propagateSignals() on the next tick.
             slotsList.add(slotTag);
@@ -1800,6 +1991,13 @@ public class RedstoneCircuit {
         boundaryOutputs.putIntArray("Left", boundaryWallOutputs[2]);
         boundaryOutputs.putIntArray("Right", boundaryWallOutputs[3]);
         tag.put("BoundaryWallOutputs", boundaryOutputs);
+
+        CompoundTag boundaryStrongOutputs = new CompoundTag();
+        boundaryStrongOutputs.putIntArray("Top", boundaryStrongWallOutputs[0]);
+        boundaryStrongOutputs.putIntArray("Bottom", boundaryStrongWallOutputs[1]);
+        boundaryStrongOutputs.putIntArray("Left", boundaryStrongWallOutputs[2]);
+        boundaryStrongOutputs.putIntArray("Right", boundaryStrongWallOutputs[3]);
+        tag.put("BoundaryStrongWallOutputs", boundaryStrongOutputs);
         return tag;
     }
 
@@ -1867,6 +2065,14 @@ public class RedstoneCircuit {
                         ? slotTag.getLong("ObserverObservedStateSignature") : Long.MIN_VALUE;
                 data.signalSourceStrength = Math.clamp(
                         getIntOrDefault(slotTag, "SignalSourceStrength", data.signalSourceStrength), 0, 15);
+                data.blockDetectorTarget = slotTag.getString("BlockDetectorTarget");
+                if (comp == RedstoneComponent.BLOCK_DETECTOR) {
+                    int savedSide = getIntOrDefault(slotTag, "BlockDetectorSensingSide",
+                            BLOCK_DETECTOR_SIDE_LEGACY_AUTO);
+                    data.blockDetectorSensingSide = savedSide == BLOCK_DETECTOR_SIDE_LEGACY_AUTO ||
+                            savedSide == BLOCK_DETECTOR_SIDE_UNSELECTED || (savedSide >= 0 && savedSide < 4)
+                            ? savedSide : BLOCK_DETECTOR_SIDE_UNSELECTED;
+                }
                 // Signal strength is not persisted — it starts at 0 and is computed by propagateSignals()
                 circuit.slots[index] = data;
             }
@@ -1875,6 +2081,16 @@ public class RedstoneCircuit {
         if (tag.contains("BoundaryWallOutputs", 10)) {
             CompoundTag boundaryOutputs = tag.getCompound("BoundaryWallOutputs");
             circuit.boundaryWallOutputs = copyBoundarySignalMatrix(new int[][]{
+                    boundaryOutputs.getIntArray("Top"),
+                    boundaryOutputs.getIntArray("Bottom"),
+                    boundaryOutputs.getIntArray("Left"),
+                    boundaryOutputs.getIntArray("Right")
+            });
+        }
+
+        if (tag.contains("BoundaryStrongWallOutputs", 10)) {
+            CompoundTag boundaryOutputs = tag.getCompound("BoundaryStrongWallOutputs");
+            circuit.boundaryStrongWallOutputs = copyBoundarySignalMatrix(new int[][]{
                     boundaryOutputs.getIntArray("Top"),
                     boundaryOutputs.getIntArray("Bottom"),
                     boundaryOutputs.getIntArray("Left"),

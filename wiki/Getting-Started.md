@@ -23,7 +23,7 @@ The mod also includes exploration elements. Discover **Ruined Outpost** structur
 - **27-slot modular grid** - configure each slot with a different module
 - **Modular design** - mix and match modules to create custom automation pipelines
 - **Blueprint system** - copy configurations across machines; Survival pasting consumes the required modules and Redstone Module components, while Creative pasting is free
-- **Public/Private toggle** - anti-grief protection that prevents other players from using or interacting with your machine
+- **Public/Private toggle** - controls Blueprint access and pickup: Block Manipulators cannot pick up private machines, and Yool pickup of a private machine is owner-only
 - **Data Cleaning recipe** - clears saved module or Blueprint data. Components inside a Redstone Module return to your inventory; any overflow drops nearby
 - **Redstone Module** - build vanilla-inspired circuits in a 9-by-6 grid and connect them to machine modules or world redstone through I/O faces
 

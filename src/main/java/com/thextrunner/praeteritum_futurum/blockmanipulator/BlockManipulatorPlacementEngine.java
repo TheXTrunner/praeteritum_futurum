@@ -37,14 +37,16 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Handles all block placement logic for the Block Manipulator Module.
+ * Handles block placement for the Block Manipulator.
  * <p>
- * This engine contains the smart placement algorithm that tries different orientations
- * based on block type and IO facing, as well as special-case handlers for block types
- * that need custom placement logic (doors, beds, scaffolding, candles, kelp, etc.).
+ * Placement starts with item data extraction, then gives matching special-case handlers
+ * first refusal. Most handlers own the attempt even when placement fails; scaffolding may
+ * continue to generic placement if its stacking or extension path cannot place the block.
+ * Blocks without a matching special handler also use generic orientation-based placement.
  * <p>
- * Designed to be extensible: adding support for a new block type requires adding a new
- * {@code tryPlaceX} method and a dispatch call in {@link #placeBlockFromSlot}.
+ * To support another special block, add a focused {@code tryPlaceX} handler in the
+ * matching behavior section and dispatch to it from {@link #placeBlockFromSlot}. Keep
+ * its failure terminal when generic placement would produce an invalid substitute.
  */
 public class BlockManipulatorPlacementEngine {
 
@@ -88,7 +90,7 @@ public class BlockManipulatorPlacementEngine {
             return;
         }
 
-        // Extract block state and block entity data from the item's CustomData component, if present
+        // Read legacy state/data and current item components before choosing a placement path.
         CompoundTag blockEntityNbt = null;
         CompoundTag blockStateNbt = null;
         CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
@@ -97,7 +99,7 @@ public class BlockManipulatorPlacementEngine {
             if (itemNbt.contains("BlockEntityTag")) {
                 blockEntityNbt = itemNbt.getCompound("BlockEntityTag");
             }
-            if (itemNbt.contains("BlockState")) {
+            if (itemNbt.contains("BlockState") && !(block instanceof MachineFrameworkBlock)) {
                 blockStateNbt = itemNbt.getCompound("BlockState");
             }
         }
@@ -144,6 +146,8 @@ public class BlockManipulatorPlacementEngine {
             }
         }
 
+        // Special-case dispatch is ordered. Most handlers are terminal on failure; scaffolding
+        // is the exception and may continue to generic placement below.
         // Smart placement: try different orientations based on block type and IO facing
         // The worldDirection is the direction FROM the machine TO the target position
         // The opposite direction points FROM the target back TO the machine (the "wall" side)
@@ -154,7 +158,7 @@ public class BlockManipulatorPlacementEngine {
                 ? blockEntity.getBlockState().getValue(MachineFrameworkBlock.FACING)
                 : Direction.NORTH;
 
-        // Scaffolding: special case — allow even if target is not air (stacking on existing scaffolding)
+        // Scaffolding is handled separately because it may extend an existing structure.
         if (block == Blocks.SCAFFOLDING) {
             if (BlockManipulatorScaffoldingPlacementEngine.tryPlace(
                     level, targetPos, itemHandler, invSlot, worldDirection)) {
@@ -295,6 +299,7 @@ public class BlockManipulatorPlacementEngine {
             return;
         }
 
+        // Generic placement is only reached when no special handler owns this block.
         // Check if the target position is valid for placing this block (air or waterloggable water)
         if (!isPositionValidForPlacement(level, targetPos, block)) {
             return;
@@ -338,6 +343,16 @@ public class BlockManipulatorPlacementEngine {
      * The worldDirection is the direction FROM the machine TO the target position.
      * The attachDirection (opposite) points FROM the target back TO the machine — this is the "wall" side.
      *
+     * @param level world receiving the block
+     * @param targetPos position to receive the block
+     * @param block block represented by the source item
+     * @param blockStateNbt saved legacy block state, if present
+     * @param blockEntityNbt saved legacy block-entity data, if present
+     * @param itemHandler inventory containing the source item
+     * @param invSlot source inventory slot
+     * @param worldDirection direction from the machine toward the target
+     * @param attachDirection direction from the target back toward the machine
+     * @param machineFacing horizontal facing used when the placement direction is vertical
      * @return true if the block was placed successfully
      */
     private static boolean trySmartPlacement(
@@ -494,7 +509,7 @@ public class BlockManipulatorPlacementEngine {
     }
 
     // ========================================================================
-    // Special-Case Placement Methods
+    // Special placements: paired and multi-block structures
     // ========================================================================
 
     /**
@@ -593,6 +608,7 @@ public class BlockManipulatorPlacementEngine {
             bottomState = bottomState.setValue(BlockStateProperties.WATERLOGGED, fluidState.is(Fluids.WATER) && fluidState.isSource());
         }
 
+        BlockState originalBottomState = level.getBlockState(bottomPos);
         // Place the bottom half
         if (!level.setBlock(bottomPos, bottomState, 3)) {
             return false;
@@ -613,14 +629,16 @@ public class BlockManipulatorPlacementEngine {
         }
 
         // Place the top half
-        level.setBlock(topPos, topState, 3);
+        if (BlockManipulatorPlacementTestFixture.shouldFailSetBlock(level, topPos)
+                || (!level.setBlock(topPos, topState, 3) && !level.getBlockState(topPos).equals(topState))) {
+            level.setBlock(bottomPos, originalBottomState, 3);
+            return false;
+        }
         // Restore block entity data if present (bottom half has the block entity)
-        if (blockEntityNbt != null && bottomState.hasBlockEntity()) {
-            BlockEntity newBlockEntity = level.getBlockEntity(bottomPos);
-            if (newBlockEntity != null) {
-                newBlockEntity.handleUpdateTag(blockEntityNbt, level.registryAccess());
-                newBlockEntity.setChanged();
-            }
+        ItemStack sourceStack = itemHandler.getStackInSlot(invSlot);
+        if ((blockEntityNbt != null || sourceStack.has(DataComponents.BLOCK_ENTITY_DATA))
+                && bottomState.hasBlockEntity()) {
+            restoreBlockEntityData(level, bottomPos, sourceStack, blockEntityNbt);
         }
 
         // Consume one block from inventory
@@ -727,6 +745,7 @@ public class BlockManipulatorPlacementEngine {
             headState = headState.setValue(BlockStateProperties.WATERLOGGED, fluidState.is(Fluids.WATER) && fluidState.isSource());
         }
 
+        BlockState originalHeadState = level.getBlockState(headPos);
         // Place the head part
         if (!level.setBlock(headPos, headState, 3)) {
             return false;
@@ -742,7 +761,11 @@ public class BlockManipulatorPlacementEngine {
         }
 
         // Place the foot part
-        level.setBlock(footPos, footState, 3);
+        if (BlockManipulatorPlacementTestFixture.shouldFailSetBlock(level, footPos)
+                || (!level.setBlock(footPos, footState, 3) && !level.getBlockState(footPos).equals(footState))) {
+            level.setBlock(headPos, originalHeadState, 3);
+            return false;
+        }
         // Consume one block from inventory
         itemHandler.extractItem(invSlot, 1, false);
 
@@ -757,6 +780,10 @@ public class BlockManipulatorPlacementEngine {
         return true;
     }
 
+
+    // ========================================================================
+    // Special placements: stackable and expandable blocks
+    // ========================================================================
 
     /**
      * Handles candle stacking — if a candle already exists at the target position,
@@ -1303,6 +1330,10 @@ public class BlockManipulatorPlacementEngine {
         return true;
     }
 
+    // ========================================================================
+    // Special placements: face-attached blocks
+    // ========================================================================
+
     /**
      * Handles amethyst bud/cluster placement by trying all 6 directions.
      * Priority order: opposite of placement direction first (so if placing UP, amethyst faces DOWN to perch on ceiling),
@@ -1810,17 +1841,20 @@ public class BlockManipulatorPlacementEngine {
         return false;
     }
 
-    /**
-     * Kelp can be started in source or downward-flowing water when supported by a full block.
-     * If the target already has kelp, climbs to the top of the column and keeps
-     * going up through water (any water, not just source) until hitting non-water,
-     * then places at the last water position.
-     */
+    // ========================================================================
+    // Special placements: water-grown blocks
+    // ========================================================================
+
+    /** Returns whether the state belongs to either segment of a kelp column. */
     private static boolean isKelpColumnBlock(BlockState state) {
         return state.getBlock() instanceof net.minecraft.world.level.block.KelpBlock
                 || state.getBlock() instanceof net.minecraft.world.level.block.KelpPlantBlock;
     }
 
+    /**
+     * Starts kelp in source or downward-flowing water over a full support block, or extends
+     * an existing column upward through available water. Each successful call places one item.
+     */
     @SuppressWarnings("unchecked")
     private static boolean tryPlaceKelp(
             Level level,
@@ -1906,10 +1940,12 @@ public class BlockManipulatorPlacementEngine {
         return placeKelpAt(level, searchPos, defaultState, ageProp, itemHandler, invSlot);
     }
 
+    /** Returns whether the fluid state is either source or flowing water. */
     private static boolean isWaterFluid(FluidState fluidState) {
         return fluidState.is(Fluids.WATER) || fluidState.is(Fluids.FLOWING_WATER);
     }
 
+    /** Kelp may start in source water or water flowing downward, but not sideways or upward. */
     private static boolean canPlaceKelpInWater(Level level, BlockPos pos, FluidState fluidState) {
         return fluidState.is(Fluids.WATER)
                 || fluidState.is(Fluids.FLOWING_WATER) && fluidState.getFlow(level, pos).y < 0.0;
@@ -1945,7 +1981,7 @@ public class BlockManipulatorPlacementEngine {
     }
 
     // ========================================================================
-    // Utility Methods
+    // Shared orientation, support, and placement validation helpers
     // ========================================================================
 
     /**
@@ -1972,23 +2008,18 @@ public class BlockManipulatorPlacementEngine {
      */
     private static BlockState createPlacementState(Block block, CompoundTag blockStateNbt, Direction facing, Direction machineFacing, Level level, BlockPos targetPos) {
         BlockState placeState = block.defaultBlockState();
-        boolean restoredFromNbt = false;
 
         // If we have stored block state data, try to use it as a base
         if (blockStateNbt != null) {
             try {
                 placeState = NbtUtils.readBlockState(level.registryAccess().lookupOrThrow(Registries.BLOCK), blockStateNbt);
-                restoredFromNbt = true;
             } catch (Exception e) {
                 // Fall back to default state
             }
         }
 
-        // For Machine Framework blocks, preserve the saved facing from NBT — don't overwrite it
-        boolean isMachineFramework = block instanceof com.thextrunner.praeteritum_futurum.block.custom.MachineFrameworkBlock;
-
         // Apply HORIZONTAL_FACING if the block supports it
-        if (placeState.hasProperty(BlockStateProperties.HORIZONTAL_FACING) && !(restoredFromNbt && isMachineFramework)) {
+        if (placeState.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
             if (facing.getAxis().isHorizontal()) {
                 placeState = placeState.setValue(BlockStateProperties.HORIZONTAL_FACING, facing);
             } else if (machineFacing != null && machineFacing.getAxis().isHorizontal()) {
@@ -1997,7 +2028,7 @@ public class BlockManipulatorPlacementEngine {
         }
 
         // Apply FACING if the block supports it and the direction is valid for this block
-        if (placeState.hasProperty(BlockStateProperties.FACING) && !(restoredFromNbt && isMachineFramework)) {
+        if (placeState.hasProperty(BlockStateProperties.FACING)) {
             if (BlockStateProperties.FACING.getPossibleValues().contains(facing)) {
                 placeState = placeState.setValue(BlockStateProperties.FACING, facing);
             }
@@ -2134,8 +2165,8 @@ public class BlockManipulatorPlacementEngine {
     }
 
     /**
-     * Checks if a block can survive at a position.
-     * Uses BlockState#canSurvive directly.
+     * Checks if a block can survive at a position using {@code BlockState#canSurvive}.
+     * If a block's survival check throws, treats it as survivable so one faulty check does not abort placement.
      */
     private static boolean canBlockSurvive(Block block, BlockState state, Level level, BlockPos pos) {
         try {
@@ -2239,11 +2270,23 @@ public class BlockManipulatorPlacementEngine {
         return null;
     }
 
+    // ========================================================================
+    // Placement commit and saved block-entity data
+    // ========================================================================
+
     /**
-     * Places a block at a position and restores block entity data if present.
-     * Consumes one block from the inventory slot.
+     * Attempts to write the chosen state and any paired half, restores supported item data,
+     * consumes one source item, and plays the placement sound.
      *
-     * @return true if the block was placed successfully
+     * @param level world receiving the block
+     * @param targetPos position receiving the primary block state
+     * @param placeState chosen state after orientation and support checks
+     * @param blockEntityNbt legacy block-entity data read from item custom data, if present
+     * @param itemHandler inventory containing the source item
+     * @param invSlot source inventory slot
+     * @param block block represented by the source item
+     * @param worldDirection direction from the machine toward the target
+     * @return true if the primary block state was written successfully
      */
     private static boolean placeBlockAt(
             Level level,
@@ -2318,12 +2361,10 @@ public class BlockManipulatorPlacementEngine {
             }
 
             // Restore block entity data if present
-            if (blockEntityNbt != null && placeState.hasBlockEntity()) {
-                BlockEntity newBlockEntity = level.getBlockEntity(targetPos);
-                if (newBlockEntity != null) {
-                    newBlockEntity.handleUpdateTag(blockEntityNbt, level.registryAccess());
-                    newBlockEntity.setChanged();
-                }
+            ItemStack sourceStack = itemHandler.getStackInSlot(invSlot);
+            if ((blockEntityNbt != null || sourceStack.has(DataComponents.BLOCK_ENTITY_DATA))
+                    && placeState.hasBlockEntity()) {
+                restoreBlockEntityData(level, targetPos, sourceStack, blockEntityNbt);
             }
 
             // Consume one block from inventory
@@ -2340,5 +2381,24 @@ public class BlockManipulatorPlacementEngine {
             return true;
         }
         return false;
+    }
+
+    /** Restores current component data and any legacy block-entity tag onto the placed block entity. */
+    private static void restoreBlockEntityData(Level level, BlockPos pos, ItemStack stack,
+                                               CompoundTag legacyBlockEntityNbt) {
+        BlockEntity blockEntity = level.getBlockEntity(pos);
+        if (blockEntity == null) {
+            return;
+        }
+
+        CustomData blockEntityData = stack.get(DataComponents.BLOCK_ENTITY_DATA);
+        if (blockEntityData != null) {
+            blockEntity.loadWithComponents(blockEntityData.copyTag(), level.registryAccess());
+        }
+        blockEntity.applyComponentsFromItemStack(stack);
+        if (legacyBlockEntityNbt != null) {
+            blockEntity.handleUpdateTag(legacyBlockEntityNbt, level.registryAccess());
+        }
+        blockEntity.setChanged();
     }
 }

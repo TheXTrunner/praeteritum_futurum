@@ -4,7 +4,7 @@ This guide records the behaviors and fixes established during piston and simulat
 
 ## Supported Block-Entity Scope
 
-This mod adds piston-movement support only for the Machine Framework block entity. A move that includes the machine and another block entity is rejected before mutation, because the custom movement path only captures and restores Machine Framework data. Moves without a Machine Framework block remain on the normal piston path, so other mods can keep their own piston behavior for standalone blocks.
+This mod adds piston-movement support only for the Machine Framework block entity. A move that includes the machine and another block entity is rejected before mutation, because the custom movement path only captures and restores Machine Framework data. The custom sticky side-branch path also refuses a destination occupied by a block entity that is not part of the same resolved move or destruction set, preventing a newly placed machine from being overwritten. Moves without a Machine Framework block remain on the normal piston path, so other mods can keep their own piston behavior for standalone blocks.
 
 ## Start With the Right Log
 
@@ -46,7 +46,7 @@ Walking just beyond simulation distance is not a reliable way to unload an adjac
 
 This was a real bug found during testing. The piston mixin initially resolved the pull before accounting for the piston head state used by vanilla. The custom path could fail to see a side-attached machine, after which vanilla moved the structure without the mod's data-preservation path.
 
-The fix resolves retraction against the head-free state, captures every machine block entity included in the resolved structure, and restores its saved data when the moving piston finishes. If the resolver rejects a sticky network attached to a machine, the mixin prevents an unprotected fallback move.
+The fix resolves retraction against the head-free state, captures every machine block entity included in the resolved structure, and restores its saved data when the moving piston finishes. If the resolver rejects a sticky network attached to a machine, the mixin prevents an unprotected fallback move. It also checks each custom-moved machine's destination before mutation; if that cell contains a block entity outside the move set, it aborts instead of replacing that entity. The Block Manipulator likewise skips moving-piston blocks and piston heads while they are part of piston motion.
 
 For a valid side-branch pull, the log should show:
 

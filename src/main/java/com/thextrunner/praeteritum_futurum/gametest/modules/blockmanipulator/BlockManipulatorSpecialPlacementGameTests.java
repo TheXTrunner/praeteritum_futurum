@@ -1,4 +1,4 @@
-package com.thextrunner.praeteritum_futurum.gametest;
+package com.thextrunner.praeteritum_futurum.gametest.modules.blockmanipulator;
 
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.ModBlocks;

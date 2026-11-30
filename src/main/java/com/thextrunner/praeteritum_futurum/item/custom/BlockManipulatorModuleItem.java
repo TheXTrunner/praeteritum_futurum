@@ -254,6 +254,14 @@ public class BlockManipulatorModuleItem extends ProcessingModuleItem {
         return List.of(AdjacentModuleType.INVENTORY, AdjacentModuleType.IO);
     }
 
+    /** Includes the rendered direction buttons in the overlay hit test. */
+    @Override
+    public boolean isInsideOverlay(double mouseX, double mouseY, int slotX, int slotY) {
+        return super.isInsideOverlay(mouseX, mouseY, slotX, slotY)
+                || isCloseButton(mouseX, mouseY, slotX, slotY)
+                || isAnyDirectionButtonAt(mouseX, mouseY, slotX, slotY);
+    }
+
     /** Reports whether a mode other than DISABLED is configured for this adjacent grid direction. */
     @Override
     public boolean isDirectionConfigured(ItemStack stack, GridDirection direction) {
@@ -389,7 +397,7 @@ public class BlockManipulatorModuleItem extends ProcessingModuleItem {
                     ? ioSelected ? 0xFF3366CC : ManipulatorMode.DISABLED.getColor()
                     : mode.getColor();
             String label = adjacentType == AdjacentModuleType.IO
-                    ? ioSelected ? "I" : ManipulatorMode.DISABLED.getLabelChar()
+                    ? ioSelected ? "E" : ManipulatorMode.DISABLED.getLabelChar()
                     : mode.getLabelChar();
             drawManipulatorButton(graphics, font, buttonX[i], buttonY[i], color, label);
         }

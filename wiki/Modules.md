@@ -41,7 +41,7 @@ Modules that manage item flow, filtering, and storage.
 |--------|-------------|-----------------|
 | **Inventory Module** | Internal item storage within the framework | None (simple storage) |
 | **IO Module** | Directional item routing and world-redstone input/output | INPUT, OUTPUT, OPEN, DISABLED |
-| **Filter Module** | Whitelist/blacklist item filtering with ghost item containers | None (configured via screen) |
+| **Filter Module** | Whitelist/blacklist by item type; ignores item components and block-entity data | None (configured via screen) |
 | **Ejection Module** | Eject items with dispenser or dropper behavior | DISPENSE, DROP, CATCH |
 | **Block Manipulator** | Place blocks from configured inventories and break blocks through a selected IO Module | PLACE, BREAK (inventory links) |
 
@@ -66,6 +66,7 @@ Modules that manage item flow, filtering, and storage.
   - **DROP** - drop items as entity drops
   - **CATCH** - capture returned item entities and route them to this inventory slot (ex. shears + sheep = wool)
   - Directions not yet assigned will simply be ignored.
+  - Adjacent Filter Modules can restrict items taken from a source inventory or accepted by a CATCH inventory. A filter beside the Ejection Module or its selected IO Module applies across its routes; rejected items stay in their source inventory or remain as world drops.
 
 ## Block Manipulator
 

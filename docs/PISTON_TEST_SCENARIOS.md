@@ -151,7 +151,7 @@ Use `/tp @s 1006 -59 1000` to travel to the setup area and `/tp @s 920 -59 1000`
 
 ## Test 6: Machine Data Preservation Check
 
-**Setup:** 
+**Setup:**
 1. Place a MachineFrameworkBlock
 2. Install an IO module with face configurations
 3. Install an inventory module adjacent to the IO module
@@ -181,7 +181,7 @@ Use `/tp @s 1006 -59 1000` to travel to the setup area and `/tp @s 920 -59 1000`
 
 ## Test 7: Piston at Chunk Boundary
 
-**Setup:** 
+**Setup:**
 1. Find a chunk boundary (use F3 to see chunk coordinates — stand where X or Z is a multiple of 16)
 2. Place a piston on one side of the boundary, facing across it
 3. Place a MachineFrameworkBlock so it will be pushed across the chunk boundary
@@ -294,7 +294,7 @@ The development GameTest suite covers an unavailable extension destination, an u
 
 ## Test 13: Upward/Downward Piston Push
 
-**Setup:** 
+**Setup:**
 - Upward: Place a piston on the ground facing up with a MachineFrameworkBlock on top
 - Downward: Place a piston in the ceiling facing down with a MachineFrameworkBlock below
 

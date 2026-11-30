@@ -261,6 +261,12 @@ public class ModItems {
             new Item.Properties()
     );
 
+    /** Experimental circuit component that detects a selected block through an adjacent I/O Module. */
+    public static final DeferredItem<Item> BLOCK_DETECTOR = ITEMS.registerSimpleItem(
+            "block_detector",
+            new Item.Properties()
+    );
+
     /**
      * Blueprint — a utility item that copies the entire configuration of one Machine Framework
      * to another. Right-click a configured machine to save its setup, then right-click another

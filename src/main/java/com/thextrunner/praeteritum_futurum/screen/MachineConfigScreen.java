@@ -52,6 +52,7 @@ public class MachineConfigScreen extends AbstractContainerScreen<MachineConfigMe
                 btn -> onLockToggle()
         ).bounds(btnX, btnY, 12, 12)
          .build();
+        lockToggleButton.active = blockEntity != null && blockEntity.canChangeAccess(this.minecraft.player);
         this.addRenderableWidget(lockToggleButton);
     }
 
@@ -104,11 +105,16 @@ public class MachineConfigScreen extends AbstractContainerScreen<MachineConfigMe
             boolean isPublic = blockEntity != null && blockEntity.isPublic();
             guiGraphics.renderComponentTooltip(this.font, java.util.List.of(
                     Component.literal("Machine access").withStyle(ChatFormatting.AQUA),
+                    Component.translatable("tooltip.praeteritum_futurum.machine_owner",
+                            blockEntity == null || blockEntity.getOwnerName().isBlank()
+                                    ? Component.translatable("tooltip.praeteritum_futurum.unknown_owner")
+                                    : Component.literal(blockEntity.getOwnerName()))
+                            .withStyle(ChatFormatting.GRAY),
                     Component.translatable(isPublic
                             ? "tooltip.praeteritum_futurum.machine_public"
                             : "tooltip.praeteritum_futurum.machine_private")
                             .withStyle(isPublic ? ChatFormatting.GREEN : ChatFormatting.RED),
-                    Component.literal("Click to change who may access this machine").withStyle(ChatFormatting.GOLD)
+                    Component.literal("Only the owner or a creative admin can change this setting").withStyle(ChatFormatting.GOLD)
             ), mouseX, mouseY);
         }
     }

@@ -1,4 +1,4 @@
-package com.thextrunner.praeteritum_futurum.gametest;
+package com.thextrunner.praeteritum_futurum.gametest.modules.blockmanipulator;
 
 import com.thextrunner.praeteritum_futurum.Config;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
@@ -6,7 +6,10 @@ import com.thextrunner.praeteritum_futurum.block.ModBlocks;
 import com.thextrunner.praeteritum_futurum.block.RelativeSide;
 import com.thextrunner.praeteritum_futurum.block.custom.MachineFrameworkBlock;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
+import com.thextrunner.praeteritum_futurum.blockmanipulator.BlockManipulatorBreakingEngine;
+import com.thextrunner.praeteritum_futurum.blockmanipulator.BlockManipulatorPlacementEngine;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
+import com.thextrunner.praeteritum_futurum.item.MachineFrameworkItemTooltip;
 import com.thextrunner.praeteritum_futurum.item.custom.BaseModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.BlockManipulatorModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.IoModuleItem;
@@ -26,6 +29,7 @@ import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.entity.BeehiveBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
+import net.minecraft.world.level.block.entity.TrialSpawnerBlockEntity;
 import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.AABB;
@@ -80,6 +84,122 @@ public class BlockManipulatorGameTests {
             if (!helper.getLevel().getBlockState(targetPos).isAir()
                     || stored.getItem() != Items.STONE || stored.getCount() != 1) {
                 helper.fail("The Block Manipulator should break the configured target and store its drop");
+                return;
+            }
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void blockManipulatorSavesMachineDataInBlockEntityComponent(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = createMachine(helper);
+        if (machine == null) return;
+
+        int inventorySlot = GridDirection.DOWN.getAdjacentSlotIndex(MANIPULATOR_SLOT);
+        configureModule(machine, ModItems.BLOCK_MANIPULATOR_MODULE.get(), inventorySlot,
+                BlockManipulatorModuleItem.ManipulatorMode.BREAK, IoModuleItem.FaceMode.INPUT);
+
+        Direction machineFacing = helper.getLevel().getBlockState(machine.getBlockPos())
+                .getValue(MachineFrameworkBlock.FACING);
+        BlockPos targetPos = machine.getBlockPos().relative(machineFacing);
+        helper.getLevel().setBlock(targetPos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState()
+                .setValue(MachineFrameworkBlock.FACING, Direction.SOUTH), 3);
+        if (!(helper.getLevel().getBlockEntity(targetPos) instanceof MachineFrameworkBlockEntity targetMachine)) {
+            helper.fail("The target Machine Framework should create its block entity", targetPos);
+            return;
+        }
+        targetMachine.getModuleHandler().setStackInSlot(0, new ItemStack(ModItems.IO_MODULE.get()));
+        targetMachine.getInventoryHandler().setStackInSlot(0, new ItemStack(Items.COBBLESTONE, 8));
+        CompoundTag expectedData = targetMachine.saveCustomOnly(helper.getLevel().registryAccess());
+        ItemStack expectedMachineItem = new ItemStack(ModBlocks.MACHINE_FRAMEWORK.get());
+        targetMachine.saveToItem(expectedMachineItem, helper.getLevel().registryAccess());
+        CompoundTag expectedItemData = expectedMachineItem.get(DataComponents.BLOCK_ENTITY_DATA).copyTag();
+
+        helper.runAfterDelay(Config.getBlockModuleTickRate() + 2, () -> {
+            ItemStack stored = machine.getInventoryHandler().getStackInSlot(inventorySlot);
+            var storedData = stored.get(DataComponents.BLOCK_ENTITY_DATA);
+            if (!helper.getLevel().getBlockState(targetPos).isAir()
+                    || !stored.is(ModBlocks.MACHINE_FRAMEWORK.get().asItem())
+                    || storedData == null
+                    || !MachineFrameworkItemTooltip.hasSavedContents(stored)) {
+                helper.fail("The Block Manipulator should save the target machine with the shared data component",
+                        targetPos);
+                return;
+            }
+
+            CompoundTag actualData = storedData.copyTag();
+            if (!actualData.equals(expectedItemData)) {
+                helper.fail("The Block Manipulator should save exactly the same block-entity data as saveToItem",
+                        targetPos);
+                return;
+            }
+            var customData = stored.get(DataComponents.CUSTOM_DATA);
+            if (customData != null && customData.copyTag().contains("BlockState")) {
+                helper.fail("The Block Manipulator should not store the original block state separately", targetPos);
+                return;
+            }
+            for (String key : expectedData.getAllKeys()) {
+                if (!expectedData.get(key).equals(actualData.get(key))) {
+                    helper.fail("The stored Machine Framework item should preserve its " + key + " data", targetPos);
+                    return;
+                }
+            }
+
+            BlockPos placedMachinePos = machine.getBlockPos().relative(Direction.EAST);
+            helper.getLevel().setBlock(placedMachinePos, Blocks.AIR.defaultBlockState(), 3);
+            BlockManipulatorPlacementEngine.placeBlockFromSlot(helper.getLevel(), machine.getBlockPos(), machine,
+                    machine.getInventoryHandler(), inventorySlot, Direction.EAST);
+            if (!(helper.getLevel().getBlockEntity(placedMachinePos) instanceof MachineFrameworkBlockEntity placedMachine)
+                    || helper.getLevel().getBlockState(placedMachinePos).getValue(MachineFrameworkBlock.FACING)
+                    != Direction.EAST) {
+                helper.fail("A placed Machine Framework should face the Block Manipulator's output direction",
+                        placedMachinePos);
+                return;
+            }
+            ItemStack restoredModule = placedMachine.getModuleHandler().getStackInSlot(0);
+            ItemStack restoredInventory = placedMachine.getInventoryHandler().getStackInSlot(0);
+            if (!restoredModule.is(ModItems.IO_MODULE.get())
+                    || !restoredInventory.is(Items.COBBLESTONE)
+                    || restoredInventory.getCount() != 8) {
+                helper.fail("Reorienting a placed Machine Framework should preserve its saved contents",
+                        placedMachinePos);
+                return;
+            }
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void blockManipulatorCannotPickUpPrivateMachineFrameworks(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = createMachine(helper);
+        if (machine == null) return;
+
+        int inventorySlot = GridDirection.DOWN.getAdjacentSlotIndex(MANIPULATOR_SLOT);
+        configureModule(machine, ModItems.BLOCK_MANIPULATOR_MODULE.get(), inventorySlot,
+                BlockManipulatorModuleItem.ManipulatorMode.BREAK, IoModuleItem.FaceMode.INPUT);
+
+        Direction machineFacing = helper.getLevel().getBlockState(machine.getBlockPos())
+                .getValue(MachineFrameworkBlock.FACING);
+        BlockPos targetPos = machine.getBlockPos().relative(machineFacing);
+        helper.getLevel().setBlock(targetPos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
+        if (!(helper.getLevel().getBlockEntity(targetPos) instanceof MachineFrameworkBlockEntity targetMachine)) {
+            helper.fail("Target Machine Framework should create its block entity", targetPos);
+            return;
+        }
+        targetMachine.setOwnerUUID("private-owner");
+        targetMachine.getInventoryHandler().setStackInSlot(0, new ItemStack(Items.COBBLESTONE, 8));
+        targetMachine.togglePublic();
+
+        helper.runAfterDelay(Config.getBlockModuleTickRate() + 2, () -> {
+            ItemStack breakInventory = machine.getInventoryHandler().getStackInSlot(inventorySlot);
+            ItemStack targetInventory = targetMachine.getInventoryHandler().getStackInSlot(0);
+            if (!helper.getLevel().getBlockState(targetPos).is(ModBlocks.MACHINE_FRAMEWORK.get())
+                    || helper.getLevel().getBlockEntity(targetPos) != targetMachine
+                    || !breakInventory.isEmpty()
+                    || !targetInventory.is(Items.COBBLESTONE)
+                    || targetInventory.getCount() != 8) {
+                helper.fail("The Block Manipulator must leave private machines and their contents untouched",
+                        targetPos);
                 return;
             }
             helper.succeed();
@@ -143,6 +263,64 @@ public class BlockManipulatorGameTests {
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorPreservesTrialSpawnerData(GameTestHelper helper) {
         blockManipulatorPreservesSpawnerData(helper, Blocks.TRIAL_SPAWNER);
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 160)
+    public static void blockManipulatorRestoresSpawnerDataAfterBreakingAndPlacing(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = createMachine(helper);
+        if (machine == null) return;
+
+        int inventorySlot = GridDirection.DOWN.getAdjacentSlotIndex(MANIPULATOR_SLOT);
+        BlockManipulatorModuleItem module = ModItems.BLOCK_MANIPULATOR_MODULE.get();
+        ItemStack moduleStack = configureModule(machine, module, inventorySlot,
+                BlockManipulatorModuleItem.ManipulatorMode.BREAK, IoModuleItem.FaceMode.INPUT);
+        Direction machineFacing = helper.getLevel().getBlockState(machine.getBlockPos())
+                .getValue(MachineFrameworkBlock.FACING);
+        BlockPos targetPos = machine.getBlockPos().relative(machineFacing);
+        helper.getLevel().setBlock(targetPos, Blocks.SPAWNER.defaultBlockState(), 3);
+
+        if (!(helper.getLevel().getBlockEntity(targetPos) instanceof SpawnerBlockEntity spawner)) {
+            helper.fail("Spawner block should create a SpawnerBlockEntity", targetPos);
+            return;
+        }
+        spawner.getSpawner().setEntityId(EntityType.ZOMBIE, helper.getLevel(), helper.getLevel().getRandom(), targetPos);
+        CompoundTag expectedSpawnData = spawner.saveCustomOnly(helper.getLevel().registryAccess())
+                .getCompound("SpawnData");
+
+        helper.runAfterDelay(Config.getBlockModuleTickRate() + 2, () -> {
+            ItemStack storedSpawner = machine.getInventoryHandler().getStackInSlot(inventorySlot);
+            if (!helper.getLevel().getBlockState(targetPos).isAir()
+                    || !storedSpawner.is(Items.SPAWNER)
+                    || storedSpawner.get(DataComponents.BLOCK_ENTITY_DATA) == null) {
+                helper.fail("The Block Manipulator should break the spawner and store its block-entity data",
+                        targetPos);
+                return;
+            }
+
+            ItemStack ioStack = machine.getModuleHandler().getStackInSlot(
+                    GridDirection.UP.getAdjacentSlotIndex(MANIPULATOR_SLOT));
+            IoModuleItem.setFaceMode(ioStack, RelativeSide.FRONT, IoModuleItem.FaceMode.OUTPUT);
+            BlockManipulatorModuleItem.setManipulatorMode(moduleStack, Direction.DOWN,
+                    BlockManipulatorModuleItem.ManipulatorMode.PLACE, module.getModuleConfigKey());
+            machine.getModuleHandler().setStackInSlot(MANIPULATOR_SLOT, moduleStack);
+
+            helper.runAfterDelay(Config.getBlockModuleTickRate() + 2, () -> {
+                if (!helper.getLevel().getBlockState(targetPos).is(Blocks.SPAWNER)
+                        || !(helper.getLevel().getBlockEntity(targetPos) instanceof SpawnerBlockEntity placedSpawner)) {
+                    helper.fail("The Block Manipulator should place the stored spawner", targetPos);
+                    return;
+                }
+
+                CompoundTag actualSpawnData = placedSpawner.saveCustomOnly(helper.getLevel().registryAccess())
+                        .getCompound("SpawnData");
+                if (!expectedSpawnData.equals(actualSpawnData)) {
+                    helper.fail("The Block Manipulator should restore spawner data; expected "
+                            + expectedSpawnData + " but found " + actualSpawnData, targetPos);
+                    return;
+                }
+                helper.succeed();
+            });
+        });
     }
 
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
@@ -432,6 +610,25 @@ public class BlockManipulatorGameTests {
                 helper.fail("Breaking a filled shulker box should preserve its inventory in the stored block item");
                 return;
             }
+
+            BlockManipulatorPlacementEngine.placeBlockFromSlot(helper.getLevel(), machine.getBlockPos(), machine,
+                    machine.getInventoryHandler(), inventorySlot, machineFacing);
+            ItemStack remaining = machine.getInventoryHandler().getStackInSlot(inventorySlot);
+            var restoredInventory = helper.getLevel().getCapability(
+                    Capabilities.ItemHandler.BLOCK, targetPos, null);
+            if (!helper.getLevel().getBlockState(targetPos).is(Blocks.WHITE_SHULKER_BOX)
+                    || !remaining.isEmpty()
+                    || restoredInventory == null
+                    || !restoredInventory.getStackInSlot(0).is(Items.DIAMOND)
+                    || restoredInventory.getStackInSlot(0).getCount() != 3) {
+                helper.fail("Placing the saved shulker box should restore its contents exactly once; state="
+                                + helper.getBlockState(targetPos) + ", blockEntity="
+                                + helper.getLevel().getBlockEntity(targetPos) + ", remaining=" + remaining
+                                + ", restoredSlot=" + (restoredInventory == null
+                                ? "no item handler" : restoredInventory.getStackInSlot(0)),
+                        targetPos);
+                return;
+            }
             helper.succeed();
         });
     }
@@ -640,6 +837,153 @@ public class BlockManipulatorGameTests {
         });
     }
 
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 360)
+    public static void blockedPlacementPulseIsConsumedAndRequiresAnotherRisingEdge(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = createMachine(helper);
+        if (machine == null) return;
+
+        int inventorySlot = GridDirection.DOWN.getAdjacentSlotIndex(MANIPULATOR_SLOT);
+        BlockManipulatorModuleItem module = ModItems.BLOCK_MANIPULATOR_MODULE.get();
+        ItemStack moduleStack = configureModule(machine, module, inventorySlot,
+                BlockManipulatorModuleItem.ManipulatorMode.PLACE, IoModuleItem.FaceMode.OUTPUT);
+        module.setRedstoneControlMode(moduleStack, BaseModuleItem.RedstoneControlMode.PULSE);
+        machine.getInventoryHandler().setStackInSlot(inventorySlot, new ItemStack(Items.COBBLESTONE));
+
+        ItemStack ioStack = machine.getModuleHandler().getStackInSlot(
+                GridDirection.UP.getAdjacentSlotIndex(MANIPULATOR_SLOT));
+        IoModuleItem.setFaceMode(ioStack, RelativeSide.BACK, IoModuleItem.FaceMode.INPUT);
+
+        Direction machineFacing = helper.getLevel().getBlockState(machine.getBlockPos())
+                .getValue(MachineFrameworkBlock.FACING);
+        BlockPos targetPos = machine.getBlockPos().relative(machineFacing);
+        helper.getLevel().setBlock(targetPos, Blocks.STONE.defaultBlockState(), 3);
+
+        Direction signalDirection = RelativeSide.BACK.toWorldDirection(machineFacing);
+        BlockPos leverPos = machine.getBlockPos().relative(signalDirection);
+        helper.getLevel().setBlock(leverPos.below(), Blocks.STONE.defaultBlockState(), 3);
+        var unpoweredLever = Blocks.LEVER.defaultBlockState()
+                .setValue(LeverBlock.FACE, AttachFace.FLOOR)
+                .setValue(LeverBlock.POWERED, false);
+        helper.getLevel().setBlock(leverPos, unpoweredLever, 3);
+        module.isRedstoneControlSatisfied(moduleStack, machine, MANIPULATOR_SLOT);
+
+        helper.runAfterDelay(2, () -> {
+            helper.getLevel().setBlock(leverPos,
+                    unpoweredLever.setValue(LeverBlock.POWERED, true), 3);
+            helper.runAfterDelay(1, () -> {
+                helper.getLevel().setBlock(leverPos, unpoweredLever, 3);
+                helper.runAfterDelay(Config.getBlockModuleTickRate() + 2, () -> {
+                    ItemStack source = machine.getInventoryHandler().getStackInSlot(inventorySlot);
+                    if (!helper.getLevel().getBlockState(targetPos).is(Blocks.STONE)
+                            || !source.is(Items.COBBLESTONE) || source.getCount() != 1) {
+                        helper.fail("A blocked placement attempt should consume one pulse without changing the block or item",
+                                targetPos);
+                        return;
+                    }
+
+                    helper.getLevel().setBlock(targetPos, Blocks.AIR.defaultBlockState(), 3);
+                    helper.runAfterDelay(Config.getBlockModuleTickRate() + 2, () -> {
+                        if (!helper.getLevel().getBlockState(targetPos).isAir()
+                                || !machine.getInventoryHandler().getStackInSlot(inventorySlot)
+                                .is(Items.COBBLESTONE)) {
+                            helper.fail("A consumed pulse should not be deferred until the target becomes available",
+                                    targetPos);
+                            return;
+                        }
+
+                        helper.getLevel().setBlock(leverPos,
+                                unpoweredLever.setValue(LeverBlock.POWERED, true), 3);
+                        helper.runAfterDelay(1, () -> {
+                            helper.getLevel().setBlock(leverPos, unpoweredLever, 3);
+                            helper.runAfterDelay(Config.getBlockModuleTickRate() + 2, () -> {
+                                if (!helper.getLevel().getBlockState(targetPos).is(Blocks.COBBLESTONE)
+                                        || !machine.getInventoryHandler().getStackInSlot(inventorySlot).isEmpty()) {
+                                    helper.fail("A fresh rising edge should activate placement once the target is clear",
+                                            targetPos);
+                                    return;
+                                }
+                                helper.succeed();
+                            });
+                        });
+                    });
+                });
+            });
+        });
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 400)
+    public static void pendingPulseQueueCapsAt64AndSurvivesItemSerialization(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = createMachine(helper);
+        if (machine == null) return;
+
+        int inventorySlot = GridDirection.DOWN.getAdjacentSlotIndex(MANIPULATOR_SLOT);
+        BlockManipulatorModuleItem module = ModItems.BLOCK_MANIPULATOR_MODULE.get();
+        ItemStack moduleStack = configureModule(machine, module, inventorySlot,
+                BlockManipulatorModuleItem.ManipulatorMode.BREAK, IoModuleItem.FaceMode.INPUT);
+        module.setRedstoneControlMode(moduleStack, BaseModuleItem.RedstoneControlMode.PULSE);
+
+        int redstoneModuleSlot = GridDirection.RIGHT.getAdjacentSlotIndex(MANIPULATOR_SLOT);
+        machine.getModuleHandler().setStackInSlot(redstoneModuleSlot, new ItemStack(ModItems.REDSTONE_MODULE.get()));
+        module.isRedstoneControlSatisfied(moduleStack, machine, MANIPULATOR_SLOT);
+        for (int i = 0; i < 70; i++) {
+            machine.setModuleData(redstoneModuleSlot, 2, 15);
+            module.isRedstoneControlSatisfied(moduleStack, machine, MANIPULATOR_SLOT);
+            machine.setModuleData(redstoneModuleSlot, 2, 0);
+            module.isRedstoneControlSatisfied(moduleStack, machine, MANIPULATOR_SLOT);
+        }
+
+        if (getPendingManipulatorPulses(moduleStack) != 64) {
+            helper.fail("The pending pulse queue should cap at 64 after more than 64 rising edges");
+            return;
+        }
+
+        CompoundTag serialized = (CompoundTag) moduleStack.save(helper.getLevel().registryAccess());
+        ItemStack restoredStack = ItemStack.parseOptional(helper.getLevel().registryAccess(), serialized);
+        if (restoredStack.isEmpty()
+                || !restoredStack.is(ModItems.BLOCK_MANIPULATOR_MODULE.get())
+                || module.getRedstoneControlMode(restoredStack) != BaseModuleItem.RedstoneControlMode.PULSE
+                || getPendingManipulatorPulses(restoredStack) != 64) {
+            helper.fail("The capped pulse queue and redstone mode should survive module item serialization");
+            return;
+        }
+
+        machine.getModuleHandler().setStackInSlot(MANIPULATOR_SLOT, restoredStack);
+        Direction machineFacing = helper.getLevel().getBlockState(machine.getBlockPos())
+                .getValue(MachineFrameworkBlock.FACING);
+        BlockPos targetPos = machine.getBlockPos().relative(machineFacing);
+        helper.getLevel().setBlock(targetPos, Blocks.STONE.defaultBlockState(), 3);
+
+        helper.runAfterDelay(1, () -> verifyFirstRestoredPulsePass(
+                helper, machine, inventorySlot, module, targetPos));
+    }
+
+    private static void verifyFirstRestoredPulsePass(GameTestHelper helper,
+                                                      MachineFrameworkBlockEntity machine,
+                                                      int inventorySlot,
+                                                      BlockManipulatorModuleItem module,
+                                                      BlockPos targetPos) {
+        ItemStack installedStack = machine.getModuleHandler().getStackInSlot(MANIPULATOR_SLOT);
+        ItemStack stored = machine.getInventoryHandler().getStackInSlot(inventorySlot);
+        int pendingPulses = getPendingManipulatorPulses(installedStack);
+        if (pendingPulses == 64) {
+            helper.runAfterDelay(1, () -> verifyFirstRestoredPulsePass(
+                    helper, machine, inventorySlot, module, targetPos));
+            return;
+        }
+        if (!helper.getLevel().getBlockState(targetPos).isAir()
+                || !stored.is(Items.STONE)
+                || stored.getCount() != 1
+                || pendingPulses != 63) {
+            helper.fail("First restored pulse operation: target=" + helper.getLevel().getBlockState(targetPos)
+                            + ", stored=" + stored
+                            + ", pending=" + pendingPulses
+                            + ", mode=" + module.getRedstoneControlMode(installedStack),
+                    helper.absolutePos(targetPos));
+            return;
+        }
+        helper.succeed();
+    }
+
     private static MachineFrameworkBlockEntity createMachine(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
         helper.getLevel().setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
@@ -674,6 +1018,13 @@ public class BlockManipulatorGameTests {
         ItemStack stored = machine.getInventoryHandler().getStackInSlot(inventorySlot);
         return helper.getLevel().getBlockState(targetPos).isAir()
                 && stored.getItem() == Items.STONE && stored.getCount() == expectedCount;
+    }
+
+    private static int getPendingManipulatorPulses(ItemStack stack) {
+        var customData = stack.get(DataComponents.CUSTOM_DATA);
+        return customData == null
+                ? 0
+                : customData.copyTag().getCompound("ManipulatorRedstonePulse").getInt("PendingPulses");
     }
 
     private static void blockManipulatorPreservesBees(GameTestHelper helper,
@@ -721,6 +1072,7 @@ public class BlockManipulatorGameTests {
         BlockManipulatorModuleItem module = ModItems.BLOCK_MANIPULATOR_MODULE.get();
         configureModule(machine, module, inventorySlot,
                 BlockManipulatorModuleItem.ManipulatorMode.BREAK, IoModuleItem.FaceMode.INPUT);
+        machine.getInventoryHandler().setStackInSlot(inventorySlot, ItemStack.EMPTY);
         Direction machineFacing = helper.getLevel().getBlockState(machine.getBlockPos())
                 .getValue(MachineFrameworkBlock.FACING);
         BlockPos targetPos = machine.getBlockPos().relative(machineFacing);
@@ -733,29 +1085,41 @@ public class BlockManipulatorGameTests {
         }
         if (originalBlockEntity instanceof SpawnerBlockEntity spawner) {
             spawner.getSpawner().setEntityId(EntityType.PIG, helper.getLevel(), helper.getLevel().getRandom(), targetPos);
+        } else if (originalBlockEntity instanceof TrialSpawnerBlockEntity trialSpawner) {
+            trialSpawner.setEntityId(EntityType.ZOMBIE, helper.getLevel().getRandom());
         }
         CompoundTag expectedData = originalBlockEntity.saveCustomOnly(helper.getLevel().registryAccess());
+        ItemStack expectedSpawnerItem = new ItemStack(spawnerBlock.asItem());
+        originalBlockEntity.saveToItem(expectedSpawnerItem, helper.getLevel().registryAccess());
+        var expectedItemData = expectedSpawnerItem.get(DataComponents.BLOCK_ENTITY_DATA);
+        if (expectedItemData == null) {
+            helper.fail("The configured " + spawnerBlock.getDescriptionId()
+                    + " should produce block-entity item data before the Block Manipulator processes it; data="
+                    + expectedData);
+            return;
+        }
 
-        helper.runAfterDelay(Config.getBlockModuleTickRate() + 2, () -> {
-            ItemStack stored = machine.getInventoryHandler().getStackInSlot(inventorySlot);
-            var storedData = stored.get(DataComponents.BLOCK_ENTITY_DATA);
-            if (!helper.getLevel().getBlockState(targetPos).isAir()
-                    || stored.getItem() != spawnerBlock.asItem()
-                    || storedData == null) {
-                helper.fail("The Block Manipulator should store " + spawnerBlock.getDescriptionId()
-                        + " with its block-entity data");
-                return;
-            }
+        BlockManipulatorBreakingEngine.breakBlockInSlot(helper.getLevel(), machine.getBlockPos(), machine,
+                machine.getInventoryHandler(), inventorySlot, machineFacing);
+        ItemStack stored = machine.getInventoryHandler().getStackInSlot(inventorySlot);
+        var storedData = stored.get(DataComponents.BLOCK_ENTITY_DATA);
+        if (!helper.getLevel().getBlockState(targetPos).isAir()
+                || stored.getItem() != spawnerBlock.asItem()
+                || storedData == null) {
+            helper.fail("The Block Manipulator should store " + spawnerBlock.getDescriptionId()
+                    + " with its block-entity data (remaining="
+                    + helper.getLevel().getBlockState(targetPos) + ", item=" + stored
+                    + ", expectedData=" + expectedItemData.copyTag() + ", data=" + storedData + ")");
+            return;
+        }
 
-            CompoundTag actualData = storedData.copyTag();
-            for (String key : expectedData.getAllKeys()) {
-                if (!expectedData.get(key).equals(actualData.get(key))) {
-                    helper.fail("The stored " + spawnerBlock.getDescriptionId()
-                            + " should preserve block-entity field " + key);
-                    return;
-                }
-            }
-            helper.succeed();
-        });
+        CompoundTag actualData = storedData.copyTag();
+        if (!expectedItemData.copyTag().equals(actualData)) {
+            helper.fail("The stored " + spawnerBlock.getDescriptionId()
+                    + " should match the result of vanilla saveToItem; expected="
+                    + expectedItemData.copyTag() + ", actual=" + actualData);
+            return;
+        }
+        helper.succeed();
     }
 }

@@ -90,6 +90,7 @@ public abstract class PistonBlockEntityMixin extends BlockEntity implements Pist
         if (target instanceof MachineFrameworkBlockEntity machine) {
             target.loadCustomOnly(data, level.registryAccess());
             target.setChanged();
+            machine.notifyRedstoneOutputNeighbors();
             mte_logDebug("[PISTON DEBUG] Restored machine at {}: dataKeys={}, modules={}, inventory={}, owner={}, public={}",
                     moving.getBlockPos(), data.getAllKeys(), occupied(machine.getModuleHandler()), occupied(machine.getInventoryHandler()),
                     machine.getOwnerUUID(), machine.isPublic());

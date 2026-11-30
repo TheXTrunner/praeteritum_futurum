@@ -21,6 +21,7 @@ package com.thextrunner.praeteritum_futurum.redstone;
  *   <li><b>Button</b> — momentary power source, outputs 15 for its configured pulse duration</li>
  *   <li><b>Observer</b> — detects stable block-state changes in the slot it faces and emits a delayed pulse</li>
  *   <li><b>Signal Source</b> — configurable analog source, outputs a selected strength from 0 to 15</li>
+ *   <li><b>Block Detector</b> — reads a configured block target through an adjacent I/O Module</li>
  *   <li><b>Redstone Block</b> — constant power source, outputs 15</li>
  *   <li><b>Wall</b> — conductive support block, not an independent source; strong power can pass from it to adjacent dust</li>
  * </ul>
@@ -35,7 +36,8 @@ public enum RedstoneComponent {
     WALL("Wall", 0xFF888888, 6),
     BUTTON("Button", 0xFFFFAA00, 7),
     OBSERVER("Observer", 0xFFAA0000, 8),
-    SIGNAL_SOURCE("Signal Source", 0xFF55AAFF, 9);
+    SIGNAL_SOURCE("Signal Source", 0xFF55AAFF, 9),
+    BLOCK_DETECTOR("Block Detector", 0xFF55AAFF, 10);
 
     private final String displayName;
     private final int color;

@@ -71,6 +71,7 @@ public class ModCreativeTabs {
                         output.accept(ModItems.JUKEBOX_MODULE.get());
                         output.accept(ModItems.REDSTONE_MODULE.get());
                         output.accept(ModItems.SIGNAL_SOURCE.get());
+                        output.accept(ModItems.BLOCK_DETECTOR.get());
 
                         // Utility items
                         output.accept(ModItems.BLUEPRINT.get());

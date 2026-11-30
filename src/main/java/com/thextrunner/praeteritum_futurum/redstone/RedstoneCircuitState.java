@@ -2,6 +2,8 @@ package com.thextrunner.praeteritum_futurum.redstone;
 
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 
 /**
  * A lightweight snapshot of redstone circuit state intended for client rendering.
@@ -82,6 +84,15 @@ public class RedstoneCircuitState {
     /** Configured strength per SIGNAL_SOURCE slot (0-15). */
     private final int[] signalSourceStrengths = new int[GRID_SIZE];
 
+    /** Configured block registry ID per BLOCK_DETECTOR slot. */
+    private final String[] blockDetectorTargets = new String[GRID_SIZE];
+
+    /** Selected sensing edge per BLOCK_DETECTOR slot, including unset and legacy sentinels. */
+    private final int[] blockDetectorSensingSides = new int[GRID_SIZE];
+
+    /** Current world match state per BLOCK_DETECTOR slot. */
+    private final boolean[] blockDetectorPowered = new boolean[GRID_SIZE];
+
     /**
      * Creates an empty circuit state with all slots cleared.
      */
@@ -91,6 +102,8 @@ public class RedstoneCircuitState {
             repeaterDelays[i] = 1;
             buttonDurations[i] = RedstoneCircuit.STONE_BUTTON_DURATION_GAME_TICKS;
             buttonRotations[i] = 4;
+            blockDetectorTargets[i] = "";
+            blockDetectorSensingSides[i] = RedstoneCircuit.BLOCK_DETECTOR_SIDE_UNSELECTED;
         }
     }
 
@@ -117,6 +130,9 @@ public class RedstoneCircuitState {
                 buttonDurations[i] = data.buttonDurationGameTicks;
                 buttonRotations[i] = data.buttonRotation;
                 signalSourceStrengths[i] = data.signalSourceStrength;
+                blockDetectorTargets[i] = data.blockDetectorTarget;
+                blockDetectorSensingSides[i] = data.blockDetectorSensingSide;
+                blockDetectorPowered[i] = data.blockDetectorPowered;
                 signalStrengths[i] = data.signalStrength;
                 wireConnectionMasks[i] = data.type == RedstoneComponent.WIRE ? circuit.getWireConnectionMask(i) : 0;
                 outputSignals[i] = data.outputSignal;
@@ -239,6 +255,23 @@ public class RedstoneCircuitState {
         return signalSourceStrengths[slotIndex];
     }
 
+    /** Returns the configured target block registry ID for a detector slot. */
+    public String getBlockDetectorTarget(int slotIndex) {
+        if (slotIndex < 0 || slotIndex >= GRID_SIZE) return "";
+        return blockDetectorTargets[slotIndex] == null ? "" : blockDetectorTargets[slotIndex];
+    }
+
+    /** Returns the selected sensing edge for a detector, or an unset/legacy sentinel. */
+    public int getBlockDetectorSensingSide(int slotIndex) {
+        if (slotIndex < 0 || slotIndex >= GRID_SIZE) return RedstoneCircuit.BLOCK_DETECTOR_SIDE_UNSELECTED;
+        return blockDetectorSensingSides[slotIndex];
+    }
+
+    /** Returns whether the detector currently matches a block through its linked I/O Module. */
+    public boolean isBlockDetectorPowered(int slotIndex) {
+        return slotIndex >= 0 && slotIndex < GRID_SIZE && blockDetectorPowered[slotIndex];
+    }
+
     /**
      * Returns the rear input strength used during the latest propagation pass.
      */
@@ -287,6 +320,16 @@ public class RedstoneCircuitState {
         tag.putIntArray("ButtonDurations", buttonDurations.clone());
         tag.putIntArray("ButtonRotations", buttonRotations.clone());
         tag.putIntArray("SignalSourceStrengths", signalSourceStrengths.clone());
+
+        ListTag detectorTargets = new ListTag();
+        byte[] detectorPowered = new byte[GRID_SIZE];
+        for (int i = 0; i < GRID_SIZE; i++) {
+            detectorTargets.add(StringTag.valueOf(blockDetectorTargets[i] == null ? "" : blockDetectorTargets[i]));
+            detectorPowered[i] = (byte) (blockDetectorPowered[i] ? 1 : 0);
+        }
+        tag.put("BlockDetectorTargets", detectorTargets);
+        tag.putIntArray("BlockDetectorSensingSides", blockDetectorSensingSides.clone());
+        tag.putByteArray("BlockDetectorPowered", detectorPowered);
 
         // Pack booleans into byte arrays for compactness
         byte[] leverBytes = new byte[GRID_SIZE];
@@ -356,6 +399,27 @@ public class RedstoneCircuitState {
             int[] strengths = tag.getIntArray("SignalSourceStrengths");
             for (int i = 0; i < Math.min(strengths.length, GRID_SIZE); i++) {
                 state.signalSourceStrengths[i] = Math.clamp(strengths[i], 0, 15);
+            }
+        }
+        if (tag.contains("BlockDetectorTargets")) {
+            ListTag detectorTargets = tag.getList("BlockDetectorTargets", 8);
+            for (int i = 0; i < Math.min(detectorTargets.size(), GRID_SIZE); i++) {
+                state.blockDetectorTargets[i] = detectorTargets.getString(i);
+            }
+        }
+        if (tag.contains("BlockDetectorSensingSides")) {
+            int[] sides = tag.getIntArray("BlockDetectorSensingSides");
+            for (int i = 0; i < Math.min(sides.length, GRID_SIZE); i++) {
+                int side = sides[i];
+                state.blockDetectorSensingSides[i] = side == RedstoneCircuit.BLOCK_DETECTOR_SIDE_LEGACY_AUTO ||
+                        side == RedstoneCircuit.BLOCK_DETECTOR_SIDE_UNSELECTED || (side >= 0 && side < 4)
+                        ? side : RedstoneCircuit.BLOCK_DETECTOR_SIDE_UNSELECTED;
+            }
+        }
+        if (tag.contains("BlockDetectorPowered")) {
+            byte[] bytes = tag.getByteArray("BlockDetectorPowered");
+            for (int i = 0; i < Math.min(bytes.length, GRID_SIZE); i++) {
+                state.blockDetectorPowered[i] = bytes[i] == 1;
             }
         }
         if (tag.contains("LeverStates")) {

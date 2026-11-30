@@ -197,6 +197,36 @@ public class BaseModuleItem extends Item implements IItemHandlerModule {
 
         Item icon = enabled ? Items.REDSTONE : Items.GUNPOWDER;
         graphics.renderItem(new ItemStack(icon), x, y);
+        renderRedstoneSignalIndicator(graphics, slotX, slotY, stack, blockEntity, slotIndex);
+    }
+
+    /** Returns whether the redstone signal status dot should be shown for this module stack. */
+    public boolean shouldRenderRedstoneSignalIndicator(ItemStack stack) {
+        return supportsRedstoneControl()
+                && getRedstoneControlMode(stack) != RedstoneControlMode.IGNORE;
+    }
+
+    /** Renders a small status dot when redstone control is enabled for this module. */
+    public void renderRedstoneSignalIndicator(GuiGraphics graphics, int slotX, int slotY,
+                                              ItemStack stack, MachineFrameworkBlockEntity blockEntity,
+                                              int slotIndex) {
+        if (!shouldRenderRedstoneSignalIndicator(stack)) return;
+
+        boolean powered = getRedstoneControlSignal(blockEntity, slotIndex) > 0;
+        int x = slotX + 10;
+        int y = slotY + 1;
+        int outlineColor = 0xFF171717;
+        int indicatorColor = powered ? 0xFF55EE55 : 0xFF555555;
+
+        graphics.fill(x + 2, y, x + 3, y + 1, outlineColor);
+        graphics.fill(x + 1, y + 1, x + 4, y + 2, outlineColor);
+        graphics.fill(x, y + 2, x + 5, y + 3, outlineColor);
+        graphics.fill(x + 1, y + 3, x + 4, y + 4, outlineColor);
+        graphics.fill(x + 2, y + 4, x + 3, y + 5, outlineColor);
+
+        graphics.fill(x + 2, y + 1, x + 3, y + 2, indicatorColor);
+        graphics.fill(x + 1, y + 2, x + 4, y + 3, indicatorColor);
+        graphics.fill(x + 2, y + 3, x + 3, y + 4, indicatorColor);
     }
 
     public List<Component> getRedstoneControlTooltip(ItemStack stack) {
@@ -778,6 +808,38 @@ public class BaseModuleItem extends Item implements IItemHandlerModule {
         if (hasAdjacentSlotStatic(slotIndex, GridDirection.RIGHT) && isInsideButton(mx, my, slotX + 16 + (offset - 8), centerY)) return GridDirection.RIGHT;
         if (hasAdjacentSlotStatic(slotIndex, GridDirection.DOWN) && isInsideButton(mx, my, centerX, slotY + 16 + (offset - 8))) return GridDirection.DOWN;
         return null;
+    }
+
+    /**
+     * Checks whether the mouse is over a direction button that can be drawn for the active module slot.
+     * When the slot index is unknown, all directions remain available for custom overlay callers.
+     */
+    protected boolean isDirectionButtonAt(double mouseX, double mouseY, int slotX, int slotY,
+                                          GridDirection direction) {
+        int slotIndex = getOverlaySlotIndex();
+        if (slotIndex >= 0 && !hasAdjacentSlot(slotIndex, direction)) return false;
+
+        int centerX = slotX + 8;
+        int centerY = slotY + 8;
+        int buttonX = switch (direction) {
+            case UP, DOWN -> centerX;
+            case LEFT -> slotX - 10;
+            case RIGHT -> slotX + 26;
+        };
+        int buttonY = switch (direction) {
+            case UP -> slotY - 10;
+            case DOWN -> slotY + 26;
+            case LEFT, RIGHT -> centerY;
+        };
+        return isInsideButton(mouseX, mouseY, buttonX, buttonY);
+    }
+
+    /** Checks whether the mouse is over any direction button that belongs to the active grid slot. */
+    protected boolean isAnyDirectionButtonAt(double mouseX, double mouseY, int slotX, int slotY) {
+        for (GridDirection direction : GridDirection.VALUES) {
+            if (isDirectionButtonAt(mouseX, mouseY, slotX, slotY, direction)) return true;
+        }
+        return false;
     }
 
     /**

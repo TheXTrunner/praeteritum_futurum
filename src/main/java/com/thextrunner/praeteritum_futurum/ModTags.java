@@ -41,6 +41,7 @@ public class ModTags {
      *   - logistics_modules: modules that move or route items, including Block Manipulator
      *   - processing_modules: Smelting, Stonecutter, Composter, Grindstone modules
      *   - configurable_modules: modules that have a config screen
+     *   - redstone_control_modules: modules that support redstone-controlled operation
      * - blueprints: the Blueprint utility item
      * - music_discs: the Common Tags c:music_discs tag for jukebox-playable items
      */
@@ -61,6 +62,12 @@ public class ModTags {
         public static final TagKey<Item> CONFIGURABLE_MODULES = TagKey.create(
                 Registries.ITEM,
                 ResourceLocation.fromNamespaceAndPath(PraeteritumFuturumMod.MODID, "configurable_modules")
+        );
+
+        /** Modules whose operation can be controlled by a redstone signal. */
+        public static final TagKey<Item> REDSTONE_CONTROL_MODULES = TagKey.create(
+                Registries.ITEM,
+                ResourceLocation.fromNamespaceAndPath(PraeteritumFuturumMod.MODID, "redstone_control_modules")
         );
 
         /** Processing modules: Smelting, Stonecutter, Composter, Grindstone. */

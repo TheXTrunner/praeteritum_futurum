@@ -11,6 +11,7 @@ final class BlockManipulatorDebugLogging {
     private BlockManipulatorDebugLogging() {
     }
 
+    /** Returns whether debug logging is enabled and this tick falls inside the sampled window. */
     static boolean shouldLog(Level level) {
         if (!Config.isDebugLoggingEnabled()) {
             return false;

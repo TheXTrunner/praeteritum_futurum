@@ -11,10 +11,10 @@ import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Read-only container menu for viewing the Machine Framework's state.
+ * Container menu backing the Machine Framework information screen.
  * <p>
- * Displays the 27-slot module grid and inventory slots in read-only mode.
- * Players cannot pick up or place items — this screen is for inspection only.
+ * Displays the 27-slot module grid and the player's inventory. The screen routes clicks to
+ * overlay controls first and leaves uncovered slots interactive when their slot handlers allow it.
  * Opened when the player right-clicks the Machine Framework without holding any item.
  */
 public class MachineInfoMenu extends BaseMachineContainerMenu {

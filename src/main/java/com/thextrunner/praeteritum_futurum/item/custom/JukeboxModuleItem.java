@@ -306,12 +306,8 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
     @Override
     public boolean isInsideOverlay(double mx, double my, int slotX, int slotY) {
         // Direction buttons + close button — NOT the center slot (disc is a real item)
-        boolean up    = isWithinBounds(mx, my, slotX, slotY - 18, 16, 16);
-        boolean down  = isWithinBounds(mx, my, slotX, slotY + 18, 16, 16);
-        boolean left  = isWithinBounds(mx, my, slotX - 18, slotY, 16, 16);
-        boolean right = isWithinBounds(mx, my, slotX + 18, slotY, 16, 16);
         boolean close = isWithinBounds(mx, my, slotX - 18, slotY - 18, 16, 16);
-        return up || down || left || right || close;
+        return isAnyDirectionButtonAt(mx, my, slotX, slotY) || close;
     }
 
 

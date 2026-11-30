@@ -105,5 +105,5 @@ Once you're comfortable with this basic setup, try:
 
 - Start simple. A single processing module with the inventory modules it needs is enough to learn the basics.
 - Use the blueprint system to save configurations you like. In Survival, applying a Blueprint consumes the required clean modules and any Redstone components stored in its copied circuits. Hold Shift over the Blueprint to see missing materials.
-- The Public/Private toggle prevents other players from modifying your machine on multiplayer.
+- The Public/Private toggle controls Blueprint access and pickup. Block Manipulators cannot pick up private machines, and only the owner can pick one up with a Yool.
 - If something isn't working, check that your module directions are set correctly and point to the right slots.

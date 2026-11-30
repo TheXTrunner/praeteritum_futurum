@@ -99,8 +99,14 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
     /** UUID of the player who placed this machine framework. Empty string = unknown (old machines). */
     private String ownerUUID = "";
 
-    /** When false, only the owner (or ops) can apply blueprints to this machine. Default: true (public). */
+    /** Display-only name of the owner; access checks always use {@link #ownerUUID}. */
+    private String ownerName = "";
+
+    /** Whether the machine allows public Blueprint use and Block Manipulator pickup. Default: true. */
     private boolean isPublic = true;
+
+    /** Whether the machine contents have been captured by a dropped block item. */
+    private boolean contentsStoredInItem;
 
     /**
      * Maps module slot indices to cleanup runnables registered by modules.
@@ -207,7 +213,8 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
 
     /**
      * Reads the strongest world redstone signal on faces configured as INPUT or OPEN.
-     * This is the shared input bus used by redstone circuits and opted-in module controls.
+     * This is the machine-wide input bus used by opted-in module controls. Redstone circuits
+     * use the slot-specific overload so inputs stay associated with their adjacent I/O modules.
      */
     public int getRedstoneInputSignal() {
         var level = getLevel();
@@ -232,6 +239,37 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
     }
 
     /**
+     * Reads the strongest world redstone signal enabled by one specific I/O module.
+     * Unlike {@link #getRedstoneInputSignal()}, this does not merge face modes from other I/O modules.
+     *
+     * @param ioModuleSlot the module-grid slot containing the I/O module
+     * @return the strongest signal on that module's INPUT or OPEN faces
+     */
+    public int getRedstoneInputSignal(int ioModuleSlot) {
+        var level = getLevel();
+        if (level == null || ioModuleSlot < 0 || ioModuleSlot >= moduleHandler.getSlots()) return 0;
+
+        ItemStack ioStack = moduleHandler.getStackInSlot(ioModuleSlot);
+        if (!(ioStack.getItem() instanceof IoModuleItem ioModule)) return 0;
+
+        BlockState state = getBlockState();
+        Direction machineFacing = state.hasProperty(MachineFrameworkBlock.FACING)
+                ? state.getValue(MachineFrameworkBlock.FACING)
+                : Direction.NORTH;
+        int strongestInput = 0;
+        for (Map.Entry<RelativeSide, IoModuleItem.FaceMode> entry : ioModule.getFaceModes(ioStack).entrySet()) {
+            IoModuleItem.FaceMode mode = entry.getValue();
+            if (mode != IoModuleItem.FaceMode.INPUT && mode != IoModuleItem.FaceMode.OPEN) continue;
+
+            Direction worldDirection = entry.getKey().toWorldDirection(machineFacing);
+            int signal = level.getSignal(worldPosition.relative(worldDirection), worldDirection);
+            strongestInput = Math.max(strongestInput, Math.clamp(signal, 0, 15));
+        }
+
+        return strongestInput;
+    }
+
+    /**
      * Updates a specific status channel for a given module slot, syncs the block entity, and notifies neighbors.
      * Neighbor notifications allow changes to configured redstone outputs to be observed by world components.
      *
@@ -244,13 +282,17 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
             if (moduleData[slot][channel] != value) {
                 moduleData[slot][channel] = value;
                 setChanged();
-                if (level != null && !level.isClientSide()) {
-                    BlockState state = getBlockState();
-                    level.sendBlockUpdated(worldPosition, state, state, 3);
-                    level.updateNeighborsAt(worldPosition, state.getBlock());
-                }
+                notifyRedstoneOutputNeighbors();
             }
         }
+    }
+
+    /** Notifies nearby redstone components after output data is restored without changing its value. */
+    public void notifyRedstoneOutputNeighbors() {
+        if (level == null || level.isClientSide()) return;
+        BlockState state = getBlockState();
+        level.sendBlockUpdated(worldPosition, state, state, 3);
+        level.updateNeighborsAt(worldPosition, state.getBlock());
     }
 
     /**
@@ -361,12 +403,42 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         this.ownerUUID = uuid;
     }
 
+    /** Sets the display-only owner name. The UUID remains the authority for access checks. */
+    public void setOwnerName(String name) {
+        this.ownerName = name;
+    }
+
     /** Returns the owner UUID (may be empty for old machines). */
     public String getOwnerUUID() {
         return ownerUUID;
     }
 
-    /** Returns whether the machine is publicly accessible for blueprint operations. */
+    /** Returns the stored owner name, or an empty string when it is unknown. */
+    public String getOwnerName() {
+        return ownerName;
+    }
+
+    /** Returns whether the given player is the recorded owner of this machine. */
+    public boolean isOwnedBy(Player player) {
+        return player != null && !ownerUUID.isEmpty() && player.getUUID().toString().equals(ownerUUID);
+    }
+
+    /** Private machines can only be collected by their owner using the Yool. */
+    public boolean canBePickedUpByYool(Player player) {
+        return isPublic || isOwnedBy(player);
+    }
+
+    /** Block Manipulators may collect only public Machine Frameworks. */
+    public boolean canBePickedUpByBlockManipulator() {
+        return isPublic;
+    }
+
+    /** Owners and creative administrators may change the machine's public/private setting. */
+    public boolean canChangeAccess(Player player) {
+        return player != null && (player.isCreative() || isOwnedBy(player));
+    }
+
+    /** Returns whether the machine is public for Blueprint operations and automated pickup. */
     public boolean isPublic() {
         return isPublic;
     }
@@ -464,7 +536,7 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
 
     /**
      * Saves all machine state to NBT for persistence.
-     * Stores modules, inventory, module data channels, owner UUID, and public flag.
+     * Stores modules, inventory, module data channels, owner identity, and public flag.
      */
     @Override
     protected void saveAdditional(@NotNull CompoundTag tag, HolderLookup.@NotNull Provider registries) {
@@ -479,12 +551,13 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         tag.putIntArray("ModuleData", flatData);
 
         tag.putString("OwnerUUID", ownerUUID);
+        tag.putString("OwnerName", ownerName);
         tag.putBoolean("IsPublic", isPublic);
     }
 
     /**
      * Loads all machine state from NBT data.
-     * Restores modules, inventory, module data channels, owner UUID, and public flag.
+     * Restores modules, inventory, module data channels, owner identity, and public flag.
      */
     @Override
     public void loadAdditional(@NotNull CompoundTag tag, HolderLookup.@NotNull Provider registries) {
@@ -504,9 +577,24 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         if (tag.contains("OwnerUUID")) {
             ownerUUID = tag.getString("OwnerUUID");
         }
+        ownerName = tag.contains("OwnerName") ? tag.getString("OwnerName") : "";
         if (tag.contains("IsPublic")) {
             isPublic = tag.getBoolean("IsPublic");
         }
+    }
+
+    /**
+     * Marks this machine as being picked up into a block item, preventing its contents from also dropping loose.
+     */
+    public void markContentsStoredInItem() {
+        contentsStoredInItem = true;
+    }
+
+    /**
+     * Whether this machine's contents have already been captured by its dropped block item.
+     */
+    public boolean areContentsStoredInItem() {
+        return contentsStoredInItem;
     }
 
     /**
@@ -823,7 +911,7 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
             ItemStack extracted = source.extractItem(i, 1, true);
 
             if (!extracted.isEmpty()) {
-                if (FilterModuleItem.isItemBlockedByFilters(this, ioModuleSlot, targetSlotIndex, extracted)) {
+                if (FilterModuleItem.isItemBlockedByFilters(this, extracted, ioModuleSlot, targetSlotIndex)) {
                     continue;
                 }
 

@@ -8,9 +8,25 @@ All notable changes to Praeteritum Futurum will be documented in this file.
 ## [0.3.0] - Unreleased
 
 ### Added
-- **Block Manipulator engine** for automated block placement and Silk Touch-style breaking, with dedicated handling for supported special blocks and configurable inventory pools
+- **Block Manipulator engine** for automated block placement and Silk Touch-style breaking, with dedicated handling for supported special blocks and configurable inventory pools; collected spawners and trial spawners can be placed by Survival players with their data intact
 - **Block Manipulator redstone pulse control** for one-shot activation, regardless of whether the module is set to place or break blocks
+- **Experimental Block Detector component** for Redstone Modules, which detects configured block types through adjacent I/O Modules and sends its signal inward into the circuit without powering the I/O face it senses. Corner detectors can select one sensing side; this prototype is still in development and feedback is welcome
+- **Filter Module support for Ejection routes**, filtering source items and returned items routed into CATCH inventories
 - **Piston movement support for the Machine Framework only**, preserving machine data through pushes and sticky retractions while aborting unsupported mixed block-entity moves
+
+### Changed
+- **Yool machine pickup** now preserves a Machine Framework's modules, inventory, and settings when picked up while sneaking, restoring them on placement instead of dropping the machine empty
+- **Machine access tooltip** now displays the recorded owner's name
+- **Private machines remain movable by pistons**; piston-based displacement protection is deferred. Privacy restricts unauthorized machine pickup and Blueprint use, but does not prevent every form of world interaction; server protection tools can address broader griefing concerns
+
+### Fixed
+- **Redstone Module world-input routing** no longer broadcasts the machine-wide strongest input to every circuit edge. Each Redstone Module now reads only directly adjacent I/O Modules and routes their configured world inputs to the matching grid-side circuit edge; the former shared-bus behavior was an old implementation artifact.
+- **Redstone Module shared walls** now distinguish weak and strong power like a vanilla one-block wall, so weak dust power cannot propagate directly into neighboring dust.
+
+## [0.2.2] - 2026-11-28
+
+### Fixed
+- Added the missing Redstone Module crafting recipe using a Comparator and 4 Refined Scrap.
 
 ## [0.2.1] - 2026-11-27
 
@@ -42,7 +58,7 @@ All notable changes to Praeteritum Futurum will be documented in this file.
 - Internal refactoring of network packet handling and client rendering for better maintainability (details in [ARCHITECTURE.md](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/ARCHITECTURE.md))
 
 ### Testing
-- Multiplayer redstone configuration sync has not yet been verified with multiple clients. If you test it, report whether open screens stay synchronized and remain isolated to the correct module on [GitHub Issues](https://github.com/TheXTrunner/praeteritum_futurum/issues).
+- Multiplayer redstone configuration sync has not yet been verified with multiple clients. Please follow the [redstone client and multiplayer checks](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/REDSTONE-TESTS.md#13-client-and-multiplayer-checks) and report whether open screens stay synchronized and remain isolated to the correct module.
 
 ## [0.1.3] - 2026-11-17
 

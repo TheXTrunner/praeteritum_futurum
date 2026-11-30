@@ -20,6 +20,8 @@ The IO face directions are physical sides of the machine. The Block Manipulator'
 
 All adjacent inventories marked `PLACE` form one source pool. For each placement attempt, the module finds the first configured inventory containing a block item. All adjacent inventories marked `BREAK` form one destination pool for block drops. If a drop does not fit in any configured break inventory, the remainder is dropped at the broken block's position.
 
+Adjacent Filter Modules can restrict these operations. A filter beside the Block Manipulator applies to all of its operations, while a filter beside the selected IO Module applies to every operation through that IO. For placement, filters beside a `PLACE` inventory decide whether that inventory's block item can be used; the module skips rejected stacks and checks the next source. For breaking, filters match the target block's item type, and filters beside each `BREAK` inventory decide whether that inventory can receive the block's drops. If every break route rejects the target, the block is left untouched. The basic Filter Module matches item types only; it does not inspect item components or block-entity data.
+
 The Block Manipulator does not place multiple blocks into the same IO face during one pass, but multiple enabled IO faces can each be processed in that pass. Separate Block Manipulators are also independent, so each can process a shared IO Module. This is why a machine with multiple manipulators can place more than one block during a game tick; stacking blocks such as scaffolding can make the result especially visible.
 
 The machine's Block Module Tick Rate setting controls how many game ticks pass between operation attempts. Its default is 8 ticks, and its range is 1 to 100. Increasing it slows operations and reduces how often the module attempts work.
@@ -33,7 +35,7 @@ The control button in the module overlay supports:
 - `LOW`: run while the strongest eligible signal is zero.
 - `PULSE`: queue one operation pass for each off-to-on signal edge. Holding the signal on does not repeat the pulse.
 
-A pulse permits one pass across the configured IO faces, not one block globally. If the required IO or adjacent Inventory Modules are unavailable, the pulse remains queued until a pass can be attempted. The queue is capped at 64 pulses.
+A pulse permits one pass across the configured IO faces, not one block globally. If the required IO or adjacent Inventory Modules are unavailable, the pulse remains queued until a pass can be attempted. Once a pass starts, the pulse is consumed even if a target is blocked or a placement inventory has no usable block; it will not retry later when the setup changes. Send another pulse to try again. The queue is capped at 64 pulses.
 
 ## Placement and Breaking Behavior
 
@@ -46,7 +48,7 @@ For ordinary blocks, the module generates drops using a Silk Touch loot context.
 - Machine Framework blocks preserve their machine data.
 - Shulker boxes keep their stored contents.
 - Beehives and bee nests use Silk Touch loot so their bees are retained.
-- Spawners and trial spawners can be collected with their block-entity data, and budding amethyst can be collected.
+- Spawners and trial spawners can be collected with their block-entity data and placed by Survival players; budding amethyst can also be collected.
 - Other block entities follow their normal breaking behavior; their data is not copied into the block item by a general rule.
 - Protected blocks and selected redstone components are skipped.
 
