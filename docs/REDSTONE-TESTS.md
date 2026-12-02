@@ -582,17 +582,17 @@ T # .
 **Vanilla match:** Not applicable. Shared-wall tooltip data is a creative addition.
 
 ### Test 8.6: I/O Face Input Modes
-**Setup:** Install an I/O Module directly beside a Redstone Module, with a torch attached to the circuit edge matching the I/O Module's grid side. For each of the six machine faces, place a redstone block next to the machine on that face and configure only the corresponding I/O face as `INPUT`; repeat with `OPEN`, `OUTPUT`, and `DISABLED`.
-**Expected:** `INPUT` and `OPEN` supply that adjacent world signal only to the matching circuit edge; its border torch turns off after its two-game-tick delay, while torches on other edges remain on. `OUTPUT` and `DISABLED` do not feed the signal in. Repeat with all six relative faces to check machine-facing rotation. An I/O Module that is not directly beside a Redstone Module must not feed that circuit.
-**Vanilla match:** Not applicable. The I/O-to-circuit edge routing is a module integration feature. World inputs query the signal emitted toward the machine by the neighboring block.
+**Setup:** Install an I/O Module directly beside a Redstone Module, with a torch attached to the circuit edge matching the I/O Module's grid side. Put a powered repeater or comparator beside a horizontal world face and aim its output into the machine. Configure only that I/O face as `INPUT`; repeat with `OPEN`, `OUTPUT`, and `DISABLED`. Test the different machine-grid sides to verify the circuit edge mapping. For `UP` and `DOWN`, use a direct source such as a redstone block because repeaters and comparators are horizontal.
+**Expected:** `INPUT` and `OPEN` faces pass strong/direct world signals along the full matching circuit edge; the edge torch turns off after its two-game-tick delay, and boundary dust receives strong input just as it does from a strong shared-wall signal. Directional sources must output into the I/O face, and comparator strength remains analog. Weak outside dust is excluded. `OUTPUT` and `DISABLED` do not feed signals in. Check processing-module controls separately because those retain their machine-wide input behavior. An I/O Module that is not directly beside a Redstone Module must not feed that circuit.
+**Vanilla match:** Not applicable. The I/O-to-circuit edge routing and direct-power boundary rule are module integration features. World inputs query the neighboring block's emitted signal toward the machine.
 
 ### Test 8.7: I/O Face World Outputs
 **Setup:** Install a redstone module with a powered circuit edge and an I/O module. Place a redstone lamp next to the machine's FRONT face; configure FRONT as `OUTPUT`, then repeat with `OPEN`. Test the other five faces by moving the lamp and configuring only that face. Finally set a face to `INPUT` and `DISABLED`.
 **Expected:** `OUTPUT` and `OPEN` expose the strongest aggregate edge signal as weak power only on their configured world face; the adjacent lamp turns on. `INPUT` and `DISABLED` do not emit power. Turning the output off or disabling the face causes the lamp to turn off after its normal update. The automated GameTests `ioOutputSignalUsesConfiguredWorldFace` and `ioOutputUpdatesAdjacentRedstoneLamp` verify all six direction mappings and neighbor reactions.
 **Vanilla match:** Uses Minecraft's directional block signal API; the I/O face bridge itself is specific to this machine.
 
-### Test 8.8: Outside Lever Starts a One-Tick Repeater Clock
-**Setup:** Install an I/O Module directly above the Redstone Module so it feeds the top circuit edge. Set one I/O face to `INPUT` and place an outside lever adjacent to that face. In the redstone grid, build this loop (`W` = wire, `R→`/`R↓` = repeater facing right/down); set both repeaters to delay 1:
+### Test 8.8: Outside Repeater Starts a One-Tick Repeater Clock
+**Setup:** Install an I/O Module directly above the Redstone Module so it feeds the top circuit edge. Set one horizontal I/O face to `INPUT` and place a powered repeater facing into that face. In the redstone grid, build this loop (`W` = wire, `R→`/`R↓` = repeater facing right/down); set both repeaters to delay 1:
 ```
 . . . W . . . . .
 . W R→ W W W . . .
@@ -601,15 +601,15 @@ T # .
 . W W W W W . . .
 . . . . . . . . .
 ```
-Toggle the outside lever ON briefly, then OFF while watching both repeater states in the circuit screen.
-**Expected:** The external signal starts the loop, and the two repeaters continue alternating every 2 game ticks (a 4-game-tick period) after the outside lever is OFF. The automated GameTest `externalLeverStartsMinimumDelayRepeaterClock` covers the signal path and continued cycling.
+Turn the external repeater on briefly, then off while watching both repeater states in the circuit screen.
+**Expected:** The external repeater starts the loop, and the two repeaters continue alternating every 2 game ticks (a 4-game-tick period) after the external repeater is off. The automated GameTest `externalRepeaterStartsMinimumDelayRepeaterClock` covers the signal path and continued cycling.
 **Manual status:** Confirmed working in-game by the project owner.
 **Vanilla match:** The repeater clock timing is modeled; using machine I/O to inject the startup signal is specific to this system.
 
-### Test 8.9: Adjacent Machines Exchange Redstone
-**Setup:** Place two machines directly next to each other. In the source machine, put a powered circuit edge in the direction facing the receiver and configure that I/O face as `OUTPUT`. In the receiver, configure the face toward the source as `INPUT`, place that I/O Module directly beside the Redstone Module, and attach a torch to the matching circuit edge.
-**Expected:** The receiver's matching border torch turns off from the adjacent machine's output; a torch on another border remains on. Changing the source to `INPUT` or `DISABLED` stops emitting; changing the receiver face to `OUTPUT` or `DISABLED` stops reading. The automated GameTest `adjacentMachineOutputFeedsConfiguredInputFace` covers this route.
-**Vanilla match:** The weak world redstone signal is vanilla-facing behavior; machine-face configuration and the I/O-to-circuit edge routing are mod features.
+### Test 8.9: Machine Output Routed Through a Repeater
+**Setup:** Place two machines with one block between them. In the source machine, put a powered circuit edge facing the receiver and configure that I/O face as `OUTPUT`. Place a repeater in the gap facing toward the receiver. In the receiver, configure the face toward the repeater as `INPUT`, place that I/O Module directly beside the Redstone Module, and attach a torch to the matching circuit edge.
+**Expected:** The source machine's weak output powers the repeater, whose direct output turns off the receiver's matching border torch; a torch on another border remains on. This intentionally directional repeater bridge lets a signal cross the machine boundary without relaying weak dust into a circuit edge. The automated GameTest `machineOutputFeedsAnotherCircuitThroughRepeater` covers this route.
+**Vanilla match:** The repeater's input and direct output behavior is vanilla; machine-face configuration and I/O-to-circuit edge routing are mod features.
 
 ### Test 8.10: Fast Repeater Clock Through an Output Lamp
 **Setup:** Build the same two-repeater clock in vanilla and in the module, set both repeaters to the same delay, and connect each output to a lamp. Compare the repeater/output timing and lamp behavior separately for several cycles.
@@ -617,6 +617,11 @@ Toggle the outside lever ON briefly, then OFF while watching both repeater state
 **Automated status:** The two-tick repeater clock GameTest compares output signal timelines; automated lamp parity is not currently asserted because the test fixture did not produce an equivalent vanilla lamp connection.
 **Manual status:** The project owner tested the updated timing in game and reported that it worked much better. Exact lamp parity for this side-by-side setup has not been confirmed.
 **Vanilla match:** Lamp deactivation timing is vanilla behavior ([Minecraft Wiki: Redstone Lamp](https://minecraft.wiki/w/Redstone_Lamp)); the machine output connection is mod-specific.
+
+### Test 8.11: OPEN Output Does Not Power Its Own Boundary Dust
+**Setup:** Set an I/O Module face to `OPEN` beside a Redstone Module. Put a wire on the matching circuit edge and connect it to a powered internal source; connect redstone dust outside that machine face and route it to a second `OPEN` face connected to another circuit edge. Then aim a repeater or comparator output directly into an `OPEN` face.
+**Expected:** Strong/direct world power can enter the circuit through the port and power the whole matching edge, including boundary wire, just as strong power does across a shared module wall. A lit boundary wire alone does not emit through the I/O Module, so it cannot silently propagate to outside dust or sibling faces. A directional repeater or comparator aimed outward from the boundary can deliberately send a signal through the adjacent I/O Module. The per-face echo guard still prevents a face from emitting its own equal-or-stronger incoming signal, while sibling output-enabled faces can emit an intentional directional boundary output. The automated GameTests `openIoOutputCannotWeaklyPowerItsOwnBoundaryWire`, `strongIoInputPowersTheWholeCircuitWallIncludingItsDust`, `ioInputRequiresDirectionalComponentToRouteThroughSiblingFaces`, and `strongInputSuppressesOutputOnlyOnItsOwnOpenFace` cover these distinctions.
+**Vanilla match:** Directional source output is vanilla behavior; the I/O port and circuit-edge routing are mod-specific.
 
 ---
 

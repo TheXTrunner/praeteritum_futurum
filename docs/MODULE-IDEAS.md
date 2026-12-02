@@ -34,6 +34,8 @@ These are pre-1.0.0 candidates that automate existing vanilla Minecraft mechanic
 
 ### Enchanting Module
 
+**GitHub Issue:** [#54](https://github.com/TheXTrunner/praeteritum_futurum/issues/54)
+
 **Summary:** Automates enchanting-table enchantments, complementing the implemented Anvil Module's item combining and repair.
 
 **Proposed mechanics:**
@@ -51,6 +53,8 @@ These are pre-1.0.0 candidates that automate existing vanilla Minecraft mechanic
 
 ### Livestock Care Module
 
+**GitHub Issue:** [#55](https://github.com/TheXTrunner/praeteritum_futurum/issues/55)
+
 **Summary:** Feeds nearby animals to breed or maintain livestock, potentially supplying animals for the Grinder Module.
 
 **Proposed mechanics:**
@@ -65,6 +69,8 @@ These are pre-1.0.0 candidates that automate existing vanilla Minecraft mechanic
 - How should it coordinate with a Grinder Module without causing unwanted animal deaths or uncontrolled population growth?
 
 ### Forester Module
+
+**GitHub Issue:** [#56](https://github.com/TheXTrunner/praeteritum_futurum/issues/56)
 
 **Summary:** Automates tree farming by managing sapling planting, tree growth, harvesting, and replanting in a configured area.
 
@@ -92,6 +98,8 @@ These are pre-1.0.0 candidates that automate existing vanilla Minecraft mechanic
 - Advanced IO modules can select which inventory module or redstone activation module receives a push, instead of pushing in all four directions.
 
 #### Entity Inventory Detection
+
+**GitHub Issue:** [#57](https://github.com/TheXTrunner/praeteritum_futurum/issues/57)
 
 **Summary:** Allow IO modules to detect and interact with entity inventories (e.g., minecarts with chests, hoppers on minecarts) in addition to block inventories.
 

@@ -2,6 +2,7 @@ package com.thextrunner.praeteritum_futurum.block.entity;
 
 import com.thextrunner.praeteritum_futurum.Config;
 import com.thextrunner.praeteritum_futurum.ModTags;
+import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.block.RelativeSide;
 import com.thextrunner.praeteritum_futurum.block.custom.MachineFrameworkBlock;
@@ -23,6 +24,10 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.block.ButtonBlock;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LeverBlock;
+import net.minecraft.world.level.block.RedStoneWireBlock;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -184,8 +189,9 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
     }
 
     /**
-     * Gets the redstone signal emitted from this machine toward a world direction by configured I/O modules.
-     * I/O output is weak power only; the machine does not directly power the neighboring block.
+     * Gets the redstone signal emitted toward a world direction by configured I/O modules that are
+     * currently adjacent to a Redstone Module. I/O output is weak power only; the machine does not
+     * directly power the neighboring block.
      */
     public int getRedstoneOutputSignal(Direction worldDirection) {
         if (worldDirection == null) return 0;
@@ -203,7 +209,18 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
 
             IoModuleItem.FaceMode mode = ioModule.getFaceModes(stack)
                     .getOrDefault(side, IoModuleItem.FaceMode.DISABLED);
-            if (mode == IoModuleItem.FaceMode.OUTPUT || mode == IoModuleItem.FaceMode.OPEN) {
+            if (mode != IoModuleItem.FaceMode.OUTPUT && mode != IoModuleItem.FaceMode.OPEN) continue;
+
+            boolean connectedToRedstoneModule = false;
+            for (GridDirection direction : GridDirection.VALUES) {
+                int adjacentSlot = BaseModuleItem.getAdjacentSlotIndex(slot, direction);
+                if (adjacentSlot >= 0 && moduleHandler.getStackInSlot(adjacentSlot).getItem()
+                        instanceof RedstoneModuleItem) {
+                    connectedToRedstoneModule = true;
+                    break;
+                }
+            }
+            if (connectedToRedstoneModule) {
                 strongestSignal = Math.max(strongestSignal, getModuleData(slot, channel));
             }
         }
@@ -231,7 +248,9 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
             if (mode != IoModuleItem.FaceMode.INPUT && mode != IoModuleItem.FaceMode.OPEN) continue;
 
             Direction worldDirection = side.toWorldDirection(machineFacing);
-            int signal = level.getSignal(worldPosition.relative(worldDirection), worldDirection);
+            BlockPos sourcePos = worldPosition.relative(worldDirection);
+            BlockState sourceState = level.getBlockState(sourcePos);
+            int signal = level.getSignal(sourcePos, getWorldInputSignalDirection(sourceState, worldDirection));
             strongestInput = Math.max(strongestInput, Math.clamp(signal, 0, 15));
         }
 
@@ -246,6 +265,36 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
      * @return the strongest signal on that module's INPUT or OPEN faces
      */
     public int getRedstoneInputSignal(int ioModuleSlot) {
+        return getRedstoneInputSignal(ioModuleSlot, false);
+    }
+
+    /**
+     * Reads circuit input from one specific I/O module, preserving comparator strength while
+     * excluding weak outside dust so it cannot feed itself back through an I/O face configured as OPEN.
+     *
+     * @param ioModuleSlot the module-grid slot containing the I/O module
+     * @return the strongest circuit-input signal on that module's INPUT or OPEN faces
+     */
+    public int getStrongRedstoneInputSignal(int ioModuleSlot) {
+        return getRedstoneInputSignal(ioModuleSlot, true);
+    }
+
+    /**
+     * Reads strong circuit input from one specific world-facing side of an I/O Module.
+     *
+     * @param ioModuleSlot the module-grid slot containing the I/O module
+     * @param side the world-facing side to read, relative to the machine
+     * @return the signal on that side's INPUT or OPEN face
+     */
+    public int getStrongRedstoneInputSignal(int ioModuleSlot, RelativeSide side) {
+        return side == null ? 0 : getRedstoneInputSignal(ioModuleSlot, true, side);
+    }
+
+    private int getRedstoneInputSignal(int ioModuleSlot, boolean strongOnly) {
+        return getRedstoneInputSignal(ioModuleSlot, strongOnly, null);
+    }
+
+    private int getRedstoneInputSignal(int ioModuleSlot, boolean strongOnly, RelativeSide onlySide) {
         var level = getLevel();
         if (level == null || ioModuleSlot < 0 || ioModuleSlot >= moduleHandler.getSlots()) return 0;
 
@@ -258,15 +307,38 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
                 : Direction.NORTH;
         int strongestInput = 0;
         for (Map.Entry<RelativeSide, IoModuleItem.FaceMode> entry : ioModule.getFaceModes(ioStack).entrySet()) {
+            if (onlySide != null && entry.getKey() != onlySide) continue;
             IoModuleItem.FaceMode mode = entry.getValue();
             if (mode != IoModuleItem.FaceMode.INPUT && mode != IoModuleItem.FaceMode.OPEN) continue;
 
             Direction worldDirection = entry.getKey().toWorldDirection(machineFacing);
-            int signal = level.getSignal(worldPosition.relative(worldDirection), worldDirection);
+            BlockPos neighborPos = worldPosition.relative(worldDirection);
+            BlockState neighborState = level.getBlockState(neighborPos);
+            int signal;
+            if (strongOnly && neighborState.getBlock() instanceof RedStoneWireBlock) {
+                signal = 0;
+            } else if (strongOnly && neighborState.is(Blocks.COMPARATOR)) {
+                signal = level.getSignal(neighborPos,
+                        getWorldInputSignalDirection(neighborState, worldDirection));
+            } else {
+                Direction signalDirection = getWorldInputSignalDirection(neighborState, worldDirection);
+                signal = strongOnly
+                        ? level.getDirectSignal(neighborPos, signalDirection)
+                        : level.getSignal(neighborPos, signalDirection);
+            }
             strongestInput = Math.max(strongestInput, Math.clamp(signal, 0, 15));
         }
 
         return strongestInput;
+    }
+
+    private static Direction getWorldInputSignalDirection(BlockState sourceState, Direction worldDirection) {
+        // These directional sources emit toward the machine-facing side used by signal queries;
+        // buttons and levers strongly power the block they are attached to.
+        return sourceState.is(Blocks.REPEATER) || sourceState.is(Blocks.COMPARATOR) ||
+                sourceState.getBlock() instanceof ButtonBlock || sourceState.getBlock() instanceof LeverBlock
+                ? worldDirection
+                : worldDirection.getOpposite();
     }
 
     /**
@@ -904,9 +976,6 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
      * Helper method to transfer items between handlers while respecting filter restrictions.
      */
     private void transferItems(IItemHandler source, IItemHandler target, int ioModuleSlot, int targetSlotIndex) {
-        // Count items transferred for logging
-        int sourceBefore = countItems(source);
-        int targetBefore = countItems(target);
         for (int i = 0; i < source.getSlots(); i++) {
             ItemStack extracted = source.extractItem(i, 1, true);
 

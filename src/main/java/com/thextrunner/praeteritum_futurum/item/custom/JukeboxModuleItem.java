@@ -57,7 +57,7 @@ import java.util.*;
  * <p>
  * QUEUE mode: plays discs in strict playlist order, looping when finished.
  * SHUFFLE mode: plays discs in random order, no repeats until all are played, then reshuffles.
- * DISABLED: no auto-load; the module only plays discs manually placed in its slot.
+ * DISABLED: no autoload; the module only plays discs manually placed in its slot.
  * <p>
  * The module acts as an innate filter: only music discs can be inserted.
  * Music disc detection uses the {@code c:music_discs} Common Tags tag
@@ -238,11 +238,6 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
         CompoundTag cfg = getConfigTagOrCreate(stack);
         cfg.putInt("Mode", mode.ordinal());
         putConfigTag(stack, cfg);
-    }
-
-    /** Resets both direction and mode (called when playlist should restart). */
-    private void resetPlaylist(ItemStack stack) {
-        // Mode change resets playlist position — handled in processModule via channel 2
     }
 
     @Nullable
@@ -707,7 +702,7 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
                     // slot in the inventory, and calling loadNextDisc on the same tick would
                     // immediately re-extract it (since loadNextDisc scans from the current
                     // playlist position, which may point to the slot we just filled).
-                    // Instead, let the next tick's CASE 2 (no disc in slot) auto-load handle
+                    // Instead, let the next tick's CASE 2 (no disc in slot) autoload handle
                     // finding the next disc naturally, with a fresh playlist build.
                     inv.setStackInSlot(slotIndex, ItemStack.EMPTY);
                     be.setModuleData(slotIndex, 4, 0); // clear stalled
@@ -795,7 +790,7 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
                                 PraeteritumFuturumMod.LOGGER.info(LOG_PREFIX + " SONG FINISH: only disc in inventory, REPLAY");
                             }
                             // Keep playlistPos at 0 — the disc is back in the inventory,
-                            // so the next tick's CASE 2 (no disc in slot) will auto-load it again
+                            // so the next tick's CASE 2 (no disc in slot) will autoload it again
                             be.setModuleData(slotIndex, 2, 0);
                             be.setModuleData(slotIndex, 3, 1);
                         } else {
@@ -837,7 +832,7 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
 
             if (!canAutoLoad) return;
 
-            // Auto-load next disc
+            // Autoload next disc
             int playlistPos = be.getModuleData(slotIndex, 2);
             List<PlaylistPosition> playlist = buildPlaylist(level, pos, be, slotIndex, moduleStack);
             if (playlist.isEmpty()) return;
@@ -929,7 +924,6 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
     /**
      * Finds and loads the next disc from the playlist.
      * QUEUE: sequential from startPos. SHUFFLE: random order, no repeats until all played.
-     *
      * Shuffle state is stored in moduleData channels:
      * - Channel 2: current playlist position (for QUEUE) or current shuffle index (for SHUFFLE)
      * - Channel 3: playlist size

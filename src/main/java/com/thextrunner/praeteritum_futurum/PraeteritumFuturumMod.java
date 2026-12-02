@@ -18,6 +18,7 @@ import com.thextrunner.praeteritum_futurum.gametest.modules.SpawnerItemPlacement
 import com.thextrunner.praeteritum_futurum.gametest.piston.PistonChunkUnloadGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.redstone.RedstoneCircuitGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.redstone.RedstoneBlockDetectorGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.redstone.RedstoneBoundaryInputSmokeTest;
 import com.thextrunner.praeteritum_futurum.gametest.redstone.RedstoneMachineClockGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.redstone.RedstoneMachineIntegrationGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.redstone.RedstoneModuleControlGameTests;
@@ -212,6 +213,7 @@ public class PraeteritumFuturumMod {
         event.register(RedstoneCircuitGameTests.class);
         event.register(RedstoneMachineClockGameTests.class);
         event.register(RedstoneMachineIntegrationGameTests.class);
+        event.register(RedstoneBoundaryInputSmokeTest.class);
         event.register(RedstoneBlockDetectorGameTests.class);
         event.register(RedstoneModuleControlGameTests.class);
         event.register(RedstonePistonGameTests.class);

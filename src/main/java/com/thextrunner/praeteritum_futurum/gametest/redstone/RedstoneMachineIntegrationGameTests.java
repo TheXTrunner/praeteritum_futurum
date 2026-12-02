@@ -19,6 +19,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RedstoneLampBlock;
+import net.minecraft.world.level.block.RepeaterBlock;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.items.ItemStackHandler;
 
@@ -100,21 +101,25 @@ public class RedstoneMachineIntegrationGameTests {
     }
 
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
-    public static void adjacentMachineOutputFeedsConfiguredInputFace(GameTestHelper helper) {
+    public static void machineOutputFeedsAnotherCircuitThroughRepeater(GameTestHelper helper) {
         BlockPos sourcePos = helper.absolutePos(new BlockPos(2, 1, 2));
-        BlockPos receiverPos = sourcePos.north();
+        BlockPos repeaterPos = sourcePos.north();
+        BlockPos receiverPos = repeaterPos.north();
         var northFacingState = ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState()
                 .setValue(MachineFrameworkBlock.FACING, Direction.NORTH);
         helper.getLevel().setBlock(sourcePos, northFacingState, 3);
         helper.getLevel().setBlock(receiverPos, northFacingState, 3);
         if (!(helper.getLevel().getBlockEntity(sourcePos) instanceof MachineFrameworkBlockEntity sourceMachine) ||
             !(helper.getLevel().getBlockEntity(receiverPos) instanceof MachineFrameworkBlockEntity receiverMachine)) {
-            helper.fail("Both adjacent machines must create their block entities");
+            helper.fail("Both machines must create their block entities");
             return;
         }
 
         RedstoneCircuit sourceCircuit = new RedstoneCircuit();
-        sourceCircuit.setComponent(slot(RedstoneCircuit.GRID_WIDTH - 1, 2), RedstoneComponent.REDSTONE_BLOCK);
+        int outputLever = slot(RedstoneCircuit.GRID_WIDTH - 1, 2);
+        sourceCircuit.setComponent(outputLever, RedstoneComponent.LEVER);
+        sourceCircuit.getSlotData(outputLever).leverRotation = 1;
+        sourceCircuit.setLeverState(outputLever, true);
         sourceMachine.getModuleHandler().setStackInSlot(0,
                 createRedstoneModule(helper.getLevel().registryAccess(), sourceCircuit));
         ItemStack sourceIo = createConfiguredIoModule();
@@ -131,18 +136,27 @@ public class RedstoneMachineIntegrationGameTests {
         IoModuleItem.setFaceMode(receiverIo, RelativeSide.BACK, IoModuleItem.FaceMode.INPUT);
         receiverMachine.getModuleHandler().setStackInSlot(1, receiverIo);
 
+        helper.getLevel().setBlock(repeaterPos.below(), Blocks.STONE.defaultBlockState(), 3);
+        helper.getLevel().setBlock(repeaterPos, Blocks.REPEATER.defaultBlockState()
+                .setValue(RepeaterBlock.FACING, Direction.SOUTH), 3);
         RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), sourcePos, sourceMachine);
         if (sourceMachine.getRedstoneOutputSignal(Direction.NORTH) != 15) {
             helper.fail("The source machine must emit its configured front output toward the receiver");
             return;
         }
-        RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), receiverPos, receiverMachine);
-        helper.runAfterDelay(RedstoneCircuit.TORCH_DELAY_GAME_TICKS + 1, () -> {
-            if (isTorchPowered(receiverMachine, helper.getLevel().registryAccess(), borderTorch)) {
-                helper.fail("The receiver's configured BACK input must turn off its right-border torch");
+        helper.runAfterDelay(5, () -> {
+            if (!helper.getLevel().getBlockState(repeaterPos).getValue(RepeaterBlock.POWERED)) {
+                helper.fail("The repeater between machines must be powered by the source machine");
                 return;
             }
-            helper.succeed();
+            RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), receiverPos, receiverMachine);
+            helper.runAfterDelay(RedstoneCircuit.TORCH_DELAY_GAME_TICKS + 1, () -> {
+                if (isTorchPowered(receiverMachine, helper.getLevel().registryAccess(), borderTorch)) {
+                    helper.fail("The receiver's configured BACK input must pass repeater output into its circuit");
+                    return;
+                }
+                helper.succeed();
+            });
         });
     }
 
@@ -192,12 +206,23 @@ public class RedstoneMachineIntegrationGameTests {
         IoModuleItem.setFaceMode(ioStack, side, IoModuleItem.FaceMode.INPUT);
         machine.getModuleHandler().setStackInSlot(1, ioStack);
 
-        BlockPos sourcePos = machinePos.relative(side.toWorldDirection(machineFacing));
-        helper.getLevel().setBlock(sourcePos, Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+        Direction worldDirection = side.toWorldDirection(machineFacing);
+        BlockPos sourcePos = machinePos.relative(worldDirection);
+        if (worldDirection.getAxis().isHorizontal()) {
+            helper.getLevel().setBlock(sourcePos.below(), Blocks.STONE.defaultBlockState(), 3);
+            helper.getLevel().setBlock(sourcePos.relative(worldDirection),
+                    Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+            helper.getLevel().setBlock(sourcePos,
+                    Blocks.REPEATER.defaultBlockState().setValue(RepeaterBlock.FACING, worldDirection), 3);
+        } else {
+            helper.getLevel().setBlock(sourcePos, Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+        }
         RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), machinePos, machine);
         helper.runAfterDelay(RedstoneCircuit.TORCH_DELAY_GAME_TICKS + 1, () -> {
-            if (isTorchPowered(machine, helper.getLevel().registryAccess(), torch)) {
-                helper.fail("The configured " + side + " input face must turn off the border torch");
+            boolean torchPowered = isTorchPowered(machine, helper.getLevel().registryAccess(), torch);
+            if (machine.getRedstoneInputSignal(1) <= 0 || torchPowered) {
+                helper.fail("The configured " + side + " face must read its signal and power its matching circuit edge; " +
+                        "input=" + machine.getRedstoneInputSignal(1) + ", torch powered=" + torchPowered);
                 return;
             }
 
@@ -218,7 +243,11 @@ public class RedstoneMachineIntegrationGameTests {
                                                 BlockPos machinePos, ItemStack ioStack,
                                                 Direction machineFacing) {
         BlockPos frontSource = machinePos.relative(machineFacing);
-        helper.getLevel().setBlock(frontSource, Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+        helper.getLevel().setBlock(frontSource.below(), Blocks.STONE.defaultBlockState(), 3);
+        helper.getLevel().setBlock(frontSource.relative(machineFacing), Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+        helper.getLevel().setBlock(frontSource, Blocks.REPEATER.defaultBlockState()
+                .setValue(RepeaterBlock.FACING, machineFacing)
+                .setValue(RepeaterBlock.POWERED, true), 3);
 
         IoModuleItem.setFaceMode(ioStack, RelativeSide.FRONT, IoModuleItem.FaceMode.OUTPUT);
         machine.getModuleHandler().setStackInSlot(1, ioStack);
@@ -280,7 +309,11 @@ public class RedstoneMachineIntegrationGameTests {
         machine.getModuleHandler().setStackInSlot(1, adjacentIo);
         BlockPos frontSource = machinePos.relative(RelativeSide.FRONT.toWorldDirection(
                 helper.getLevel().getBlockState(machinePos).getValue(MachineFrameworkBlock.FACING)));
-        helper.getLevel().setBlock(frontSource, Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+        helper.getLevel().setBlock(frontSource.below(), Blocks.STONE.defaultBlockState(), 3);
+        helper.getLevel().setBlock(frontSource.north(), Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+        helper.getLevel().setBlock(frontSource, Blocks.REPEATER.defaultBlockState()
+                .setValue(RepeaterBlock.FACING, Direction.NORTH)
+                .setValue(RepeaterBlock.POWERED, true), 3);
         RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), machinePos, machine);
 
         helper.runAfterDelay(RedstoneCircuit.TORCH_DELAY_GAME_TICKS + 1, () -> {
@@ -339,10 +372,14 @@ public class RedstoneMachineIntegrationGameTests {
                 createRedstoneModule(helper.getLevel().registryAccess(), circuit));
 
         ItemStack ioStack = createConfiguredIoModule();
-        IoModuleItem.setFaceMode(ioStack, RelativeSide.UP, IoModuleItem.FaceMode.INPUT);
+        IoModuleItem.setFaceMode(ioStack, RelativeSide.FRONT, IoModuleItem.FaceMode.INPUT);
         machine.getModuleHandler().setStackInSlot(4, ioStack);
-        BlockPos sourcePos = machinePos.above();
-        helper.getLevel().setBlock(sourcePos, Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+        BlockPos sourcePos = machinePos.north();
+        helper.getLevel().setBlock(sourcePos.below(), Blocks.STONE.defaultBlockState(), 3);
+        helper.getLevel().setBlock(sourcePos.north(), Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+        helper.getLevel().setBlock(sourcePos, Blocks.REPEATER.defaultBlockState()
+                .setValue(RepeaterBlock.FACING, Direction.NORTH)
+                .setValue(RepeaterBlock.POWERED, true), 3);
         RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), machinePos, machine);
 
         helper.runAfterDelay(RedstoneCircuit.TORCH_DELAY_GAME_TICKS + 1, () -> {
@@ -396,10 +433,10 @@ public class RedstoneMachineIntegrationGameTests {
                 "The weaker circuit must expose its reduced east-edge strength");
         assertModuleOutput(helper, machine, 2, 0, 15,
                 "The stronger circuit must expose its north-edge strength");
-        assertModuleOutput(helper, machine, 1, IoModuleItem.getRedstoneSignalChannel(RelativeSide.FRONT), 9,
-                "An OUTPUT face must expose only the adjacent circuit edge facing its IO Module");
-        assertModuleOutput(helper, machine, 1, IoModuleItem.getRedstoneSignalChannel(RelativeSide.BACK), 9,
-                "An OPEN face must expose only the adjacent circuit edge facing its IO Module");
+        assertModuleOutput(helper, machine, 1, IoModuleItem.getRedstoneSignalChannel(RelativeSide.FRONT), 0,
+                "A boundary wire must not propagate through an OUTPUT face");
+        assertModuleOutput(helper, machine, 1, IoModuleItem.getRedstoneSignalChannel(RelativeSide.BACK), 0,
+                "A boundary wire must not propagate through an OPEN face");
         assertModuleOutput(helper, machine, 1, IoModuleItem.getRedstoneSignalChannel(RelativeSide.LEFT), 0,
                 "An INPUT face must not publish circuit output");
         assertModuleOutput(helper, machine, 1, IoModuleItem.getRedstoneSignalChannel(RelativeSide.RIGHT), 0,
@@ -421,7 +458,10 @@ public class RedstoneMachineIntegrationGameTests {
         }
 
         RedstoneCircuit circuit = new RedstoneCircuit();
-        circuit.setComponent(slot(RedstoneCircuit.GRID_WIDTH - 1, 2), RedstoneComponent.REDSTONE_BLOCK);
+        int outputLever = slot(RedstoneCircuit.GRID_WIDTH - 1, 2);
+        circuit.setComponent(outputLever, RedstoneComponent.LEVER);
+        circuit.getSlotData(outputLever).leverRotation = 1;
+        circuit.setLeverState(outputLever, true);
         machine.getModuleHandler().setStackInSlot(0,
                 createRedstoneModule(helper.getLevel().registryAccess(), circuit));
         ItemStack ioStack = createConfiguredIoModule();
@@ -433,6 +473,12 @@ public class RedstoneMachineIntegrationGameTests {
                 "A non-adjacent IO Module must not receive Redstone Module output");
         if (machine.getRedstoneOutputSignal(Direction.NORTH) != 0) {
             helper.fail("A non-adjacent IO Module must not emit the Redstone Module's signal into the world");
+            return;
+        }
+
+        machine.setModuleData(2, IoModuleItem.getRedstoneSignalChannel(RelativeSide.FRONT), 15);
+        if (machine.getRedstoneOutputSignal(Direction.NORTH) != 0) {
+            helper.fail("A non-adjacent IO Module must not emit stale signal data without a connected Redstone Module");
             return;
         }
         helper.succeed();
@@ -452,7 +498,10 @@ public class RedstoneMachineIntegrationGameTests {
         }
 
         RedstoneCircuit circuit = new RedstoneCircuit();
-        circuit.setComponent(slot(RedstoneCircuit.GRID_WIDTH - 1, 2), RedstoneComponent.REDSTONE_BLOCK);
+        int outputLever = slot(RedstoneCircuit.GRID_WIDTH - 1, 2);
+        circuit.setComponent(outputLever, RedstoneComponent.LEVER);
+        circuit.getSlotData(outputLever).leverRotation = 1;
+        circuit.setLeverState(outputLever, true);
         machine.getModuleHandler().setStackInSlot(0,
                 createRedstoneModule(helper.getLevel().registryAccess(), circuit));
         ItemStack ioStack = createConfiguredIoModule();
@@ -510,7 +559,10 @@ public class RedstoneMachineIntegrationGameTests {
         helper.getLevel().setBlock(lampPos, Blocks.REDSTONE_LAMP.defaultBlockState(), 3);
 
         RedstoneCircuit circuit = new RedstoneCircuit();
-        circuit.setComponent(slot(RedstoneCircuit.GRID_WIDTH - 1, 2), RedstoneComponent.REDSTONE_BLOCK);
+        int outputLever = slot(RedstoneCircuit.GRID_WIDTH - 1, 2);
+        circuit.setComponent(outputLever, RedstoneComponent.LEVER);
+        circuit.getSlotData(outputLever).leverRotation = 1;
+        circuit.setLeverState(outputLever, true);
         machine.getModuleHandler().setStackInSlot(0,
                 createRedstoneModule(helper.getLevel().registryAccess(), circuit));
         ItemStack ioStack = createConfiguredIoModule();
@@ -715,6 +767,290 @@ public class RedstoneMachineIntegrationGameTests {
             return;
         }
         helper.succeed();
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE,
+            batch = "redstonePortIsolation", timeoutTicks = 20)
+    public static void openIoOutputCannotWeaklyPowerItsOwnBoundaryWire(GameTestHelper helper) {
+        BlockPos machinePos = helper.absolutePos(new BlockPos(2, 1, 2));
+        var machineState = ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState()
+                .setValue(MachineFrameworkBlock.FACING, Direction.NORTH);
+        helper.getLevel().setBlock(machinePos, machineState, 3);
+        if (!(helper.getLevel().getBlockEntity(machinePos) instanceof MachineFrameworkBlockEntity machine)) {
+            helper.fail("Machine framework block must create its block entity");
+            return;
+        }
+
+        BlockPos dustPos = machinePos.north();
+        BlockPos externalSourcePos = dustPos.north();
+        helper.getLevel().setBlock(dustPos.below(), Blocks.STONE.defaultBlockState(), 3);
+        helper.getLevel().setBlock(dustPos, Blocks.REDSTONE_WIRE.defaultBlockState(), 3);
+        helper.getLevel().setBlock(externalSourcePos, Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+
+        RedstoneCircuit poweredCircuit = new RedstoneCircuit();
+        int outputSource = slot(RedstoneCircuit.GRID_WIDTH - 1, 2);
+        poweredCircuit.setComponent(outputSource, RedstoneComponent.LEVER);
+        poweredCircuit.getSlotData(outputSource).leverRotation = 1;
+        poweredCircuit.setLeverState(outputSource, true);
+        machine.getModuleHandler().setStackInSlot(0,
+                createRedstoneModule(helper.getLevel().registryAccess(), poweredCircuit));
+
+        ItemStack ioStack = createConfiguredIoModule();
+        IoModuleItem.setFaceMode(ioStack, RelativeSide.FRONT, IoModuleItem.FaceMode.OPEN);
+        machine.getModuleHandler().setStackInSlot(1, ioStack);
+        RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), machinePos, machine);
+        if (machine.getRedstoneOutputSignal(Direction.NORTH) != 15) {
+            helper.fail("The internal source must power the OPEN I/O output and outside dust");
+            return;
+        }
+
+        RedstoneCircuit circuitWithoutSource = new RedstoneCircuit();
+        circuitWithoutSource.setComponent(outputSource, RedstoneComponent.WIRE);
+        machine.getModuleHandler().setStackInSlot(0,
+                createRedstoneModule(helper.getLevel().registryAccess(), circuitWithoutSource));
+        helper.getLevel().setBlock(externalSourcePos, Blocks.AIR.defaultBlockState(), 3);
+        if (helper.getLevel().getSignal(dustPos, Direction.NORTH) <= 0) {
+            helper.fail("The outside dust must remain powered by the machine while feedback is checked");
+            return;
+        }
+
+        RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), machinePos, machine);
+        if (machine.getRedstoneOutputSignal(Direction.NORTH) != 0) {
+            helper.fail("Weak outside dust power must not feed back into the boundary wire; output=" +
+                    machine.getRedstoneOutputSignal(Direction.NORTH) + ", weak input=" +
+                    machine.getRedstoneInputSignal(1) + ", direct input=" + machine.getStrongRedstoneInputSignal(1));
+            return;
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE,
+            batch = "redstonePortIsolation", timeoutTicks = 20)
+    public static void openIoOutputDustCannotPowerAnotherOpenIoCircuitEdge(GameTestHelper helper) {
+        BlockPos machinePos = helper.absolutePos(new BlockPos(2, 1, 2));
+        var machineState = ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState()
+                .setValue(MachineFrameworkBlock.FACING, Direction.NORTH);
+        helper.getLevel().setBlock(machinePos, machineState, 3);
+        if (!(helper.getLevel().getBlockEntity(machinePos) instanceof MachineFrameworkBlockEntity machine)) {
+            helper.fail("Machine framework block must create its block entity");
+            return;
+        }
+
+        int redstoneModuleSlot = MachineFrameworkBlockEntity.GRID_WIDTH + 1;
+        int outputIoSlot = 1;
+        int inputIoSlot = MachineFrameworkBlockEntity.GRID_WIDTH * 2 + 1;
+        int outputEdgeWire = slot(4, 0);
+        int inputEdgeRepeater = slot(4, RedstoneCircuit.GRID_HEIGHT - 1);
+        RedstoneCircuit circuit = new RedstoneCircuit();
+        circuit.setComponent(slot(4, 1), RedstoneComponent.REDSTONE_BLOCK);
+        circuit.setComponent(outputEdgeWire, RedstoneComponent.REPEATER);
+        circuit.setRotation(outputEdgeWire, 0);
+        circuit.setComponent(inputEdgeRepeater, RedstoneComponent.REPEATER);
+        circuit.setRotation(inputEdgeRepeater, 0);
+        machine.getModuleHandler().setStackInSlot(redstoneModuleSlot,
+                createRedstoneModule(helper.getLevel().registryAccess(), circuit));
+
+        ItemStack outputIo = createConfiguredIoModule();
+        IoModuleItem.setFaceMode(outputIo, RelativeSide.FRONT, IoModuleItem.FaceMode.OPEN);
+        machine.getModuleHandler().setStackInSlot(outputIoSlot, outputIo);
+        ItemStack inputIo = createConfiguredIoModule();
+        IoModuleItem.setFaceMode(inputIo, RelativeSide.FRONT, IoModuleItem.FaceMode.OPEN);
+        machine.getModuleHandler().setStackInSlot(inputIoSlot, inputIo);
+
+        BlockPos externalDust = machinePos.north();
+        helper.getLevel().setBlock(externalDust.below(), Blocks.STONE.defaultBlockState(), 3);
+        helper.getLevel().setBlock(externalDust, Blocks.REDSTONE_WIRE.defaultBlockState(), 3);
+        RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), machinePos, machine);
+
+        helper.runAfterDelay(3, () -> {
+            RedstoneCircuit evaluatedCircuit = RedstoneCircuit.fromStack(
+                    machine.getModuleHandler().getStackInSlot(redstoneModuleSlot), helper.getLevel().registryAccess());
+            var repeaterData = evaluatedCircuit.getSlotData(inputEdgeRepeater);
+            if (machine.getRedstoneOutputSignal(Direction.NORTH) != 15 ||
+                    helper.getLevel().getSignal(externalDust, Direction.NORTH) <= 0 ||
+                    machine.getRedstoneInputSignal(inputIoSlot) <= 0 ||
+                    repeaterData.inputStrength != 0 || repeaterData.repeaterPowered) {
+                helper.fail("Weak dust between two OPEN I/O ports must not energize the circuit edge; output=" +
+                        machine.getRedstoneOutputSignal(Direction.NORTH) +
+                        ", dust=" + helper.getLevel().getSignal(externalDust, Direction.NORTH) +
+                        ", weak input=" + machine.getRedstoneInputSignal(inputIoSlot) +
+                        ", repeater input=" + repeaterData.inputStrength +
+                        ", repeater powered=" + repeaterData.repeaterPowered);
+                return;
+            }
+
+            helper.getLevel().setBlock(externalDust, Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+            RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), machinePos, machine);
+            helper.runAfterDelay(1, () -> {
+                RedstoneCircuit afterRedstoneBlock = RedstoneCircuit.fromStack(
+                        machine.getModuleHandler().getStackInSlot(redstoneModuleSlot),
+                        helper.getLevel().registryAccess());
+                var edgeRepeater = afterRedstoneBlock.getSlotData(inputEdgeRepeater);
+                if (machine.getRedstoneInputSignal(inputIoSlot) <= 0 || edgeRepeater.inputStrength != 0 ||
+                        edgeRepeater.repeaterPowered) {
+                    helper.fail("A redstone block may be seen as world input, but must not inject into a circuit " +
+                            "edge; weak input=" + machine.getRedstoneInputSignal(inputIoSlot) +
+                            ", repeater input=" + edgeRepeater.inputStrength +
+                            ", repeater powered=" + edgeRepeater.repeaterPowered);
+                    return;
+                }
+                helper.succeed();
+            });
+        });
+    }
+
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 20)
+    public static void poweredRepeaterFeedsBottomAdjacentIoBoundaryWire(GameTestHelper helper) {
+        BlockPos machinePos = helper.absolutePos(new BlockPos(2, 1, 2));
+        var machineState = ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState()
+                .setValue(MachineFrameworkBlock.FACING, Direction.NORTH);
+        helper.getLevel().setBlock(machinePos, machineState, 3);
+        if (!(helper.getLevel().getBlockEntity(machinePos) instanceof MachineFrameworkBlockEntity machine)) {
+            helper.fail("Machine framework block must create its block entity");
+            return;
+        }
+        int ioModuleSlot = MachineFrameworkBlockEntity.GRID_WIDTH;
+
+        BlockPos repeaterPos = machinePos.north();
+        helper.getLevel().setBlock(repeaterPos.north(), Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+        helper.getLevel().setBlock(repeaterPos.below(), Blocks.STONE.defaultBlockState(), 3);
+        helper.getLevel().setBlock(repeaterPos, Blocks.REPEATER.defaultBlockState()
+                .setValue(RepeaterBlock.FACING, Direction.NORTH)
+                .setValue(RepeaterBlock.POWERED, true), 3);
+
+        RedstoneCircuit circuit = new RedstoneCircuit();
+        for (int row = 0; row < RedstoneCircuit.GRID_HEIGHT; row++) {
+            circuit.setComponent(slot(5, row), RedstoneComponent.WIRE);
+        }
+        machine.getModuleHandler().setStackInSlot(0,
+                createRedstoneModule(helper.getLevel().registryAccess(), circuit));
+        ItemStack ioStack = createConfiguredIoModule();
+        IoModuleItem.setFaceMode(ioStack, RelativeSide.FRONT, IoModuleItem.FaceMode.OPEN);
+        machine.getModuleHandler().setStackInSlot(ioModuleSlot, ioStack);
+
+        helper.runAfterDelay(10, () -> {
+            RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), machinePos, machine);
+            int inputSignal = machine.getStrongRedstoneInputSignal(ioModuleSlot);
+            int bottomEdgeSignal = machine.getModuleData(0,
+                    RedstoneCircuit.getBoundarySideIndex(Direction.SOUTH));
+            int topEdgeSignal = machine.getModuleData(0,
+                    RedstoneCircuit.getBoundarySideIndex(Direction.NORTH));
+            boolean repeaterPowered = helper.getLevel().getBlockState(repeaterPos).getValue(RepeaterBlock.POWERED);
+            if (!repeaterPowered || inputSignal != 15 ||
+                    bottomEdgeSignal != 15 || topEdgeSignal != 10) {
+                helper.fail("A normally powered repeater through the RIGHT OPEN face must energize the bottom " +
+                        "circuit edge and propagate through internal dust; repeater=" + repeaterPowered +
+                        ", direct input=" + inputSignal + ", bottom edge output=" + bottomEdgeSignal +
+                        ", top edge output=" + topEdgeSignal);
+                return;
+            }
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 30)
+    public static void boundaryRepeaterPowersInternalDust(GameTestHelper helper) {
+        BlockPos machinePos = helper.absolutePos(new BlockPos(2, 1, 2));
+        helper.getLevel().setBlock(machinePos,
+                ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState()
+                        .setValue(MachineFrameworkBlock.FACING, Direction.NORTH), 3);
+        if (!(helper.getLevel().getBlockEntity(machinePos) instanceof MachineFrameworkBlockEntity machine)) {
+            helper.fail("Machine framework block must create its block entity");
+            return;
+        }
+        int ioModuleSlot = MachineFrameworkBlockEntity.GRID_WIDTH;
+
+        BlockPos inputRepeater = machinePos.north();
+        helper.getLevel().setBlock(inputRepeater.north(), Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+        helper.getLevel().setBlock(inputRepeater.below(), Blocks.STONE.defaultBlockState(), 3);
+        helper.getLevel().setBlock(inputRepeater, Blocks.REPEATER.defaultBlockState()
+                .setValue(RepeaterBlock.FACING, Direction.NORTH)
+                .setValue(RepeaterBlock.POWERED, true), 3);
+
+        RedstoneCircuit circuit = new RedstoneCircuit();
+        int boundaryRepeater = slot(5, RedstoneCircuit.GRID_HEIGHT - 1);
+        circuit.setComponent(boundaryRepeater, RedstoneComponent.REPEATER);
+        circuit.setRotation(boundaryRepeater, 0);
+        for (int row = 0; row < RedstoneCircuit.GRID_HEIGHT - 1; row++) {
+            circuit.setComponent(slot(5, row), RedstoneComponent.WIRE);
+        }
+        machine.getModuleHandler().setStackInSlot(0,
+                createRedstoneModule(helper.getLevel().registryAccess(), circuit));
+        ItemStack ioStack = createConfiguredIoModule();
+        IoModuleItem.setFaceMode(ioStack, RelativeSide.FRONT, IoModuleItem.FaceMode.OPEN);
+        machine.getModuleHandler().setStackInSlot(ioModuleSlot, ioStack);
+        RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), machinePos, machine);
+
+        helper.runAfterDelay(10, () -> {
+            RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), machinePos, machine);
+            RedstoneCircuit evaluatedCircuit = RedstoneCircuit.fromStack(
+                    machine.getModuleHandler().getStackInSlot(0), helper.getLevel().registryAccess());
+            int topEdgeSignal = machine.getModuleData(0,
+                    RedstoneCircuit.getBoundarySideIndex(Direction.NORTH));
+            var repeaterData = evaluatedCircuit.getSlotData(boundaryRepeater);
+            if (!repeaterData.repeaterPowered || topEdgeSignal != 11) {
+                helper.fail("An inward-facing boundary repeater must power and send dust through the circuit; " +
+                        "direct input=" + machine.getStrongRedstoneInputSignal(ioModuleSlot) +
+                        ", repeater powered=" + repeaterData.repeaterPowered +
+                        ", scheduled time=" + repeaterData.repeaterScheduledGameTime +
+                        ", top edge output=" + topEdgeSignal);
+                return;
+            }
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 30)
+    public static void boundaryComparatorPowersInternalDust(GameTestHelper helper) {
+        BlockPos machinePos = helper.absolutePos(new BlockPos(2, 1, 2));
+        helper.getLevel().setBlock(machinePos,
+                ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState()
+                        .setValue(MachineFrameworkBlock.FACING, Direction.NORTH), 3);
+        if (!(helper.getLevel().getBlockEntity(machinePos) instanceof MachineFrameworkBlockEntity machine)) {
+            helper.fail("Machine framework block must create its block entity");
+            return;
+        }
+        int ioModuleSlot = MachineFrameworkBlockEntity.GRID_WIDTH;
+
+        BlockPos inputRepeater = machinePos.north();
+        helper.getLevel().setBlock(inputRepeater.north(), Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+        helper.getLevel().setBlock(inputRepeater.below(), Blocks.STONE.defaultBlockState(), 3);
+        helper.getLevel().setBlock(inputRepeater, Blocks.REPEATER.defaultBlockState()
+                .setValue(RepeaterBlock.FACING, Direction.NORTH)
+                .setValue(RepeaterBlock.POWERED, true), 3);
+
+        RedstoneCircuit circuit = new RedstoneCircuit();
+        int boundaryComparator = slot(5, RedstoneCircuit.GRID_HEIGHT - 1);
+        circuit.setComponent(boundaryComparator, RedstoneComponent.COMPARATOR);
+        circuit.setRotation(boundaryComparator, 0);
+        for (int row = 0; row < RedstoneCircuit.GRID_HEIGHT - 1; row++) {
+            circuit.setComponent(slot(5, row), RedstoneComponent.WIRE);
+        }
+        machine.getModuleHandler().setStackInSlot(0,
+                createRedstoneModule(helper.getLevel().registryAccess(), circuit));
+        ItemStack ioStack = createConfiguredIoModule();
+        IoModuleItem.setFaceMode(ioStack, RelativeSide.FRONT, IoModuleItem.FaceMode.OPEN);
+        machine.getModuleHandler().setStackInSlot(ioModuleSlot, ioStack);
+        RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), machinePos, machine);
+
+        helper.runAfterDelay(10, () -> {
+            RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), machinePos, machine);
+            RedstoneCircuit evaluatedCircuit = RedstoneCircuit.fromStack(
+                    machine.getModuleHandler().getStackInSlot(0), helper.getLevel().registryAccess());
+            int topEdgeSignal = machine.getModuleData(0,
+                    RedstoneCircuit.getBoundarySideIndex(Direction.NORTH));
+            var comparatorData = evaluatedCircuit.getSlotData(boundaryComparator);
+            if (comparatorData.outputSignal != 15 || topEdgeSignal != 11) {
+                helper.fail("An inward-facing boundary comparator must power and send dust through the circuit; " +
+                        "direct input=" + machine.getStrongRedstoneInputSignal(ioModuleSlot) +
+                        ", comparator output=" + comparatorData.outputSignal +
+                        ", scheduled time=" + comparatorData.comparatorScheduledGameTime +
+                        ", top edge output=" + topEdgeSignal);
+                return;
+            }
+            helper.succeed();
+        });
     }
 
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)

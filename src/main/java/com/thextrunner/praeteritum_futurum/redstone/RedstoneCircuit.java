@@ -1,11 +1,9 @@
 package com.thextrunner.praeteritum_futurum.redstone;
 
-import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
@@ -91,8 +89,8 @@ public class RedstoneCircuit {
     /** Per-slot data — one object per grid slot, null means empty */
     private final RedstoneSlotData[] slots;
 
-    /** Current input signals from the 4 borders: [top, bottom, left, right]. Set before propagation. */
-    private int[] inputSignals;
+    /** Direct (strong-power) world inputs, which can enter circuit edges. */
+    private int[] strongInputSignals;
 
     /** Weak-power signals arriving through neighboring modules' shared border walls. */
     private int[][] boundaryInputSignals = createBoundarySignalMatrix();
@@ -470,7 +468,7 @@ public class RedstoneCircuit {
             if (neighborSlot >= 0) {
                 RedstoneSlotData neighbor = slots[neighborSlot];
                 if (neighbor != null && neighbor.type == RedstoneComponent.WALL) {
-                    validRotations.add(i); // i corresponds to the rotation for this direction
+                    validRotations.add(i); // "i" corresponds to the rotation for this direction
                 }
             } else {
                 // Out of bounds — the grid border acts as an implicit wall
@@ -534,7 +532,7 @@ public class RedstoneCircuit {
             if (neighborSlot >= 0) {
                 RedstoneSlotData neighbor = slots[neighborSlot];
                 if (neighbor != null && neighbor.type == RedstoneComponent.WALL) {
-                    validRotations.add(i); // i corresponds to the rotation for this direction
+                    validRotations.add(i); // "i" corresponds to the rotation for this direction
                 }
             } else {
                 // Out of bounds — the grid border acts as an implicit wall
@@ -962,7 +960,7 @@ public class RedstoneCircuit {
      * Injects external input signals into edge slots before propagation.
      * Processes repeater lock state transitions (server-side only).
      *
-     * @param inputSignals array of 4 input signal strengths [top, bottom, left, right]
+     * @param inputSignals array of 4 direct/strong input signal strengths [top, bottom, left, right]
      * @return array of 4 output signal strengths [top, bottom, left, right]
      */
     public int[] propagateSignals(int[] inputSignals) {
@@ -974,7 +972,7 @@ public class RedstoneCircuit {
      * Boundary positions use the same coordinate on both circuits (column for top/bottom,
      * row for left/right), so each virtual wall connects only aligned slots.
      *
-     * @param inputSignals array of 4 external input strengths [top, bottom, left, right]
+     * @param inputSignals array of direct/strong external input strengths [top, bottom, left, right]
      * @param boundaryInputSignals per-position shared-wall inputs in [top, bottom, left, right] order
      * @return array of 4 aggregate output strengths [top, bottom, left, right]
      */
@@ -985,7 +983,7 @@ public class RedstoneCircuit {
     /**
      * Runs propagation with per-position shared-wall inputs.
      *
-     * @param inputSignals aggregate world input strengths by circuit edge
+     * @param inputSignals direct/strong world input strengths by circuit edge
      * @param boundaryInputSignals weak shared-wall inputs, readable by components but not by wire
      * @param boundaryStrongInputSignals strong shared-wall inputs, which can power wire
      */
@@ -998,7 +996,7 @@ public class RedstoneCircuit {
     /**
      * Runs signal propagation with control over repeater lock transition processing.
      *
-     * @param inputSignals array of 4 input signal strengths [top, bottom, left, right]
+     * @param inputSignals array of 4 direct/strong input signal strengths [top, bottom, left, right]
      * @param processLockTransitions if true, processes repeater side-lock state transitions
      *        (should only be true on the server; the client should use the server-synced lock state)
      * @return array of 4 output signal strengths [top, bottom, left, right]
@@ -1014,11 +1012,22 @@ public class RedstoneCircuit {
         return propagateSignals(inputSignals, boundaryInputSignals, null, processLockTransitions);
     }
 
-    /** Runs signal propagation with weak and strong shared-wall inputs and lock-transition control. */
+    /** Runs signal propagation with direct world input and weak/strong shared-wall inputs. */
     public int[] propagateSignals(int[] inputSignals, int[][] boundaryInputSignals,
                                   int[][] boundaryStrongInputSignals, boolean processLockTransitions) {
-        // Store input signals for border wall access during propagation
-        this.inputSignals = inputSignals == null ? null : inputSignals.clone();
+        return propagateSignals(inputSignals, inputSignals, boundaryInputSignals,
+                boundaryStrongInputSignals, processLockTransitions);
+    }
+
+    /** Runs propagation with direct world input and weak/strong shared-wall inputs. */
+    public int[] propagateSignals(int[] inputSignals, int[] strongInputSignals,
+                                  int[][] boundaryInputSignals, int[][] boundaryStrongInputSignals,
+                                  boolean processLockTransitions) {
+        // Generic inputs from callers without a separate strong channel represent direct power.
+        // When channels are separate, only direct/strong world power enters the circuit boundary.
+        this.strongInputSignals = strongInputSignals == null
+                ? (inputSignals == null ? null : inputSignals.clone())
+                : strongInputSignals.clone();
         this.boundaryInputSignals = copyBoundarySignalMatrix(boundaryInputSignals);
         this.boundaryStrongInputSignals = copyBoundarySignalMatrix(boundaryStrongInputSignals);
 
@@ -1185,7 +1194,7 @@ public class RedstoneCircuit {
         return anyOutputChanged;
     }
 
-    /** Schedules an update when a comparator's desired output differs and it has no pending tick. */
+    /** Schedules an update when a comparator's desired output differs, and it has no pending tick. */
     public void scheduleComparatorTransitions(long gameTime) {
         for (RedstoneSlotData data : slots) {
             if (data == null || data.type != RedstoneComponent.COMPARATOR) continue;
@@ -1745,16 +1754,16 @@ public class RedstoneCircuit {
             default -> -1;
         };
 
-        int worldSignal = getBoundaryWorldInputSignal(side);
+        int worldSignal = getBoundaryWorldStrongInputSignal(side);
         int sharedWallSignal = edgePosition >= 0 && edgePosition < boundaryInputSignals[side].length
                 ? boundaryInputSignals[side][edgePosition]
                 : 0;
         return Math.max(worldSignal, sharedWallSignal);
     }
 
-    private int getBoundaryWorldInputSignal(int side) {
-        return inputSignals != null && inputSignals.length > side
-                ? Math.clamp(inputSignals[side], 0, 15)
+    private int getBoundaryWorldStrongInputSignal(int side) {
+        return strongInputSignals != null && strongInputSignals.length > side
+                ? Math.clamp(strongInputSignals[side], 0, 15)
                 : 0;
     }
 
@@ -1790,7 +1799,11 @@ public class RedstoneCircuit {
     }
 
     private int getBoundaryInputSignalForSlot(int slotIndex, Direction direction, boolean isWire) {
-        int worldSignal = getBoundaryWorldInputSignal(getBoundarySideIndex(direction));
+        int side = getBoundarySideIndex(direction);
+        // Strong/direct input through an I/O port follows the same wall rule as strong power
+        // from an adjacent Redstone Module: it can power edge dust. Weak outside dust is filtered
+        // while gathering port inputs, so it cannot feed the machine's output back into itself.
+        int worldSignal = getBoundaryWorldStrongInputSignal(side);
         int sharedWallSignal = isWire
                 ? getBoundaryStrongWallInputSignal(slotIndex, direction)
                 : getBoundaryInputSignal(slotIndex, direction);

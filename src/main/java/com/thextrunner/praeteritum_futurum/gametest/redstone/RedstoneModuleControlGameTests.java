@@ -423,7 +423,10 @@ public class RedstoneModuleControlGameTests {
                     return;
                 }
 
-                processingModule.setRedstoneControlMode(processingStack, BaseModuleItem.RedstoneControlMode.LOW);
+                ItemStack updatedProcessingStack = machine.getModuleHandler().getStackInSlot(processingSlot).copy();
+                processingModule.setRedstoneControlMode(updatedProcessingStack,
+                        BaseModuleItem.RedstoneControlMode.LOW);
+                machine.getModuleHandler().setStackInSlot(processingSlot, updatedProcessingStack);
                 helper.runAfterDelay(5, () -> {
                     int lowModeCookTime = machine.getModuleData(processingSlot, 2);
                     int lowModeBurnTime = machine.getModuleData(processingSlot, 0);

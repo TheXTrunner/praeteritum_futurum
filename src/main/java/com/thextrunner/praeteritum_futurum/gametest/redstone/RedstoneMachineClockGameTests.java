@@ -187,7 +187,8 @@ public class RedstoneMachineClockGameTests {
         nextTick[0].run();
     }
 
-    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE,
+            batch = "redstoneClockParity", timeoutTicks = 80)
     public static void machineTwoTickRepeaterClockMatchesVanillaOutputTicks(GameTestHelper helper) {
         int repeaterDelay = 2;
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
@@ -216,39 +217,36 @@ public class RedstoneMachineClockGameTests {
         for (int[] wire : moduleWires) {
             circuit.setComponent(slot(wire[0], wire[1]), RedstoneComponent.WIRE);
         }
+        int startupLever = slot(1, 0);
+        circuit.setComponent(startupLever, RedstoneComponent.LEVER);
+        circuit.setLeverState(startupLever, true);
         machine.getModuleHandler().setStackInSlot(1,
                 createRedstoneModule(helper.getLevel().registryAccess(), circuit));
 
         ItemStack ioStack = createConfiguredIoModule();
         IoModuleItem.setFaceMode(ioStack, RelativeSide.FRONT, IoModuleItem.FaceMode.OUTPUT);
-        IoModuleItem.setFaceMode(ioStack, RelativeSide.RIGHT, IoModuleItem.FaceMode.INPUT);
         machine.getModuleHandler().setStackInSlot(0, ioStack);
-        BlockPos machineStartupSource = machinePos.west();
 
-        BlockPos vanillaRepeaterA = helper.absolutePos(new BlockPos(4, 1, 2));
-        BlockPos vanillaRepeaterB = helper.absolutePos(new BlockPos(6, 1, 4));
-        BlockPos vanillaOutputWire = helper.absolutePos(new BlockPos(3, 1, 5));
-        BlockPos vanillaStartupSource = helper.absolutePos(new BlockPos(2, 1, 2));
-        int[][] vanillaWires = {
-                {5, 2}, {6, 2}, {6, 3}, {6, 5}, {5, 5},
-                {4, 5}, {3, 5}, {3, 4}, {3, 3}, {3, 2}
-        };
+        BlockPos vanillaRepeaterA = vanillaCircuitPosition(helper, 2, 1);
+        BlockPos vanillaRepeaterB = vanillaCircuitPosition(helper, 5, 4);
+        BlockPos vanillaOutputWire = vanillaCircuitPosition(helper, 0, 5);
+        BlockPos vanillaStartupLever = vanillaCircuitPosition(helper, 1, 0);
 
-        for (int x = 2; x <= 6; x++) {
-            for (int y = 0; y <= 2; y++) {
-                for (int z = 2; z <= 7; z++) {
+        for (int x = 0; x <= 8; x++) {
+            for (int y = 4; y <= 6; y++) {
+                for (int z = 1; z <= 7; z++) {
                     helper.getLevel().setBlock(helper.absolutePos(new BlockPos(x, y, z)),
                             Blocks.AIR.defaultBlockState(), 3);
                 }
             }
         }
-        for (int[] wire : vanillaWires) {
-            helper.getLevel().setBlock(helper.absolutePos(new BlockPos(wire[0], 0, wire[1])),
-                    Blocks.STONE.defaultBlockState(), 3);
+        for (int[] wire : moduleWires) {
+            BlockPos wirePos = vanillaCircuitPosition(helper, wire[0], wire[1]);
+            helper.getLevel().setBlock(wirePos.below(), Blocks.STONE.defaultBlockState(), 3);
         }
         helper.getLevel().setBlock(vanillaRepeaterA.below(), Blocks.STONE.defaultBlockState(), 3);
         helper.getLevel().setBlock(vanillaRepeaterB.below(), Blocks.STONE.defaultBlockState(), 3);
-        helper.getLevel().setBlock(vanillaStartupSource.below(), Blocks.STONE.defaultBlockState(), 3);
+        helper.getLevel().setBlock(vanillaStartupLever.below(), Blocks.STONE.defaultBlockState(), 3);
 
         helper.getLevel().setBlock(vanillaRepeaterA,
                 Blocks.REPEATER.defaultBlockState()
@@ -258,12 +256,15 @@ public class RedstoneMachineClockGameTests {
                 Blocks.REPEATER.defaultBlockState()
                         .setValue(RepeaterBlock.FACING, Direction.SOUTH)
                         .setValue(RepeaterBlock.DELAY, repeaterDelay), 3);
-        for (int[] wire : vanillaWires) {
-            helper.getLevel().setBlock(helper.absolutePos(new BlockPos(wire[0], 1, wire[1])),
+        for (int[] wire : moduleWires) {
+            helper.getLevel().setBlock(vanillaCircuitPosition(helper, wire[0], wire[1]),
                     Blocks.REDSTONE_WIRE.defaultBlockState(), 3);
         }
-        helper.getLevel().setBlock(vanillaStartupSource, Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
-        helper.getLevel().setBlock(machineStartupSource, Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+        helper.getLevel().setBlock(vanillaStartupLever,
+                Blocks.LEVER.defaultBlockState()
+                        .setValue(LeverBlock.FACE, AttachFace.FLOOR)
+                        .setValue(LeverBlock.POWERED, true), 3);
+        RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), machinePos, machine);
 
         StringBuilder machineSignalTimeline = new StringBuilder();
         StringBuilder vanillaSignalTimeline = new StringBuilder();
@@ -272,8 +273,16 @@ public class RedstoneMachineClockGameTests {
         nextTick[0] = () -> helper.runAfterDelay(1, () -> {
             elapsedTicks[0]++;
             if (elapsedTicks[0] == 1) {
-                helper.getLevel().setBlock(vanillaStartupSource, Blocks.AIR.defaultBlockState(), 3);
-                helper.getLevel().setBlock(machineStartupSource, Blocks.AIR.defaultBlockState(), 3);
+                helper.getLevel().setBlock(vanillaStartupLever,
+                        helper.getLevel().getBlockState(vanillaStartupLever)
+                                .setValue(LeverBlock.POWERED, false), 3);
+                ItemStack moduleStack = machine.getModuleHandler().getStackInSlot(1);
+                RedstoneCircuit runningCircuit = RedstoneCircuit.fromStack(
+                        moduleStack, helper.getLevel().registryAccess());
+                runningCircuit.setLeverState(startupLever, false);
+                runningCircuit.toStack(moduleStack);
+                machine.getModuleHandler().setStackInSlot(1, moduleStack);
+                RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), machinePos, machine);
             }
 
             machineSignalTimeline.append(helper.getLevel().getSignal(machinePos, Direction.SOUTH) > 0
@@ -283,7 +292,11 @@ public class RedstoneMachineClockGameTests {
             if (elapsedTicks[0] == 40) {
                 if (!hasBothSignalStates(machineSignalTimeline) || !hasBothSignalStates(vanillaSignalTimeline)) {
                     helper.fail("Both two-tick repeater clocks must produce ON and OFF output; machine=" +
-                            machineSignalTimeline + ", vanilla=" + vanillaSignalTimeline);
+                            machineSignalTimeline + ", vanilla=" + vanillaSignalTimeline + ", vanilla source=" +
+                            helper.getLevel().getBlockState(vanillaStartupLever) + ", A=" +
+                            helper.getLevel().getBlockState(vanillaRepeaterA) + ", B=" +
+                            helper.getLevel().getBlockState(vanillaRepeaterB) + ", output wire=" +
+                            helper.getLevel().getBlockState(vanillaOutputWire));
                     return;
                 }
                 if (!machineSignalTimeline.toString().contentEquals(vanillaSignalTimeline)) {
@@ -300,7 +313,7 @@ public class RedstoneMachineClockGameTests {
     }
 
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
-    public static void externalLeverStartsMinimumDelayRepeaterClock(GameTestHelper helper) {
+    public static void externalRepeaterStartsMinimumDelayRepeaterClock(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
         helper.getLevel().setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
         if (!(helper.getLevel().getBlockEntity(machinePos) instanceof MachineFrameworkBlockEntity machine)) {
@@ -329,7 +342,9 @@ public class RedstoneMachineClockGameTests {
             circuit.setComponent(slot(wire[0], wire[1]), RedstoneComponent.WIRE);
         }
         int externalInputWire = slot(3, 0);
-        circuit.setComponent(externalInputWire, RedstoneComponent.WIRE);
+        circuit.setComponent(externalInputWire, RedstoneComponent.REPEATER);
+        circuit.setRotation(externalInputWire, 2);
+        circuit.getSlotData(externalInputWire).repeaterDelay = 1;
         int redstoneModuleSlot = 10;
         machine.getModuleHandler().setStackInSlot(redstoneModuleSlot,
                 createRedstoneModule(helper.getLevel().registryAccess(), circuit));
@@ -340,14 +355,14 @@ public class RedstoneMachineClockGameTests {
 
         Direction machineFacing = helper.getLevel().getBlockState(machinePos)
                 .getValue(MachineFrameworkBlock.FACING);
-        BlockPos leverPos = machinePos.relative(machineFacing);
-        helper.getLevel().setBlock(leverPos.below(), Blocks.STONE.defaultBlockState(), 3);
-        var poweredLever = Blocks.LEVER.defaultBlockState()
-                .setValue(LeverBlock.FACE, AttachFace.FLOOR)
-                .setValue(LeverBlock.POWERED, true);
-        helper.getLevel().setBlock(leverPos, poweredLever, 3);
-        if (helper.getLevel().getSignal(leverPos, machineFacing.getOpposite()) <= 0) {
-            helper.fail("The powered external lever must emit a signal toward the machine");
+        BlockPos repeaterPos = machinePos.relative(machineFacing);
+        helper.getLevel().setBlock(repeaterPos.below(), Blocks.STONE.defaultBlockState(), 3);
+        var poweredRepeater = Blocks.REPEATER.defaultBlockState()
+                .setValue(RepeaterBlock.FACING, machineFacing)
+                .setValue(RepeaterBlock.POWERED, true);
+        helper.getLevel().setBlock(repeaterPos, poweredRepeater, 3);
+        if (helper.getLevel().getDirectSignal(repeaterPos, machineFacing) <= 0) {
+            helper.fail("The powered external repeater must emit a direct signal toward the machine");
             return;
         }
 
@@ -365,7 +380,7 @@ public class RedstoneMachineClockGameTests {
         nextTick[0] = () -> helper.runAfterDelay(1, () -> {
             elapsedTicks[0]++;
             if (elapsedTicks[0] == 1) {
-                helper.getLevel().setBlock(leverPos, poweredLever.setValue(LeverBlock.POWERED, false), 3);
+                helper.getLevel().setBlock(repeaterPos, poweredRepeater.setValue(RepeaterBlock.POWERED, false), 3);
             }
             RedstoneModuleItem.tickMachineCircuits(helper.getLevel(), machinePos, machine);
 
@@ -437,6 +452,10 @@ public class RedstoneMachineClockGameTests {
         timeline.append(circuit.getSlotData(firstRepeater).repeaterPowered ? '1' : '0')
                 .append(circuit.getSlotData(secondRepeater).repeaterPowered ? '1' : '0')
                 .append(' ');
+    }
+
+    private static BlockPos vanillaCircuitPosition(GameTestHelper helper, int circuitX, int circuitY) {
+        return helper.absolutePos(new BlockPos(circuitX + 2, 5, circuitY + 1));
     }
 
     private static boolean hasBothSignalStates(CharSequence timeline) {

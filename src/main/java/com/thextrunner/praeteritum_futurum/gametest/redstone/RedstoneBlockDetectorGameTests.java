@@ -267,7 +267,7 @@ public class RedstoneBlockDetectorGameTests {
         selectedCircuit.cycleBlockDetectorSensingSide(detectorSlot);
         if (selectedCircuit.getBlockDetectorSensingSide(detectorSlot) !=
                 RedstoneCircuit.getBlockDetectorSideIndex(Direction.NORTH)) {
-            helper.fail("The first badge click should select the north edge of a north-west corner detector");
+            helper.fail("The first sensing-side cycle should select the north edge of a north-west corner detector");
             return;
         }
         selectedCircuit.toStack(redstoneStack);
@@ -292,14 +292,14 @@ public class RedstoneBlockDetectorGameTests {
         selectedCircuit.cycleBlockDetectorSensingSide(detectorSlot);
         if (selectedCircuit.getBlockDetectorSensingSide(detectorSlot) !=
                 RedstoneCircuit.getBlockDetectorSideIndex(Direction.WEST)) {
-            helper.fail("The second badge click should select the west edge");
+            helper.fail("The next sensing-side cycle should select the west edge");
             return;
         }
         selectedCircuit.toStack(redstoneStack);
         machine.getModuleHandler().setStackInSlot(redstoneModuleSlot, redstoneStack);
         RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), machinePos, machine);
         if (getEdgeSignal(machine, redstoneModuleSlot, Direction.WEST) == 0) {
-            helper.fail("The next badge click should select the west route and detect its matching block");
+            helper.fail("The sensing-side cycle should select the west route and detect its matching block");
             return;
         }
 
@@ -331,7 +331,8 @@ public class RedstoneBlockDetectorGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE,
+            batch = "redstonePortIsolation", timeoutTicks = 20)
     public static void cornerBlockDetectorRoutesToSelectedIoAndOpenCanRouteBack(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
         if (machine == null) return;
@@ -341,8 +342,8 @@ public class RedstoneBlockDetectorGameTests {
         int northIoSlot = 4;
         int westIoSlot = 12;
         int detectorSlot = slot(0, 0);
-        int westEdgeWireSlot = slot(0, 1);
-        int northEdgeWireSlot = slot(1, 0);
+        int westEdgeWireSlot = slot(0, 2);
+        int northEdgeWireSlot = slot(2, 0);
         int frontChannel = IoModuleItem.getRedstoneSignalChannel(RelativeSide.FRONT);
 
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -351,6 +352,12 @@ public class RedstoneBlockDetectorGameTests {
         circuit.setBlockDetectorSensingSide(detectorSlot,
                 RedstoneCircuit.getBlockDetectorSideIndex(Direction.NORTH));
         circuit.setComponent(westEdgeWireSlot, RedstoneComponent.WIRE);
+        circuit.setComponent(northEdgeWireSlot, RedstoneComponent.WIRE);
+        circuit.setComponent(slot(1, 0), RedstoneComponent.WIRE);
+        circuit.setComponent(slot(0, 1), RedstoneComponent.WIRE);
+        circuit.setComponent(slot(1, 1), RedstoneComponent.WIRE);
+        circuit.setComponent(slot(1, 2), RedstoneComponent.WIRE);
+        circuit.setComponent(slot(2, 1), RedstoneComponent.WIRE);
 
         ItemStack northIo = createConfiguredIoModule();
         IoModuleItem.setFaceMode(northIo, RelativeSide.FRONT, IoModuleItem.FaceMode.INPUT);
@@ -364,39 +371,60 @@ public class RedstoneBlockDetectorGameTests {
 
         RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), machinePos, machine);
         if (getEdgeSignal(machine, redstoneModuleSlot, Direction.WEST) == 0 ||
-                machine.getModuleData(westIoSlot, frontChannel) == 0 ||
+                machine.getModuleData(westIoSlot, frontChannel) != 0 ||
                 machine.getModuleData(northIoSlot, frontChannel) != 0) {
-            helper.fail("A single wire on the west edge should route the north-side match only to the west OUTPUT IO");
+            helper.fail("A matching detector may light boundary dust, but dust alone must not emit through an IO face");
             return;
         }
 
-        RedstoneCircuit circuitWithSensingEdgeWire = new RedstoneCircuit();
-        circuitWithSensingEdgeWire.setComponent(detectorSlot, RedstoneComponent.BLOCK_DETECTOR);
-        circuitWithSensingEdgeWire.setBlockDetectorTarget(
+        RedstoneCircuit circuitWithWestRepeater = new RedstoneCircuit();
+        circuitWithWestRepeater.setComponent(detectorSlot, RedstoneComponent.BLOCK_DETECTOR);
+        circuitWithWestRepeater.setBlockDetectorTarget(
                 detectorSlot, BuiltInRegistries.BLOCK.getKey(Blocks.STONE).toString());
-        circuitWithSensingEdgeWire.setBlockDetectorSensingSide(detectorSlot,
+        circuitWithWestRepeater.setBlockDetectorSensingSide(detectorSlot,
                 RedstoneCircuit.getBlockDetectorSideIndex(Direction.NORTH));
-        circuitWithSensingEdgeWire.setComponent(westEdgeWireSlot, RedstoneComponent.WIRE);
-        circuitWithSensingEdgeWire.setComponent(northEdgeWireSlot, RedstoneComponent.WIRE);
+        circuitWithWestRepeater.setComponent(westEdgeWireSlot, RedstoneComponent.REPEATER);
+        circuitWithWestRepeater.setRotation(westEdgeWireSlot, 3);
+        circuitWithWestRepeater.setComponent(northEdgeWireSlot, RedstoneComponent.WIRE);
+        circuitWithWestRepeater.setComponent(slot(1, 0), RedstoneComponent.WIRE);
+        circuitWithWestRepeater.setComponent(slot(0, 1), RedstoneComponent.WIRE);
+        circuitWithWestRepeater.setComponent(slot(1, 1), RedstoneComponent.WIRE);
+        circuitWithWestRepeater.setComponent(slot(1, 2), RedstoneComponent.WIRE);
+        circuitWithWestRepeater.setComponent(slot(2, 1), RedstoneComponent.WIRE);
         machine.getModuleHandler().setStackInSlot(redstoneModuleSlot, createRedstoneModule(
-                helper.getLevel().registryAccess(), circuitWithSensingEdgeWire));
+                helper.getLevel().registryAccess(), circuitWithWestRepeater));
         RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), machinePos, machine);
-        if (getEdgeSignal(machine, redstoneModuleSlot, Direction.NORTH) == 0 ||
-                machine.getModuleData(northIoSlot, frontChannel) != 0) {
-            helper.fail("An INPUT sensing face should not emit the detector signal even when its edge is wired");
-            return;
-        }
+        helper.runAfterDelay(3, () -> {
+            if (machine.getModuleData(westIoSlot, frontChannel) == 0 ||
+                    machine.getModuleData(northIoSlot, frontChannel) != 0) {
+                helper.fail("A west-facing boundary repeater should intentionally route the detector signal to the " +
+                        "west OUTPUT IO, while the north INPUT face remains silent");
+                return;
+            }
 
-        northIo = machine.getModuleHandler().getStackInSlot(northIoSlot).copy();
-        IoModuleItem.setFaceMode(northIo, RelativeSide.FRONT, IoModuleItem.FaceMode.OPEN);
-        machine.getModuleHandler().setStackInSlot(northIoSlot, northIo);
-        RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), machinePos, machine);
-        if (machine.getModuleData(northIoSlot, frontChannel) == 0 ||
-                machine.getModuleData(westIoSlot, frontChannel) == 0) {
-            helper.fail("OPEN permits ordinary circuit wiring to route the detector signal back to the sensing face");
-            return;
-        }
-        helper.succeed();
+            ItemStack openNorthIo = machine.getModuleHandler().getStackInSlot(northIoSlot).copy();
+            IoModuleItem.setFaceMode(openNorthIo, RelativeSide.FRONT, IoModuleItem.FaceMode.OPEN);
+            machine.getModuleHandler().setStackInSlot(northIoSlot, openNorthIo);
+            RedstoneCircuit circuitWithNorthRepeater = RedstoneCircuit.fromStack(
+                    machine.getModuleHandler().getStackInSlot(redstoneModuleSlot), helper.getLevel().registryAccess());
+            circuitWithNorthRepeater.setComponent(northEdgeWireSlot, RedstoneComponent.REPEATER);
+            circuitWithNorthRepeater.setRotation(northEdgeWireSlot, 0);
+            machine.getModuleHandler().setStackInSlot(redstoneModuleSlot, createRedstoneModule(
+                    helper.getLevel().registryAccess(), circuitWithNorthRepeater));
+            RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), machinePos, machine);
+            helper.runAfterDelay(3, () -> {
+                if (machine.getModuleData(northIoSlot, frontChannel) == 0 ||
+                        machine.getModuleData(westIoSlot, frontChannel) == 0) {
+                    helper.fail("Directional repeaters should route the detector signal through both OPEN output " +
+                            "faces intentionally; north edge=" + getEdgeSignal(machine, redstoneModuleSlot,
+                            Direction.NORTH) + ", west edge=" + getEdgeSignal(machine, redstoneModuleSlot,
+                            Direction.WEST) + ", north IO=" + machine.getModuleData(northIoSlot, frontChannel) +
+                            ", west IO=" + machine.getModuleData(westIoSlot, frontChannel));
+                    return;
+                }
+                helper.succeed();
+            });
+        });
     }
 
     private static MachineFrameworkBlockEntity createMachine(GameTestHelper helper) {

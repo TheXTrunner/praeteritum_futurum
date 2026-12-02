@@ -3,6 +3,7 @@ package com.thextrunner.praeteritum_futurum.screen;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.math.Axis;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
+import com.thextrunner.praeteritum_futurum.client.RedstoneKeyMappings;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.redstone.RedstoneCircuit;
@@ -111,7 +112,7 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen {
     /** When true, clicks configure components instead of interacting with items. */
     private boolean configMode = false;
 
-    /** Button for toggling Config Mode, kept as a reference to update its message. */
+    /** Compact button for toggling persistent Config Mode. */
     private Button configModeButton;
 
     private int editingSignalSourceSlot = -1;
@@ -132,46 +133,37 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen {
     protected void init() {
         super.init();
 
-        // Add Config Mode toggle button next to the Back button
+        // Keep the persistent Config Mode toggle compact in the title row.
         this.configModeButton = Button.builder(
-                Component.literal("Config Mode: OFF"), button -> {
-                    if (this.minecraft != null && this.minecraft.player != null) {
-                        this.minecraft.player.playNotifySound(
-                                net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK.value(),
-                                net.minecraft.sounds.SoundSource.PLAYERS,
-                                0.5F,
-                                1.0F
-                        );
-                    }
-                    this.configMode = !this.configMode;
-                    if (!this.configMode) {
-                        editingSignalSourceSlot = -1;
-                        draggingSignalSourceSlider = false;
-                    }
-                    button.setMessage(Component.literal("Config Mode: " + (this.configMode ? "ON" : "OFF")));
-                })
-                .bounds(this.leftPos + 60, this.topPos - 22, 110, 20)
+                Component.empty(), button -> toggleConfigMode())
+                .bounds(this.leftPos + this.imageWidth - 17, this.topPos + 5, 10, 10)
                 .build();
 
         this.addRenderableWidget(this.configModeButton);
     }
 
     /**
-     * Intercepts mouse clicks when Config Mode is enabled.
-     * In Config Mode, all clicks on grid slots send configuration packets instead of
-     * performing vanilla inventory actions (which would pick up the item).
+     * Intercepts mouse clicks in Config Mode or while the configure key is held.
+     * Config Mode captures all grid clicks; the held key only captures clicks that perform
+     * a component configuration action, leaving other clicks as normal inventory actions.
      * - Left-click (button 0): Toggle lever/comparator mode, cycle repeater delay, press button
      * - Right-click (button 1): Rotate components, torches, cycle lever attachment
+     * - Block Detector: Left-click sets or clears its target; right-click switches sensing side
      */
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == 0 && configModeButton != null && configModeButton.isMouseOver(mouseX, mouseY)) {
+            toggleConfigMode();
+            return true;
+        }
+
         if (editingSignalSourceSlot >= 0) {
             handleSignalSourceEditorClick(mouseX, mouseY, button);
             return true;
         }
 
-        // In Config Mode, intercept all clicks on grid slots
-        if (this.configMode) {
+        boolean configureKeyDown = RedstoneKeyMappings.isConfigureComponentDown();
+        if (this.configMode || configureKeyDown) {
             int gridStartX = leftPos + 8;
             int gridStartY = topPos + 18;
 
@@ -188,24 +180,27 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen {
                         RedstoneComponent component = state.getComponent(slotIndex);
                         if (component != null) {
                             if (component == RedstoneComponent.BLOCK_DETECTOR) {
-                                if (button == 0 && isBlockDetectorSideBadgeHovered(mouseX, mouseY, x, y, slotIndex)) {
+                                if (button == 1 && getBlockDetectorLinkedIoEdges(slotIndex).size() > 1) {
                                     PacketDistributor.sendToServer(new ServerboundRedstoneConfigPacket(
                                             menu.getSlotIndexInMachine(), slotIndex,
                                             ServerboundRedstoneConfigPacket.ACTION_CYCLE_BLOCK_DETECTOR_SENSING_SIDE,
                                             menu.getBlockPos()));
+                                    return true;
                                 } else if (button == 0 && menu.getCarried().getItem() instanceof BlockItem blockItem) {
                                     String targetId = BuiltInRegistries.BLOCK.getKey(blockItem.getBlock()).toString();
                                     PacketDistributor.sendToServer(new ServerboundRedstoneConfigPacket(
                                             menu.getSlotIndexInMachine(), slotIndex,
                                             ServerboundRedstoneConfigPacket.ACTION_SET_BLOCK_DETECTOR_TARGET,
                                             -1, targetId, menu.getBlockPos()));
-                                } else if (button == 1) {
+                                    return true;
+                                } else if (button == 0 && menu.getCarried().isEmpty()) {
                                     PacketDistributor.sendToServer(new ServerboundRedstoneConfigPacket(
                                             menu.getSlotIndexInMachine(), slotIndex,
                                             ServerboundRedstoneConfigPacket.ACTION_SET_BLOCK_DETECTOR_TARGET,
                                             -1, "", menu.getBlockPos()));
+                                    return true;
                                 }
-                                return true;
+                                if (this.configMode) return true;
                             }
 
                             if (component == RedstoneComponent.SIGNAL_SOURCE && button == 0) {
@@ -256,15 +251,32 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen {
                                 // Consume the click — don't let it reach the inventory
                                 return true;
                             }
+                            if (this.configMode) return true;
                         }
                     }
                     // Consume the click even if no action — prevent item interaction in Config Mode
-                    return true;
+                    if (this.configMode) return true;
                 }
             }
         }
 
         return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    private void toggleConfigMode() {
+        if (this.minecraft != null && this.minecraft.player != null) {
+            this.minecraft.player.playNotifySound(
+                    net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK.value(),
+                    net.minecraft.sounds.SoundSource.PLAYERS,
+                    0.5F,
+                    1.0F
+            );
+        }
+        this.configMode = !this.configMode;
+        if (!this.configMode) {
+            editingSignalSourceSlot = -1;
+            draggingSignalSourceSlider = false;
+        }
     }
 
     @Override
@@ -369,31 +381,52 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen {
 
     @Override
     public void render(@NotNull GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+        boolean configureKeyDown = RedstoneKeyMappings.isConfigureComponentDown();
+        if (configModeButton != null) {
+            configModeButton.setFGColor(configMode || configureKeyDown ? 0xFF66FF66 : 0xFFAAAAAA);
+        }
         renderBackground(guiGraphics, mouseX, mouseY, partialTick);
         super.render(guiGraphics, mouseX, mouseY, partialTick);
 
         // Render redstone-specific overlays ON TOP of everything
         if (menu.getModuleStack().getItem() instanceof RedstoneModuleItem) {
             renderRedstoneOverlays(guiGraphics);
+            renderConfigureIndicator(guiGraphics, configureKeyDown);
             // Render custom tooltips instead of vanilla item tooltips for grid slots
             renderRedstoneTooltips(guiGraphics, mouseX, mouseY);
         }
 
         if (configModeButton != null && configModeButton.isMouseOver(mouseX, mouseY)) {
             guiGraphics.renderComponentTooltip(this.font, List.of(
-                    Component.literal("Redstone Config Mode").withStyle(ChatFormatting.AQUA),
-                    Component.literal(configMode ? "ON — configure components" : "OFF — manage items")
-                            .withStyle(configMode ? ChatFormatting.GREEN : ChatFormatting.GRAY),
-                    Component.literal(configMode
-                            ? "Grid clicks change component settings; items cannot be moved."
-                            : "Grid clicks use normal inventory behavior." ).withStyle(ChatFormatting.GRAY),
-                    Component.literal("Click to switch modes").withStyle(ChatFormatting.GOLD)
+                    Component.translatable("screen.praeteritum_futurum.redstone.configure_button_title")
+                            .withStyle(ChatFormatting.AQUA),
+                    Component.translatable(configMode
+                                    ? "screen.praeteritum_futurum.redstone.configure_button_mode_active"
+                                    : configureKeyDown
+                                    ? "screen.praeteritum_futurum.redstone.configure_button_key_active"
+                                    : "screen.praeteritum_futurum.redstone.configure_button_inactive")
+                            .withStyle(configMode || configureKeyDown ? ChatFormatting.GREEN : ChatFormatting.GRAY),
+                    Component.translatable("screen.praeteritum_futurum.redstone.configure_key_tooltip",
+                            RedstoneKeyMappings.CONFIGURE_COMPONENT.get().getTranslatedKeyMessage())
+                            .withStyle(ChatFormatting.GRAY),
+                    Component.translatable("screen.praeteritum_futurum.redstone.configure_button_toggle")
+                            .withStyle(ChatFormatting.GOLD)
             ), mouseX, mouseY);
         }
 
         if (editingSignalSourceSlot >= 0) {
             renderSignalSourceEditor(guiGraphics, mouseX, mouseY);
         }
+    }
+
+    private void renderConfigureIndicator(GuiGraphics guiGraphics, boolean configureKeyDown) {
+        if (configModeButton == null) return;
+
+        int x = configModeButton.getX() + 2;
+        int y = configModeButton.getY() + 2;
+        int lightColor = configMode ? 0xFFFFC857 : configureKeyDown ? 0xFF66FF66 : 0xFF555555;
+        guiGraphics.fill(x, y, x + 6, y + 6, 0xFF202020);
+        guiGraphics.fill(x + 1, y + 1, x + 5, y + 5, lightColor);
     }
 
     /**
@@ -833,48 +866,7 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen {
         guiGraphics.pose().translate(0, 0, 200);
         guiGraphics.fill(x + 12, y + 2, x + 15, y + 5,
                 state.isBlockDetectorPowered(slotIndex) ? 0xFF55FF55 : 0xFF555555);
-        String sensingSideLabel = getBlockDetectorSensingSideBadgeLabel(slotIndex, state);
-        if (!sensingSideLabel.isEmpty()) {
-            int badgeColor = state.getBlockDetectorSensingSide(slotIndex) ==
-                    RedstoneCircuit.BLOCK_DETECTOR_SIDE_LEGACY_AUTO ? 0xFF8A6427 : 0xFF202020;
-            guiGraphics.fill(x + 1, y + 8, x + 9, y + 16, badgeColor);
-            guiGraphics.fill(x + 1, y + 8, x + 9, y + 9, 0xFFAAAAAA);
-            guiGraphics.pose().pushPose();
-            guiGraphics.pose().translate(x + 1.0f, y + 8.0f, 1.0f);
-            guiGraphics.pose().scale(0.67f, 0.67f, 1.0f);
-            guiGraphics.drawCenteredString(font, sensingSideLabel, 6, 1, 0xFFFFFFFF);
-            guiGraphics.pose().popPose();
-        }
         guiGraphics.pose().popPose();
-    }
-
-    private String getBlockDetectorSensingSideBadgeLabel(int slotIndex, RedstoneCircuitState state) {
-        List<Direction> linkedIoEdges = getBlockDetectorLinkedIoEdges(slotIndex);
-        if (linkedIoEdges.isEmpty()) return "";
-        if (linkedIoEdges.size() == 1) return getDirectionLetter(linkedIoEdges.getFirst());
-
-        int side = state.getBlockDetectorSensingSide(slotIndex);
-        if (side == RedstoneCircuit.BLOCK_DETECTOR_SIDE_LEGACY_AUTO) return "*";
-        if (side == RedstoneCircuit.BLOCK_DETECTOR_SIDE_UNSELECTED) return "?";
-        Direction selectedDirection = RedstoneCircuit.getBlockDetectorSideDirection(side);
-        return linkedIoEdges.contains(selectedDirection) ? getDirectionLetter(selectedDirection) : "!";
-    }
-
-    private static String getDirectionLetter(Direction direction) {
-        return switch (direction) {
-            case NORTH -> "N";
-            case EAST -> "E";
-            case SOUTH -> "S";
-            case WEST -> "W";
-            default -> "?";
-        };
-    }
-
-    private boolean isBlockDetectorSideBadgeHovered(double mouseX, double mouseY, int slotX, int slotY,
-                                                     int slotIndex) {
-        return getBlockDetectorLinkedIoEdges(slotIndex).size() > 1 &&
-                mouseX >= slotX + 1 && mouseX < slotX + 9 &&
-                mouseY >= slotY + 8 && mouseY < slotY + 16;
     }
 
     private List<Direction> getBlockDetectorLinkedIoEdges(int detectorSlot) {
@@ -1100,10 +1092,10 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen {
                         tooltipLines.add(Component.literal("Match: ").withStyle(ChatFormatting.GRAY)
                                 .append(Component.literal(matched ? "Yes" : "No")
                                         .withStyle(matched ? ChatFormatting.GREEN : ChatFormatting.DARK_GRAY)));
-                        tooltipLines.add(Component.literal("Config Mode: hold a block and left-click to set; right-click to clear")
+                        tooltipLines.add(Component.literal("Config Mode: hold a block and left-click to set; empty cursor left-click to clear")
                                 .withStyle(ChatFormatting.DARK_GRAY));
                         if (linkedIoEdges.size() > 1) {
-                            tooltipLines.add(Component.literal("Click the small direction badge to cycle sensing sides")
+                            tooltipLines.add(Component.literal("Right-click anywhere to switch sensing side")
                                 .withStyle(ChatFormatting.DARK_GRAY));
                         }
                     }

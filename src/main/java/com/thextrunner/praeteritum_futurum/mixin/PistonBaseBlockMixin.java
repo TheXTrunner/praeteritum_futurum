@@ -190,8 +190,7 @@ public abstract class PistonBaseBlockMixin extends DirectionalBlock {
         for (int j2 = list3.size() - 1; j2 >= 0; --j2) {
             BlockPos blockPos32 = list3.get(j2);
             BlockState blockState22 = world.getBlockState(blockPos32);
-            BlockEntity blockEntity = blockState22.hasBlockEntity() ? world.getBlockEntity(blockPos32) : null;
-            mte_dropResources(world, blockState22, blockPos32, blockEntity);
+            mte_dropResources(world, blockState22, blockPos32);
             world.setBlock(blockPos32, Blocks.AIR.defaultBlockState(), 18);
             world.gameEvent(GameEvent.BLOCK_DESTROY, blockPos32, GameEvent.Context.of(blockState22));
             if (!blockState22.is(BlockTags.FIRE)) {
@@ -394,7 +393,7 @@ public abstract class PistonBaseBlockMixin extends DirectionalBlock {
      * Uses the vanilla Block.popResource to drop the block item.
      */
     @Unique
-    private static void mte_dropResources(Level world, BlockState state, BlockPos pos, @org.jetbrains.annotations.Nullable BlockEntity blockEntity) {
+    private static void mte_dropResources(Level world, BlockState state, BlockPos pos) {
         Block.popResource(world, pos, state.getBlock().getCloneItemStack(world, pos, state));
     }
 

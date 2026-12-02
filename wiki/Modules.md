@@ -74,7 +74,7 @@ The Block Manipulator places blocks from adjacent Inventory Modules and breaks w
 
 ## Redstone Module
 
-The Redstone Module provides a 9-by-6 circuit grid with vanilla-inspired components, timed behavior, and signal connections to the world through I/O Modules. See [[Redstone]] for component behavior, Config Mode controls, I/O signal routing, and known limits.
+The Redstone Module provides a 9-by-6 circuit grid with vanilla-inspired components, timed behavior, and signal connections to the world through I/O Modules. Hold the rebindable Configure Redstone Component key (Left Alt by default) for quick configuration, or click the small `C` button beside the inventory label to keep Config Mode on. See [[Redstone]] for component behavior, controls, I/O signal routing, and known limits.
 
 ## Redstone Control
 

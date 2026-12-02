@@ -11,6 +11,7 @@ All notable changes to Praeteritum Futurum will be documented in this file.
 - **Block Manipulator engine** for automated block placement and Silk Touch-style breaking, with dedicated handling for supported special blocks and configurable inventory pools; collected spawners and trial spawners can be placed by Survival players with their data intact
 - **Block Manipulator redstone pulse control** for one-shot activation, regardless of whether the module is set to place or break blocks
 - **Experimental Block Detector component** for Redstone Modules, which detects configured block types through adjacent I/O Modules and sends its signal inward into the circuit without powering the I/O face it senses. Corner detectors can select one sensing side; this prototype is still in development and feedback is welcome
+- **Redstone component quick configuration** with a rebindable hold-to-configure key, defaulting to Left Alt, and a compact Config Mode toggle with an active indicator
 - **Filter Module support for Ejection routes**, filtering source items and returned items routed into CATCH inventories
 - **Piston movement support for the Machine Framework only**, preserving machine data through pushes and sticky retractions while aborting unsupported mixed block-entity moves
 
@@ -22,6 +23,7 @@ All notable changes to Praeteritum Futurum will be documented in this file.
 ### Fixed
 - **Redstone Module world-input routing** no longer broadcasts the machine-wide strongest input to every circuit edge. Each Redstone Module now reads only directly adjacent I/O Modules and routes their configured world inputs to the matching grid-side circuit edge; the former shared-bus behavior was an old implementation artifact.
 - **Redstone Module shared walls** now distinguish weak and strong power like a vanilla one-block wall, so weak dust power cannot propagate directly into neighboring dust.
+- **Redstone Module I/O input and feedback** routes strong/direct world signals through the matching edge of an adjacent I/O Module, where they can power edge dust just like strong power crossing between Redstone Modules. For output, boundary dust alone no longer propagates through the I/O Module; use a directional repeater, comparator, or other strong boundary output to deliberately send a signal outside. Powered buttons and levers attached to the I/O face still provide strong input, and the per-face echo guard remains in effect.
 
 ## [0.2.2] - 2026-11-28
 

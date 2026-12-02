@@ -20,8 +20,8 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.RepeaterBlock;
 import net.minecraft.world.level.block.RedStoneWireBlock;
+import net.minecraft.world.level.block.RepeaterBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.piston.PistonMovingBlockEntity;
@@ -51,6 +51,7 @@ public final class RedstonePistonGameTests {
         RedstoneCircuit circuit = new RedstoneCircuit();
         int button = slot(RedstoneCircuit.GRID_WIDTH - 1, 3);
         circuit.setComponent(button, RedstoneComponent.BUTTON);
+        circuit.getSlotData(button).buttonRotation = 1;
         circuit.pressButton(button, helper.getLevel().getGameTime());
         machine.getModuleHandler().setStackInSlot(0,
                 createRedstoneModule(helper, circuit));
@@ -93,6 +94,7 @@ public final class RedstonePistonGameTests {
         RedstoneCircuit circuit = new RedstoneCircuit();
         int lever = slot(RedstoneCircuit.GRID_WIDTH - 1, 3);
         circuit.setComponent(lever, RedstoneComponent.LEVER);
+        circuit.getSlotData(lever).leverRotation = 1;
         circuit.setLeverState(lever, true);
         machine.getModuleHandler().setStackInSlot(0,
                 createRedstoneModule(helper, circuit));
@@ -206,7 +208,11 @@ public final class RedstonePistonGameTests {
                 .setValue(PistonBaseBlock.FACING, Direction.EAST));
 
         RedstoneCircuit circuit = new RedstoneCircuit();
-        circuit.setComponent(slot(RedstoneCircuit.GRID_WIDTH - 1, 3), RedstoneComponent.REDSTONE_BLOCK);
+        int source = slot(RedstoneCircuit.GRID_WIDTH - 2, 3);
+        int outputRepeater = slot(RedstoneCircuit.GRID_WIDTH - 1, 3);
+        circuit.setComponent(source, RedstoneComponent.REDSTONE_BLOCK);
+        circuit.setComponent(outputRepeater, RedstoneComponent.REPEATER);
+        circuit.setRotation(outputRepeater, 1);
         machine.getModuleHandler().setStackInSlot(0, createRedstoneModule(helper, circuit));
         ItemStack ioStack = createIoModule();
         IoModuleItem.setFaceMode(ioStack, RelativeSide.FRONT, IoModuleItem.FaceMode.OPEN);
@@ -240,7 +246,9 @@ public final class RedstonePistonGameTests {
                 .setValue(PistonBaseBlock.FACING, Direction.EAST), 3);
         RedstoneCircuit circuit = new RedstoneCircuit();
         int source = slot(RedstoneCircuit.GRID_WIDTH - 1, 3);
-        circuit.setComponent(source, RedstoneComponent.REDSTONE_BLOCK);
+        circuit.setComponent(source, RedstoneComponent.LEVER);
+        circuit.getSlotData(source).leverRotation = 1;
+        circuit.setLeverState(source, true);
         machine.getModuleHandler().setStackInSlot(0, createRedstoneModule(helper, circuit));
         ItemStack ioStack = createIoModule();
         IoModuleItem.setFaceMode(ioStack, RelativeSide.FRONT, IoModuleItem.FaceMode.OUTPUT);
@@ -317,7 +325,7 @@ public final class RedstonePistonGameTests {
                 helper.getLevel().registryAccess());
         if (!redstoneModule.is(ModItems.REDSTONE_MODULE.get())
                 || restoredCircuit.getComponent(slot(RedstoneCircuit.GRID_WIDTH - 1, 3))
-                != RedstoneComponent.REDSTONE_BLOCK
+                != RedstoneComponent.LEVER
                 || !ioModule.is(ModItems.IO_MODULE.get())
                 || !(ioModule.getItem() instanceof IoModuleItem io)
                 || io.getFaceModes(ioModule).get(RelativeSide.FRONT) != IoModuleItem.FaceMode.OUTPUT
@@ -349,6 +357,10 @@ public final class RedstonePistonGameTests {
                 .setValue(PistonBaseBlock.FACING, Direction.EAST));
         helper.setBlock(SELF_POWERED_PISTON_POS.below(), Blocks.STONE);
         helper.setBlock(SELF_POWERED_DESTINATION_POS.below(), Blocks.STONE);
+        BlockPos repeaterPos = SELF_POWERED_PISTON_POS.north();
+        helper.setBlock(repeaterPos.below(), Blocks.STONE);
+        helper.setBlock(repeaterPos, Blocks.REPEATER.defaultBlockState()
+                .setValue(RepeaterBlock.FACING, Direction.NORTH));
         BlockPos[] wirePositions = {
                 SELF_POWERED_MACHINE_POS.north(),
                 SELF_POWERED_MACHINE_POS.north(2),
@@ -360,12 +372,16 @@ public final class RedstonePistonGameTests {
             helper.setBlock(wirePos.below(), Blocks.STONE);
             helper.setBlock(wirePos, Blocks.REDSTONE_WIRE);
         }
-        BlockPos repeaterPos = SELF_POWERED_PISTON_POS.north();
-        helper.setBlock(repeaterPos.below(), Blocks.STONE);
 
         RedstoneCircuit circuit = new RedstoneCircuit();
         int source = slot(RedstoneCircuit.GRID_WIDTH - 1, 3);
         circuit.setComponent(source, pulse ? RedstoneComponent.BUTTON : RedstoneComponent.LEVER);
+        if (pulse) {
+            circuit.getSlotData(source).buttonRotation = 1;
+        } else {
+            circuit.getSlotData(source).leverRotation = 1;
+            circuit.setLeverState(source, true);
+        }
         ItemStack redstoneModuleStack = createRedstoneModule(helper, circuit);
         machine.getModuleHandler().setStackInSlot(0, redstoneModuleStack);
         ItemStack ioStack = createIoModule();
@@ -376,8 +392,6 @@ public final class RedstonePistonGameTests {
 
         RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), helper.absolutePos(SELF_POWERED_MACHINE_POS),
                 machine);
-        helper.setBlock(repeaterPos, Blocks.REPEATER.defaultBlockState()
-                .setValue(RepeaterBlock.FACING, Direction.NORTH));
 
         RedstoneCircuit activeCircuit = RedstoneCircuit.fromStack(redstoneModuleStack,
                 helper.getLevel().registryAccess());

@@ -33,8 +33,6 @@ import net.minecraft.nbt.StringTag;
 public class RedstoneCircuitState {
 
     public static final int GRID_SIZE = RedstoneCircuit.GRID_SIZE; // 54 slots
-    public static final int GRID_WIDTH = RedstoneCircuit.GRID_WIDTH; // 9 columns
-    public static final int GRID_HEIGHT = RedstoneCircuit.GRID_HEIGHT; // 6 rows
 
     /** RedstoneComponent ID per grid slot; -1 means the slot is empty. */
     private final int[] componentIds = new int[GRID_SIZE];
@@ -283,14 +281,6 @@ public class RedstoneCircuitState {
     /** Kept for callers using the former direction-derived accessor. */
     public int getInputStrength(int slotIndex, int rotation) {
         return getInputStrength(slotIndex);
-    }
-
-    /**
-     * Returns true if the slot is empty.
-     */
-    public boolean isEmpty(int slotIndex) {
-        if (slotIndex < 0 || slotIndex >= GRID_SIZE) return true;
-        return componentIds[slotIndex] < 0;
     }
 
     /**

@@ -72,6 +72,18 @@ public class ModLanguageProvider extends LanguageProvider {
         add("tag.item.praeteritum_futurum.logistics_modules", "Logistics Modules");
         add("tag.block.praeteritum_futurum.salvage_blocks", "Salvage Blocks");
 
+        // Key mappings and Redstone Module controls
+        add("key.categories.praeteritum_futurum", "Praeteritum Futurum");
+        add("key.praeteritum_futurum.configure_redstone_component", "Configure Redstone Component");
+        add("screen.praeteritum_futurum.redstone.configure_button_title", "Configure components");
+        add("screen.praeteritum_futurum.redstone.configure_button_mode_active", "Active (Config Mode)");
+        add("screen.praeteritum_futurum.redstone.configure_button_key_active", "Active (key held)");
+        add("screen.praeteritum_futurum.redstone.configure_button_inactive", "Inactive");
+        add("screen.praeteritum_futurum.redstone.configure_key_tooltip",
+                "Hold %s to configure for one click.");
+        add("screen.praeteritum_futurum.redstone.configure_button_toggle",
+                "Click the C button to toggle persistent Config Mode.");
+
         // Tooltips
         add("tooltip.praeteritum_futurum.configured", "Configured");
         add("tooltip.praeteritum_futurum.contents_saved", "Contents saved");
