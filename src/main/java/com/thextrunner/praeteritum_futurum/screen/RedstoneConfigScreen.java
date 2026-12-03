@@ -23,6 +23,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
@@ -961,142 +962,126 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen {
 
                     // Line 1: Component name with color based on component type
                     ChatFormatting nameColor = getComponentChatFormatting(component);
-                    tooltipLines.add(Component.literal(component.getDisplayName()).withStyle(nameColor));
+                    tooltipLines.add(Component.translatable("screen.praeteritum_futurum.redstone.component." +
+                            component.name().toLowerCase(java.util.Locale.ROOT)).withStyle(nameColor));
 
                     // Line 2: Rotation direction (for directional components)
                     if (component == RedstoneComponent.REPEATER || component == RedstoneComponent.COMPARATOR) {
                         int rotation = state.getRotation(slotIndex);
-                        String direction = getDirectionName(rotation);
-                        tooltipLines.add(Component.literal("Facing: ").withStyle(ChatFormatting.GRAY)
-                                .append(Component.literal(direction).withStyle(ChatFormatting.WHITE)));
+                        tooltipLines.add(redstoneTooltip("facing", getDirectionName(rotation))
+                                .withStyle(ChatFormatting.GRAY));
                     } else if (component == RedstoneComponent.TORCH) {
                         int torchRot = state.getTorchRotation(slotIndex);
                         if (torchRot == 4) {
-                            tooltipLines.add(Component.literal("State: ").withStyle(ChatFormatting.GRAY)
-                                    .append(Component.literal("Standing (no wall)").withStyle(ChatFormatting.WHITE)));
+                            tooltipLines.add(redstoneTooltip("state", redstoneTooltip("standing"))
+                                    .withStyle(ChatFormatting.GRAY));
                         } else {
-                            String direction = getDirectionName(torchRot);
+                            Component direction = getDirectionName(torchRot);
                             // Check if the torch is attached to a border wall
                             int tx = slotIndex % RedstoneCircuit.GRID_WIDTH;
                             int ty = slotIndex / RedstoneCircuit.GRID_WIDTH;
                             boolean isBorder = (torchRot == 0 && ty == 0) || (torchRot == 2 && ty == RedstoneCircuit.GRID_HEIGHT - 1) ||
                                               (torchRot == 1 && tx == RedstoneCircuit.GRID_WIDTH - 1) || (torchRot == 3 && tx == 0);
                             if (isBorder) {
-                                tooltipLines.add(Component.literal("Attached: ").withStyle(ChatFormatting.GRAY)
-                                        .append(Component.literal(direction + " (border)").withStyle(ChatFormatting.WHITE)));
+                                tooltipLines.add(redstoneTooltip("attached_border", direction)
+                                        .withStyle(ChatFormatting.GRAY));
                             } else {
-                                tooltipLines.add(Component.literal("Attached: ").withStyle(ChatFormatting.GRAY)
-                                        .append(Component.literal(direction).withStyle(ChatFormatting.WHITE)));
+                                tooltipLines.add(redstoneTooltip("attached", direction).withStyle(ChatFormatting.GRAY));
                             }
                         }
-                        tooltipLines.add(Component.literal("(Config Mode: Right-click to rotate)").withStyle(ChatFormatting.DARK_GRAY));
+                        tooltipLines.add(redstoneTooltip("torch_rotate_hint").withStyle(ChatFormatting.DARK_GRAY));
                     } else if (component == RedstoneComponent.OBSERVER) {
                         int rotation = state.getRotation(slotIndex);
-                        tooltipLines.add(Component.literal("Watches: ").withStyle(ChatFormatting.GRAY)
-                                .append(Component.literal(getDirectionName(rotation)).withStyle(ChatFormatting.WHITE)));
-                        tooltipLines.add(Component.literal("Output: ").withStyle(ChatFormatting.GRAY)
-                                .append(Component.literal(getDirectionName((rotation + 2) % 4))
-                                        .withStyle(ChatFormatting.WHITE)));
-                        tooltipLines.add(Component.literal("(Config Mode: Right-click to rotate)")
-                                .withStyle(ChatFormatting.DARK_GRAY));
+                        tooltipLines.add(redstoneTooltip("observer_watches", getDirectionName(rotation))
+                                .withStyle(ChatFormatting.GRAY));
+                        tooltipLines.add(redstoneTooltip("observer_output", getDirectionName((rotation + 2) % 4))
+                                .withStyle(ChatFormatting.GRAY));
+                        tooltipLines.add(redstoneTooltip("observer_rotate_hint").withStyle(ChatFormatting.DARK_GRAY));
                     } else if (component == RedstoneComponent.LEVER) {
                         int leverRot = state.getLeverRotation(slotIndex);
                         if (leverRot == 4) {
-                            tooltipLines.add(Component.literal("Attachment: ").withStyle(ChatFormatting.GRAY)
-                                    .append(Component.literal("Standing (no wall)").withStyle(ChatFormatting.WHITE)));
+                            tooltipLines.add(redstoneTooltip("attachment", redstoneTooltip("standing"))
+                                    .withStyle(ChatFormatting.GRAY));
                         } else {
-                            String direction = getDirectionName(leverRot);
+                            Component direction = getDirectionName(leverRot);
                             // Check if the lever is attached to a border wall
                             int tx = slotIndex % RedstoneCircuit.GRID_WIDTH;
                             int ty = slotIndex / RedstoneCircuit.GRID_WIDTH;
                             boolean isBorder = (leverRot == 0 && ty == 0) || (leverRot == 2 && ty == RedstoneCircuit.GRID_HEIGHT - 1) ||
                                               (leverRot == 1 && tx == RedstoneCircuit.GRID_WIDTH - 1) || (leverRot == 3 && tx == 0);
                             if (isBorder) {
-                                tooltipLines.add(Component.literal("Attachment: ").withStyle(ChatFormatting.GRAY)
-                                        .append(Component.literal(direction + " (border)").withStyle(ChatFormatting.WHITE)));
+                                tooltipLines.add(redstoneTooltip("attachment_border", direction)
+                                        .withStyle(ChatFormatting.GRAY));
                             } else {
-                                tooltipLines.add(Component.literal("Attachment: ").withStyle(ChatFormatting.GRAY)
-                                        .append(Component.literal(direction).withStyle(ChatFormatting.WHITE)));
+                                tooltipLines.add(redstoneTooltip("attachment", direction)
+                                        .withStyle(ChatFormatting.GRAY));
                             }
                         }
-                        tooltipLines.add(Component.literal("(Config Mode: Left-click toggle, Right-click cycle attachment)").withStyle(ChatFormatting.DARK_GRAY));
+                        tooltipLines.add(redstoneTooltip("lever_config_hint").withStyle(ChatFormatting.DARK_GRAY));
                     } else if (component == RedstoneComponent.BUTTON) {
                         int duration = state.getButtonDurationGameTicks(slotIndex);
-                        tooltipLines.add(Component.literal("Pulse: ").withStyle(ChatFormatting.GRAY)
-                                .append(Component.literal(duration + " game ticks (" + duration / 2 + " redstone ticks)")
-                                        .withStyle(ChatFormatting.WHITE)));
+                        tooltipLines.add(redstoneTooltip("button_pulse", duration, duration / 2)
+                                .withStyle(ChatFormatting.GRAY));
                         int buttonRot = state.getButtonRotation(slotIndex);
                         if (buttonRot == 4) {
-                            tooltipLines.add(Component.literal("Attachment: ").withStyle(ChatFormatting.GRAY)
-                                    .append(Component.literal("Floor-perched").withStyle(ChatFormatting.WHITE)));
+                            tooltipLines.add(redstoneTooltip("button_floor_perched").withStyle(ChatFormatting.GRAY));
                         } else {
-                            String direction = getDirectionName(buttonRot);
+                            Component direction = getDirectionName(buttonRot);
                             int tx = slotIndex % RedstoneCircuit.GRID_WIDTH;
                             int ty = slotIndex / RedstoneCircuit.GRID_WIDTH;
                             boolean isBorder = (buttonRot == 0 && ty == 0) ||
                                     (buttonRot == 2 && ty == RedstoneCircuit.GRID_HEIGHT - 1) ||
                                     (buttonRot == 1 && tx == RedstoneCircuit.GRID_WIDTH - 1) ||
                                     (buttonRot == 3 && tx == 0);
-                            tooltipLines.add(Component.literal("Attachment: ").withStyle(ChatFormatting.GRAY)
-                                    .append(Component.literal(direction + (isBorder ? " (border)" : ""))
-                                            .withStyle(ChatFormatting.WHITE)));
+                            tooltipLines.add(redstoneTooltip(isBorder ? "attachment_border" : "attachment", direction)
+                                    .withStyle(ChatFormatting.GRAY));
                         }
-                        tooltipLines.add(Component.literal("(Config Mode: Left-click press, Right-click cycle attachment)")
-                                .withStyle(ChatFormatting.DARK_GRAY));
+                        tooltipLines.add(redstoneTooltip("button_config_hint").withStyle(ChatFormatting.DARK_GRAY));
                     } else if (component == RedstoneComponent.SIGNAL_SOURCE) {
                         int configuredStrength = state.getSignalSourceStrength(slotIndex);
-                        tooltipLines.add(Component.literal("Configured output: ").withStyle(ChatFormatting.GRAY)
-                                .append(Component.literal(configuredStrength + " / 15")
-                                        .withStyle(configuredStrength > 0 ? ChatFormatting.AQUA : ChatFormatting.WHITE)));
-                        tooltipLines.add(Component.literal("Config Mode: Left-click to set strength")
-                                .withStyle(ChatFormatting.DARK_GRAY));
+                        tooltipLines.add(redstoneTooltip("configured_output", configuredStrength)
+                                .withStyle(configuredStrength > 0 ? ChatFormatting.AQUA : ChatFormatting.WHITE));
+                        tooltipLines.add(redstoneTooltip("signal_source_config_hint").withStyle(ChatFormatting.DARK_GRAY));
                     } else if (component == RedstoneComponent.BLOCK_DETECTOR) {
                         String targetId = state.getBlockDetectorTarget(slotIndex);
                         ResourceLocation id = ResourceLocation.tryParse(targetId);
                         var target = id == null ? null : BuiltInRegistries.BLOCK.getOptional(id).orElse(null);
-                        tooltipLines.add(Component.literal("Target: ").withStyle(ChatFormatting.GRAY)
-                                .append(target == null ? Component.literal("Not set") : target.getName())
-                                .withStyle(ChatFormatting.WHITE));
+                        tooltipLines.add(redstoneTooltip("target", target == null
+                                ? redstoneTooltip("not_set") : target.getName()).withStyle(ChatFormatting.GRAY));
                         List<Direction> linkedIoEdges = getBlockDetectorLinkedIoEdges(slotIndex);
                         int sensingSide = state.getBlockDetectorSensingSide(slotIndex);
                         if (linkedIoEdges.isEmpty()) {
-                            tooltipLines.add(Component.literal("Sensing side: No adjacent I/O Module")
-                                    .withStyle(ChatFormatting.DARK_GRAY));
+                            tooltipLines.add(redstoneTooltip("sensing_no_io").withStyle(ChatFormatting.DARK_GRAY));
                         } else if (linkedIoEdges.size() == 1) {
-                            tooltipLines.add(Component.literal("Sensing side: Automatic (" +
-                                    getDirectionName(RedstoneCircuit.getBlockDetectorSideIndex(linkedIoEdges.getFirst())) + ")")
+                            tooltipLines.add(redstoneTooltip("sensing_automatic",
+                                    getDirectionName(RedstoneCircuit.getBlockDetectorSideIndex(linkedIoEdges.getFirst())))
                                     .withStyle(ChatFormatting.GRAY));
                         } else if (sensingSide == RedstoneCircuit.BLOCK_DETECTOR_SIDE_LEGACY_AUTO) {
-                            tooltipLines.add(Component.literal("Sensing side: Either (existing setting)")
-                                    .withStyle(ChatFormatting.GOLD));
+                            tooltipLines.add(redstoneTooltip("sensing_either").withStyle(ChatFormatting.GOLD));
                         } else if (sensingSide == RedstoneCircuit.BLOCK_DETECTOR_SIDE_UNSELECTED &&
                                 linkedIoEdges.size() > 1) {
-                            tooltipLines.add(Component.literal("Sensing side: Choose a side")
-                                    .withStyle(ChatFormatting.YELLOW));
+                            tooltipLines.add(redstoneTooltip("sensing_choose").withStyle(ChatFormatting.YELLOW));
                         } else if (sensingSide >= 0) {
                             Direction selectedDirection = RedstoneCircuit.getBlockDetectorSideDirection(sensingSide);
                             boolean connected = linkedIoEdges.contains(selectedDirection);
-                            tooltipLines.add(Component.literal("Sensing side: ").withStyle(ChatFormatting.GRAY)
-                                    .append(Component.literal(getDirectionName(sensingSide) +
-                                            (connected ? "" : " (no adjacent I/O)"))
-                                            .withStyle(connected ? ChatFormatting.WHITE : ChatFormatting.YELLOW)));
+                            tooltipLines.add(redstoneTooltip(connected ? "sensing_side" : "sensing_disconnected",
+                                    getDirectionName(sensingSide))
+                                    .withStyle(connected ? ChatFormatting.GRAY : ChatFormatting.YELLOW));
                         } else {
                             List<Direction> boundaryDirections = RedstoneCircuit.getBlockDetectorBoundaryDirections(slotIndex);
                             if (!boundaryDirections.isEmpty()) {
-                                tooltipLines.add(Component.literal("Sensing side: Automatic (" +
-                                        getDirectionName(RedstoneCircuit.getBlockDetectorSideIndex(boundaryDirections.getFirst())) + ")")
+                                tooltipLines.add(redstoneTooltip("sensing_automatic",
+                                        getDirectionName(RedstoneCircuit.getBlockDetectorSideIndex(boundaryDirections.getFirst())))
                                         .withStyle(ChatFormatting.GRAY));
                             }
                         }
                         boolean matched = state.isBlockDetectorPowered(slotIndex);
-                        tooltipLines.add(Component.literal("Match: ").withStyle(ChatFormatting.GRAY)
-                                .append(Component.literal(matched ? "Yes" : "No")
-                                        .withStyle(matched ? ChatFormatting.GREEN : ChatFormatting.DARK_GRAY)));
-                        tooltipLines.add(Component.literal("Config Mode: hold a block and left-click to set; empty cursor left-click to clear")
-                                .withStyle(ChatFormatting.DARK_GRAY));
+                        tooltipLines.add(redstoneTooltip("match", redstoneTooltip(matched ? "yes" : "no"))
+                                .withStyle(matched ? ChatFormatting.GREEN : ChatFormatting.DARK_GRAY));
+                        tooltipLines.add(redstoneTooltip("block_detector_config_hint").withStyle(ChatFormatting.DARK_GRAY));
                         if (linkedIoEdges.size() > 1) {
-                            tooltipLines.add(Component.literal("Right-click anywhere to switch sensing side")
-                                .withStyle(ChatFormatting.DARK_GRAY));
+                            tooltipLines.add(redstoneTooltip("block_detector_switch_hint")
+                                    .withStyle(ChatFormatting.DARK_GRAY));
                         }
                     }
 
@@ -1104,91 +1089,84 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen {
                     int signalStrength = state.getSignalStrength(slotIndex);
                     if (component == RedstoneComponent.LEVER) {
                         boolean on = state.getLeverState(slotIndex);
-                        tooltipLines.add(Component.literal("State: ").withStyle(ChatFormatting.GRAY)
-                                .append(Component.literal(on ? "ON (15)" : "OFF (0)")
-                                        .withStyle(on ? ChatFormatting.GREEN : ChatFormatting.RED)));
+                        tooltipLines.add(redstoneTooltip("state", redstoneTooltip(on ? "on" : "off"))
+                                .withStyle(on ? ChatFormatting.GREEN : ChatFormatting.RED));
                     } else if (component == RedstoneComponent.BUTTON) {
                         boolean on = signalStrength > 0;
-                        tooltipLines.add(Component.literal("State: ").withStyle(ChatFormatting.GRAY)
-                                .append(Component.literal(on ? "PRESSED (15)" : "Released (0)")
-                                        .withStyle(on ? ChatFormatting.GREEN : ChatFormatting.RED)));
+                        tooltipLines.add(redstoneTooltip("state", redstoneTooltip(on ? "pressed" : "released"))
+                                .withStyle(on ? ChatFormatting.GREEN : ChatFormatting.RED));
                     } else if (component == RedstoneComponent.TORCH) {
                         // Torch is a NOT gate — show ON/OFF state
                         int torchRot = state.getTorchRotation(slotIndex);
                         if (torchRot == 4) {
-                            tooltipLines.add(Component.literal("State: ").withStyle(ChatFormatting.GRAY)
-                                    .append(Component.literal("ON (15) - Standing").withStyle(ChatFormatting.GREEN)));
-                            tooltipLines.add(Component.literal("(Acts like redstone block)").withStyle(ChatFormatting.DARK_GRAY));
+                            tooltipLines.add(redstoneTooltip("state", redstoneTooltip("on_standing"))
+                                    .withStyle(ChatFormatting.GREEN));
+                            tooltipLines.add(redstoneTooltip("torch_standing_description")
+                                    .withStyle(ChatFormatting.DARK_GRAY));
                         } else {
                             boolean torchOn = signalStrength > 0;
-                            tooltipLines.add(Component.literal("State: ").withStyle(ChatFormatting.GRAY)
-                                    .append(Component.literal(torchOn ? "ON (15)" : "OFF (0)")
-                                            .withStyle(torchOn ? ChatFormatting.GREEN : ChatFormatting.RED)));
-                            tooltipLines.add(Component.literal("(Inverts the signal at its support block)").withStyle(ChatFormatting.DARK_GRAY));
+                            tooltipLines.add(redstoneTooltip("state", redstoneTooltip(torchOn ? "on" : "off"))
+                                    .withStyle(torchOn ? ChatFormatting.GREEN : ChatFormatting.RED));
+                            tooltipLines.add(redstoneTooltip("torch_wall_description")
+                                    .withStyle(ChatFormatting.DARK_GRAY));
                         }
                     } else if (component == RedstoneComponent.WALL) {
-                        tooltipLines.add(Component.literal("Powered: ").withStyle(ChatFormatting.GRAY)
-                                .append(Component.literal(signalStrength + " / 15")
-                                        .withStyle(signalStrength > 0 ? ChatFormatting.GREEN : ChatFormatting.WHITE)));
+                        tooltipLines.add(redstoneTooltip("powered", signalStrength)
+                                .withStyle(signalStrength > 0 ? ChatFormatting.GREEN : ChatFormatting.WHITE));
                     } else if (component == RedstoneComponent.OBSERVER) {
                         int output = state.getOutputSignal(slotIndex);
-                        tooltipLines.add(Component.literal("State: ").withStyle(ChatFormatting.GRAY)
-                                .append(Component.literal(output > 0 ? "PULSING (15)" : "Idle (0)")
-                                        .withStyle(output > 0 ? ChatFormatting.RED : ChatFormatting.WHITE)));
-                        tooltipLines.add(Component.literal("Pulse: 2 game ticks after a detected change")
+                        tooltipLines.add(redstoneTooltip("state", redstoneTooltip(output > 0 ? "pulsing" : "idle"))
+                                .withStyle(output > 0 ? ChatFormatting.RED : ChatFormatting.WHITE));
+                        tooltipLines.add(redstoneTooltip("observer_pulse_description")
                                 .withStyle(ChatFormatting.DARK_GRAY));
                     } else if (component == RedstoneComponent.REPEATER || component == RedstoneComponent.COMPARATOR) {
                         // Repeaters/comparators are pass-through — show input and output
                         int rotation = state.getRotation(slotIndex);
                         int inputStrength = state.getInputStrength(slotIndex);
-                        String direction = getDirectionName(rotation);
+                        Component direction = getDirectionName(rotation);
                         if (component == RedstoneComponent.REPEATER) {
                             int delay = state.getRepeaterDelay(slotIndex);
-                            tooltipLines.add(Component.literal("Delay: ").withStyle(ChatFormatting.GRAY)
-                                    .append(Component.literal(delay + " redstone tick" + (delay == 1 ? "" : "s") +
-                                            " (" + delay * 2 + " game ticks)").withStyle(ChatFormatting.WHITE)));
-                            tooltipLines.add(Component.literal("(Config Mode: Left-click delay, Right-click rotate)")
+                            tooltipLines.add(redstoneTooltip(delay == 1 ? "repeater_delay_singular" : "repeater_delay_plural",
+                                    delay, delay * 2).withStyle(ChatFormatting.GRAY));
+                            tooltipLines.add(redstoneTooltip("repeater_config_hint")
                                     .withStyle(ChatFormatting.DARK_GRAY));
                             if (state.isRepeaterLocked(slotIndex)) {
                                 // Locked repeater: show frozen output state
-                                tooltipLines.add(Component.literal("State: ").withStyle(ChatFormatting.GRAY)
-                                        .append(Component.literal(state.getRepeaterLockOutput(slotIndex) ? "LOCKED ON" : "LOCKED OFF")
-                                                .withStyle(state.getRepeaterLockOutput(slotIndex) ? ChatFormatting.GREEN : ChatFormatting.RED)));
-                                tooltipLines.add(Component.literal("Output: ").withStyle(ChatFormatting.GRAY)
-                                        .append(Component.literal((state.getRepeaterLockOutput(slotIndex) ? 15 : 0) + " / 15 → " + direction)
-                                                .withStyle(state.getRepeaterLockOutput(slotIndex) ? ChatFormatting.GREEN : ChatFormatting.RED)));
-                                tooltipLines.add(Component.literal("(Frozen by side power)").withStyle(ChatFormatting.DARK_GRAY));
+                                boolean lockedOn = state.getRepeaterLockOutput(slotIndex);
+                                tooltipLines.add(redstoneTooltip("state", redstoneTooltip(lockedOn
+                                        ? "locked_on" : "locked_off")).withStyle(lockedOn
+                                        ? ChatFormatting.GREEN : ChatFormatting.RED));
+                                tooltipLines.add(redstoneTooltip("output_direction", lockedOn ? 15 : 0, direction)
+                                        .withStyle(lockedOn ? ChatFormatting.GREEN : ChatFormatting.RED));
+                                tooltipLines.add(redstoneTooltip("repeater_locked_description")
+                                        .withStyle(ChatFormatting.DARK_GRAY));
                             } else {
-                                tooltipLines.add(Component.literal("Input: ").withStyle(ChatFormatting.GRAY)
-                                        .append(Component.literal(inputStrength + " / 15").withStyle(ChatFormatting.WHITE)));
+                                tooltipLines.add(redstoneTooltip("input", inputStrength).withStyle(ChatFormatting.GRAY));
                                 int output = state.getOutputSignal(slotIndex);
-                                tooltipLines.add(Component.literal("Output: ").withStyle(ChatFormatting.GRAY)
-                                        .append(Component.literal(output + " / 15 → " + direction)
-                                                .withStyle(output > 0 ? ChatFormatting.GREEN : ChatFormatting.RED)));
+                                tooltipLines.add(redstoneTooltip("output_direction", output, direction)
+                                        .withStyle(output > 0 ? ChatFormatting.GREEN : ChatFormatting.RED));
                             }
                         } else {
                             // Comparator: show mode, input, side inputs, and output
                             boolean subtractMode = state.getComparatorSubtract(slotIndex);
-                            tooltipLines.add(Component.literal("Mode: ").withStyle(ChatFormatting.GRAY)
-                                    .append(Component.literal(subtractMode ? "Subtract" : "Compare")
-                                            .withStyle(subtractMode ? ChatFormatting.DARK_RED : ChatFormatting.BLUE)));
-                            tooltipLines.add(Component.literal("Input: ").withStyle(ChatFormatting.GRAY)
-                                    .append(Component.literal(inputStrength + " / 15").withStyle(ChatFormatting.WHITE)));
+                            tooltipLines.add(redstoneTooltip("mode", redstoneTooltip(subtractMode
+                                    ? "comparator_subtract" : "comparator_compare"))
+                                    .withStyle(subtractMode ? ChatFormatting.DARK_RED : ChatFormatting.BLUE));
+                            tooltipLines.add(redstoneTooltip("input", inputStrength).withStyle(ChatFormatting.GRAY));
                             int compOutput = state.getOutputSignal(slotIndex);
-                            tooltipLines.add(Component.literal("Output: ").withStyle(ChatFormatting.GRAY)
-                                    .append(Component.literal(compOutput + " / 15 → " + direction)
-                                            .withStyle(ChatFormatting.BLUE)));
-                            tooltipLines.add(Component.literal("(Config Mode: Left-click toggle mode, Right-click rotate)").withStyle(ChatFormatting.DARK_GRAY));
+                            tooltipLines.add(redstoneTooltip("output_direction", compOutput, direction)
+                                    .withStyle(ChatFormatting.BLUE));
+                            tooltipLines.add(redstoneTooltip("comparator_config_hint")
+                                    .withStyle(ChatFormatting.DARK_GRAY));
                         }
                     } else if (component != RedstoneComponent.SIGNAL_SOURCE) {
-                        tooltipLines.add(Component.literal("Signal: ").withStyle(ChatFormatting.GRAY)
-                                .append(Component.literal(signalStrength + " / 15").withStyle(ChatFormatting.WHITE)));
+                        tooltipLines.add(redstoneTooltip("signal", signalStrength).withStyle(ChatFormatting.GRAY));
                     }
                     // WALL tooltip is handled above in the WALL case
 
 
                     // Line 5: Grid position
-                    tooltipLines.add(Component.literal("Position: (" + col + ", " + row + ")").withStyle(ChatFormatting.DARK_GRAY));
+                    tooltipLines.add(redstoneTooltip("position", col, row).withStyle(ChatFormatting.DARK_GRAY));
 
                     guiGraphics.renderComponentTooltip(minecraft.font, tooltipLines, mouseX, mouseY);
                     return; // Only show one tooltip at a time
@@ -1216,16 +1194,20 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen {
         };
     }
 
+    private MutableComponent redstoneTooltip(String key, Object... arguments) {
+        return Component.translatable("tooltip.praeteritum_futurum.redstone." + key, arguments);
+    }
+
     /**
      * Converts a rotation index (0-3) to a direction name.
      */
-    private String getDirectionName(int rotation) {
+    private Component getDirectionName(int rotation) {
         return switch (rotation % 4) {
-            case 0 -> "North ↑";
-            case 1 -> "East →";
-            case 2 -> "South ↓";
-            case 3 -> "West ←";
-            default -> "North ↑";
+            case 0 -> redstoneTooltip("direction.north");
+            case 1 -> redstoneTooltip("direction.east");
+            case 2 -> redstoneTooltip("direction.south");
+            case 3 -> redstoneTooltip("direction.west");
+            default -> redstoneTooltip("direction.north");
         };
     }
 

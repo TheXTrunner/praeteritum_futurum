@@ -1,4 +1,4 @@
-package com.thextrunner.praeteritum_futurum.gametest.redstone;
+package com.thextrunner.praeteritum_futurum.gametest.modules.redstone;
 
 import com.thextrunner.praeteritum_futurum.block.ModBlocks;
 import com.thextrunner.praeteritum_futurum.block.RelativeSide;
@@ -157,11 +157,11 @@ public class RedstoneBoundaryInputSmokeTest {
             for (int slot : extractors) {
                 var data = evaluated.getSlotData(slot);
                 if (data == null || !data.repeaterPowered) {
-                    int directNorth = helper.getLevel().getDirectSignal(inputPos, Direction.SOUTH);
-                    int directSouth = helper.getLevel().getDirectSignal(inputPos, Direction.NORTH);
+                    int directSignalNorth = helper.getLevel().getDirectSignal(inputPos, Direction.NORTH);
+                    int directSignalSouth = helper.getLevel().getDirectSignal(inputPos, Direction.SOUTH);
                     helper.fail("Strong input through the adjacent IO must power repeaters across its whole circuit wall; " +
-                            "world signal=" + helper.getLevel().getSignal(inputPos, Direction.SOUTH) +
-                            ", direct north/south=" + directNorth + "/" + directSouth +
+                            "world signal=" + helper.getLevel().getSignal(inputPos, Direction.NORTH) +
+                            ", direct north/south=" + directSignalNorth + "/" + directSignalSouth +
                             ", IO strong=" + machine.getStrongRedstoneInputSignal(1) +
                             ", IO weak=" + machine.getRedstoneInputSignal(1));
                     return;
@@ -632,13 +632,13 @@ public class RedstoneBoundaryInputSmokeTest {
         int edgeSignal = machine.getModuleData(0, RedstoneCircuit.getBoundarySideIndex(Direction.EAST));
         int backOutput = machine.getRedstoneOutputSignal(Direction.SOUTH);
         int leftOutput = machine.getRedstoneOutputSignal(RelativeSide.LEFT.toWorldDirection(Direction.NORTH));
-        int directNorth = helper.getLevel().getDirectSignal(sourcePos, Direction.NORTH);
-        int directSouth = helper.getLevel().getDirectSignal(sourcePos, Direction.SOUTH);
+        int directSignalNorth = helper.getLevel().getDirectSignal(sourcePos, Direction.NORTH);
+        int directSignalSouth = helper.getLevel().getDirectSignal(sourcePos, Direction.SOUTH);
         if (inputSignal != 15 || edgeSignal != 15) {
             String sourceName = button ? "Button" : "Lever";
             helper.fail(sourceName + " attached to the machine's " + faceMode + " I/O face should strongly power " +
                     "the matching circuit edge; input=" + inputSignal + ", edge=" + edgeSignal +
-                    ", direct north/south=" + directNorth + "/" + directSouth);
+                    ", direct north/south=" + directSignalNorth + "/" + directSignalSouth);
             return;
         }
         int inputFaceOutput = machine.getRedstoneOutputSignal(Direction.NORTH);

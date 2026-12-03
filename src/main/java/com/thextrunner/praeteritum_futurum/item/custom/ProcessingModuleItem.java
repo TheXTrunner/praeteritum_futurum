@@ -8,6 +8,7 @@ import com.thextrunner.praeteritum_futurum.network.ServerboundSetModuleConfigIte
 import com.thextrunner.praeteritum_futurum.network.ServerboundToggleModuleDirectionPacket;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
@@ -20,12 +21,14 @@ import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import org.jetbrains.annotations.NotNull;
 import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -96,6 +99,20 @@ public abstract class ProcessingModuleItem extends BaseModuleItem {
      */
     public ProcessingModuleItem(Properties properties) {
         super(properties);
+    }
+
+    protected Component getModeName(ProcessingMode mode) {
+        return Component.translatableWithFallback(getModeTranslationKey(mode), mode.getName());
+    }
+
+    protected MutableComponent getModeDescription(ProcessingMode mode) {
+        return Component.translatableWithFallback(getModeTranslationKey(mode) + ".description", mode.getDescription());
+    }
+
+    private String getModeTranslationKey(ProcessingMode mode) {
+        var itemId = BuiltInRegistries.ITEM.getKey(this);
+        return "module." + itemId.getNamespace() + "." + itemId.getPath()
+                + ".mode." + mode.getName().toLowerCase(Locale.ROOT);
     }
 
     @Override
@@ -473,22 +490,25 @@ public abstract class ProcessingModuleItem extends BaseModuleItem {
                     : getDisabledMode();
 
             List<Component> lines = new ArrayList<>();
-            lines.add(Component.literal(direction.name() + " slot").withStyle(ChatFormatting.AQUA));
-            lines.add(tooltipValue("Mode: ", mode.getName(), mode.getColor()));
-            lines.add(Component.literal(mode.getDescription()).withStyle(ChatFormatting.GRAY));
+            lines.add(Component.translatable("tooltip.praeteritum_futurum.grid_direction_slot",
+                    gridDirectionName(direction)).withStyle(ChatFormatting.AQUA));
+            lines.add(tooltipValue("tooltip.praeteritum_futurum.label.mode", getModeName(mode), mode.getColor()));
+            lines.add(getModeDescription(mode).withStyle(ChatFormatting.GRAY));
             if (allowed) {
-                lines.add(tooltipHint("Click to cycle; Shift-click to cycle backward"));
+                lines.add(tooltipHint("tooltip.praeteritum_futurum.cycle_hint"));
             } else {
-                lines.add(Component.literal("Requires an adjacent compatible module").withStyle(ChatFormatting.RED));
+                lines.add(Component.translatable("tooltip.praeteritum_futurum.requires_adjacent_compatible_module")
+                        .withStyle(ChatFormatting.RED));
             }
             return lines;
         }
 
         if (hasConfigSlot() && mouseX >= slotX && mouseX < slotX + 16 && mouseY >= slotY && mouseY < slotY + 16) {
             return List.of(
-                    Component.literal("Target item").withStyle(ChatFormatting.AQUA),
-                    Component.literal("Click with an item on your cursor to select it.").withStyle(ChatFormatting.GRAY),
-                    tooltipHint("Click with an empty cursor to clear it")
+                    Component.translatable("tooltip.praeteritum_futurum.target_item").withStyle(ChatFormatting.AQUA),
+                    Component.translatable("tooltip.praeteritum_futurum.select_target_item")
+                            .withStyle(ChatFormatting.GRAY),
+                    tooltipHint("tooltip.praeteritum_futurum.clear_target_item")
             );
         }
 

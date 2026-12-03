@@ -39,7 +39,6 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.ticks.TickPriority;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.items.SlotItemHandler;
@@ -99,6 +98,8 @@ import java.util.function.Consumer;
 public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMenuProvider {
     public static final int GRID_SIZE = RedstoneCircuit.GRID_SIZE; // 54 slots
 
+    // Shared-wall signals advance one module-grid edge per round; allow one round per slot and
+    // one extra round to observe stability. Feedback can still prevent the outputs from settling.
     private static final int MAX_BOUNDARY_SETTLE_ROUNDS = MachineFrameworkBlockEntity.GRID_SIZE + 1;
 
     public RedstoneModuleItem(Properties properties) {
@@ -176,8 +177,8 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
     @Override
     public void handleMenuClick(GenericModuleConfigMenu menu, int slotId, int button, ClickType clickType, Player player) {
         // All clicks use vanilla slot handling (place, remove, swap, quick-craft drag, etc.).
-        // Component configuration (toggle lever/mode, rotate, cycle delay/attachment) is handled
-        // exclusively in Config Mode via ServerboundRedstoneConfigPacket sent from the client screen.
+        // Component configuration (toggle, rotate, cycle, or edit) is handled by the client screen
+        // in Config Mode or while the configure key is held.
         menu.superClicked(slotId, button, clickType, player);
 
         // On the server, sync the RedstoneInventory NBT from the current menu slots
@@ -414,6 +415,11 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
         return hasTurnOffTransition ? TickPriority.VERY_HIGH : TickPriority.HIGH;
     }
 
+    /**
+     * Recalculates each circuit from the previous round's shared-wall outputs, then compares the
+     * weak and strong outputs for stability. If feedback keeps them changing through the safety
+     * limit, returns the outputs from the final bounded pass.
+     */
     private static int[][] settleMachineCircuits(RedstoneCircuit[] circuits, int[][] worldCircuitInputs) {
         int[][][] boundaryOutputs = readBoundaryWallOutputs(circuits);
         int[][][] boundaryStrongOutputs = readBoundaryStrongWallOutputs(circuits);
@@ -534,6 +540,11 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
         };
     }
 
+    /**
+     * Publishes strong boundary outputs to adjacent IO faces in OUTPUT or OPEN mode. A face's
+     * output is suppressed when its own strong input is at least as strong, and all face channels
+     * are rewritten so outputs that disappeared are cleared.
+     */
     private static void publishIoModuleSignals(MachineFrameworkBlockEntity blockEntity,
                                                RedstoneCircuit[] circuits) {
         int moduleCount = blockEntity.getModuleHandler().getSlots();
@@ -821,9 +832,9 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
                 if (!inventory.getStackInSlot(i).isEmpty()) componentCount++;
             }
 
-            tooltipComponents.add(Component.literal("Circuit: ").withStyle(ChatFormatting.GRAY)
-                    .append(Component.literal(componentCount + " / " + GRID_SIZE + " slots").withStyle(
-                            componentCount > 0 ? ChatFormatting.GREEN : ChatFormatting.RED)));
+            tooltipComponents.add(Component.translatable("tooltip.praeteritum_futurum.redstone.circuit_slots",
+                    componentCount, GRID_SIZE).withStyle(
+                    componentCount > 0 ? ChatFormatting.GREEN : ChatFormatting.RED));
         }
         super.appendHoverText(stack, context, tooltipComponents, tooltipFlag);
     }

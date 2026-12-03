@@ -26,9 +26,9 @@ import java.util.Optional;
 public class BrewingModuleItem extends ProcessingModuleItem {
 
     public enum SlotMode implements ProcessingMode {
-        DISABLED("D", 0xFF555555, "No items are transferred through this side.", Role.DISABLED),
-        POTION("P", 0xFF9933CC, "Use potion items from the adjacent inventory.", Role.INPUT),
-        INGREDIENT("G", 0xFF33CC66, "Use ingredients from the adjacent inventory.", Role.OTHER);
+        DISABLED("D", 0xFF555555, "This slot is ignored", Role.DISABLED),
+        POTION("P", 0xFF9933CC, "Use potion items from the adjacent inventory", Role.INPUT),
+        INGREDIENT("G", 0xFF33CC66, "Use ingredients from the adjacent inventory", Role.OTHER);
 
         private final String labelChar;
         private final int color;

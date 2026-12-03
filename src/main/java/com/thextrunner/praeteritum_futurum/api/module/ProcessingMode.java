@@ -18,7 +18,7 @@ public interface ProcessingMode {
     /** Returns the button's ARGB color. */
     int getColor();
 
-    /** Returns the module-specific tooltip description. */
+    /** Returns fallback text for the module-specific tooltip description when no translation exists. */
     String getDescription();
 
     /** Returns the generic input/output role used for shared slot handling. */

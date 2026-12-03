@@ -1,4 +1,4 @@
-package com.thextrunner.praeteritum_futurum.gametest.redstone;
+package com.thextrunner.praeteritum_futurum.gametest.modules.redstone;
 
 import com.thextrunner.praeteritum_futurum.block.ModBlocks;
 import com.thextrunner.praeteritum_futurum.block.RelativeSide;

@@ -185,7 +185,8 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
             if (blockEntity != null) {
                 boolean isPublic = blockEntity.isPublic();
                 guiGraphics.renderComponentTooltip(this.font, java.util.List.of(
-                        Component.literal("Machine access").withStyle(ChatFormatting.AQUA),
+                        Component.translatable("tooltip.praeteritum_futurum.machine_access.title")
+                                .withStyle(ChatFormatting.AQUA),
                         Component.translatable("tooltip.praeteritum_futurum.machine_owner",
                                 blockEntity.getOwnerName().isBlank()
                                         ? Component.translatable("tooltip.praeteritum_futurum.unknown_owner")
@@ -195,7 +196,8 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
                                 ? "tooltip.praeteritum_futurum.machine_public"
                                 : "tooltip.praeteritum_futurum.machine_private")
                                 .withStyle(isPublic ? ChatFormatting.GREEN : ChatFormatting.RED),
-                        Component.literal("Only the owner or a creative admin can change this setting").withStyle(ChatFormatting.GOLD)
+                        Component.translatable("tooltip.praeteritum_futurum.machine_access.change_permission")
+                                .withStyle(ChatFormatting.GOLD)
                 ), mouseX, mouseY);
             }
         }
@@ -236,13 +238,17 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
             renderTextInputPanel(guiGraphics);
             if (textInputClearButton != null && textInputClearButton.isMouseOver(mouseX, mouseY)) {
                 guiGraphics.renderComponentTooltip(this.font, java.util.List.of(
-                        Component.literal("Clear name").withStyle(ChatFormatting.AQUA),
-                        Component.literal("Remove the current custom name.").withStyle(ChatFormatting.GRAY)
+                        Component.translatable("screen.praeteritum_futurum.text_input.clear_name")
+                                .withStyle(ChatFormatting.AQUA),
+                        Component.translatable("screen.praeteritum_futurum.text_input.clear_name.description")
+                                .withStyle(ChatFormatting.GRAY)
                 ), mouseX, mouseY);
             } else if (textInputSaveButton != null && textInputSaveButton.isMouseOver(mouseX, mouseY)) {
                 guiGraphics.renderComponentTooltip(this.font, java.util.List.of(
-                        Component.literal("Save name").withStyle(ChatFormatting.AQUA),
-                        Component.literal("Apply this name to the anvil module.").withStyle(ChatFormatting.GRAY)
+                        Component.translatable("screen.praeteritum_futurum.text_input.save_name")
+                                .withStyle(ChatFormatting.AQUA),
+                        Component.translatable("screen.praeteritum_futurum.text_input.save_name.description")
+                                .withStyle(ChatFormatting.GRAY)
                 ), mouseX, mouseY);
             }
         } else if (!overlayTooltip.isEmpty()) {

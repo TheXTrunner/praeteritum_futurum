@@ -1,4 +1,4 @@
-package com.thextrunner.praeteritum_futurum.gametest.redstone;
+package com.thextrunner.praeteritum_futurum.gametest.modules.redstone;
 
 import com.thextrunner.praeteritum_futurum.redstone.RedstoneCircuit;
 import com.thextrunner.praeteritum_futurum.redstone.RedstoneCircuitState;
@@ -16,7 +16,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 @PrefixGameTestTemplate(false)

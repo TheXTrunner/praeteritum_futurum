@@ -446,7 +446,8 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
                                                    ItemStack stack, MachineFrameworkBlockEntity blockEntity,
                                                    int slotIndex) {
         if (isCloseButton(mouseX, mouseY, slotX, slotY)) {
-            return List.of(Component.literal("Close configuration").withStyle(ChatFormatting.RED));
+            return List.of(Component.translatable("tooltip.praeteritum_futurum.close_configuration")
+                    .withStyle(ChatFormatting.RED));
         }
 
         GridDirection direction = getClickedDirection(slotX, slotY, mouseX, mouseY, slotIndex);
@@ -455,29 +456,31 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
         boolean compatible = isAdjacentModuleAllowed(getAdjacentModuleType(blockEntity, slotIndex, direction));
         if (!compatible) {
             return List.of(
-                    Component.literal(direction.name() + " connection").withStyle(ChatFormatting.AQUA),
-                    Component.literal("Requires an adjacent I/O module").withStyle(ChatFormatting.RED)
+                    Component.translatable("tooltip.praeteritum_futurum.grid_direction_connection",
+                            gridDirectionName(direction)).withStyle(ChatFormatting.AQUA),
+                    Component.translatable("tooltip.praeteritum_futurum.requires_adjacent_io_module")
+                            .withStyle(ChatFormatting.RED)
             );
         }
 
         GridDirection configuredDirection = getConfigDirection(stack);
         boolean selected = configuredDirection == direction;
         JukeboxMode mode = selected ? getMode(stack) : JukeboxMode.DISABLED;
-        String description = switch (mode) {
-            case DISABLED -> "Automatic playlist loading is off; manually inserted discs can still play.";
-            case QUEUE -> "Play discs in playlist order, then loop back to the start.";
-            case SHUFFLE -> "Play every playlist disc in a shuffled order before reshuffling.";
-        };
+        String modeKey = "module.praeteritum_futurum.jukebox_module.mode." +
+                mode.name().toLowerCase(java.util.Locale.ROOT);
 
         List<Component> lines = new ArrayList<>();
-        lines.add(Component.literal(direction.name() + " I/O connection").withStyle(ChatFormatting.AQUA));
-        lines.add(tooltipValue("Selection: ", selected ? "Selected" : "Not selected",
+        lines.add(Component.translatable("tooltip.praeteritum_futurum.grid_direction_io_connection",
+                gridDirectionName(direction)).withStyle(ChatFormatting.AQUA));
+        lines.add(tooltipValue("tooltip.praeteritum_futurum.label.selection",
+                Component.translatable(selected ? "tooltip.praeteritum_futurum.selected"
+                        : "tooltip.praeteritum_futurum.not_selected"),
                 selected ? 0xFF33CC66 : 0xFF888888));
-        lines.add(tooltipValue("Playlist mode: ", mode.name(), mode.getColor()));
-        lines.add(Component.literal(description).withStyle(ChatFormatting.GRAY));
-        lines.add(tooltipHint(selected
-                ? "Click to cycle mode; Shift-click to cycle backward"
-                : "Click to select this connection"));
+        lines.add(tooltipValue("tooltip.praeteritum_futurum.label.playlist_mode",
+                Component.translatable(modeKey), mode.getColor()));
+        lines.add(Component.translatable(modeKey + ".description").withStyle(ChatFormatting.GRAY));
+        lines.add(tooltipHint(selected ? "tooltip.praeteritum_futurum.jukebox.cycle_mode_hint"
+                : "tooltip.praeteritum_futurum.jukebox.select_connection_hint"));
         return lines;
     }
 

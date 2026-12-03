@@ -9,8 +9,8 @@ For module setup and machine controls, see [[Modules]].
 
 - The grid has 9 columns and 6 rows, for 54 component slots.
 - Place redstone items into the grid with Config Mode off. The item stays in its slot while you configure it.
-- Hold the rebindable **Configure Redstone Component** key (Left Alt by default) while clicking to configure a component without switching modes. The small `C` button beside the inventory label lights up while configuration is active.
-- Click the `C` button to toggle persistent Config Mode; while it is on, grid clicks configure components instead of moving items. Hover the button for its current state and key hint.
+- Hold the rebindable **Configure Redstone Component** key (Left Alt by default) while clicking to configure a component without switching modes. The small status light in the upper-right of the title row lights up while configuration is active.
+- Click the status-light button to toggle persistent Config Mode; while it is on, grid clicks configure components instead of moving items. Hover the button for its current state and key hint.
 - Tooltips show signal strength, inputs, outputs, facing, attachment, or timing where relevant.
 - Adjacent Redstone Modules in the same machine share a metaphorical one-block wall. Signals cross only at matching row or column positions and follow vanilla-style weak/strong power: weak power can reach repeaters and comparators across the wall, while dust on the other side requires strong power.
 

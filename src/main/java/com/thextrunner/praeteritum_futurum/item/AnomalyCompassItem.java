@@ -156,12 +156,15 @@ public class AnomalyCompassItem extends Item {
                     int count = tag.getInt("TargetCount");
                     int idx = tag.getInt("TargetIndex") + 1;
                     if (player.isShiftKeyDown() && count > 1) {
-                        player.displayClientMessage(Component.literal("Anomaly Signal Cycled: Target " + idx + " / " + count), true);
+                        player.displayClientMessage(Component.translatable(
+                                "message.praeteritum_futurum.anomaly_compass.target_cycled", idx, count), true);
                     } else {
-                        player.displayClientMessage(Component.literal("Anomaly Signal Calibrated! Target locked (" + count + " nearby)."), true);
+                        player.displayClientMessage(Component.translatable(
+                                "message.praeteritum_futurum.anomaly_compass.calibrated", count), true);
                     }
                 } else {
-                    player.displayClientMessage(Component.literal("No anomalous signatures detected nearby..."), true);
+                    player.displayClientMessage(Component.translatable(
+                            "message.praeteritum_futurum.anomaly_compass.no_signatures"), true);
                 }
             }
         }

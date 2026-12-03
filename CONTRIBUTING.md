@@ -43,7 +43,7 @@ The GameTest server uses the separate `run-gametest/` directory. Its worlds and 
 ### Data Generation
 If you add new blocks, items, or recipes, run the data generators:
 On Windows, run `.\gradlew.bat runData`; on macOS or Linux, run `./gradlew runData`.
-Commit the generated files in `src/generated/resources/`.
+Generated files in `src/generated/resources/` are ignored by Git and should not be committed. Running `runData` also refreshes the tracked English translation reference at `docs/translations/en_us.json`; see the [translation guide](docs/TRANSLATIONS.md).
 
 ## Code Style
 - Follow the existing code style in the project
@@ -78,3 +78,5 @@ See the [Module API Guide](https://github.com/TheXTrunner/praeteritum_futurum/bl
 3. Make your changes and update relevant documentation when behavior or setup instructions change
 4. Test thoroughly
 5. Submit a pull request with a clear description of changes
+
+For localization contributions, follow the [Translation Contributions Guide](docs/TRANSLATIONS.md).

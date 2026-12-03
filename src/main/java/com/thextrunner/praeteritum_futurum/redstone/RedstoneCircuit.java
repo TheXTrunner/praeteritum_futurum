@@ -799,17 +799,6 @@ public class RedstoneCircuit {
     }
 
     /**
-     * Gets the output direction for a component based on its rotation.
-     * Same as the facing direction — where the arrow points.
-     *
-     * @param rotation The rotation value (0-3)
-     * @return The output Direction (same as facing)
-     */
-    public static Direction getOutputDirection(int rotation) {
-        return getFacingDirection(rotation);
-    }
-
-    /**
      * Gets the signal strength at the given slot index.
      * Signal strength is a computed value updated by {@link #propagateSignals(int[])}. It is not persisted in NBT.
      *
@@ -861,7 +850,12 @@ public class RedstoneCircuit {
     }
 
     /**
-     * Gets the rear input strength used during the latest propagation pass for a directional component.
+     * Gets the input strength stored for a slot. The rotation parameter is retained for callers that
+     * use the directional-component accessor; input strength is stored per slot and does not vary by rotation.
+     *
+     * @param slotIndex The slot index (0-53)
+     * @param rotation The component rotation (retained for caller compatibility)
+     * @return The input strength (0-15), or 0 if empty
      */
     public int getInputStrength(int slotIndex, int rotation) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return 0;

@@ -4,6 +4,8 @@
 
 This guide walks through creating custom modules for the **Praeteritum Futurum** Machine Framework. Modules are items placed in its 27-slot grid, each providing specialized functionality (smelting, filtering, IO control, etc.). Start with dependency setup, then follow the base-class and complete-module examples. The guide targets third-party mod developers familiar with Java, Gradle, and NeoForge.
 
+> **API status: experimental and unsettled.** The extension surface described here is still being designed and has not been declared stable. There is currently no backward-compatibility or deprecation-period guarantee: documented types, method signatures, and behavior may change incompatibly or be removed between releases. Where practical, breaking changes will be called out in release notes or updated documentation, but add-on authors should expect to review and adapt their code as the mod evolves. Do not infer API stability from a type being `public`, appearing in this guide, or being accepted by a dependency version range.
+
 ---
 
 ## Table of Contents
@@ -45,28 +47,29 @@ dependencies {
 
 ### Declaring the Dependency in `neoforge.mods.toml`
 
-Tell NeoForge that your mod requires Praeteritum Futurum. Set the version range to the minimum release your add-on supports:
+Tell NeoForge that your mod requires Praeteritum Futurum. Set the version range to releases your add-on has actually tested with. This example pins the latest published release, `0.2.2`; update it to match the releases you test. `0.3.0` is still unreleased, so use that version only when testing against a local development build, and update the add-on's declared range when it becomes available. An open-ended upper bound lets NeoForge accept later releases, but does not establish that your add-on is compatible with them.
 
 ```toml
 [[dependencies.your_mod_id]]
     modId="praeteritum_futurum"
     type="required"
-    versionRange="[0.1.1,)"
+    versionRange="[0.2.2]"
     ordering="NONE"
     side="BOTH"
 ```
 
-### What You Get
+### Current Extension Surface
 
-Once the dependency is set up, you can import and extend any of the public API classes:
+These are the current documented extension points for custom modules:
 
+- `com.thextrunner.praeteritum_futurum.api.module.*` (module interfaces and mode types)
 - `com.thextrunner.praeteritum_futurum.item.custom.BaseModuleItem`
 - `com.thextrunner.praeteritum_futurum.item.custom.ProcessingModuleItem`
 - `com.thextrunner.praeteritum_futurum.item.custom.LogisticsModuleItem`
-- `com.thextrunner.praeteritum_futurum.api.module.*` (module extension contracts and mode types)
-- `com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity`
-- `com.thextrunner.praeteritum_futurum.screen.GenericModuleConfigMenu`
-- `com.thextrunner.praeteritum_futurum.screen.GenericModuleConfigScreen`
+
+They are the intended route for add-on modules today, but remain experimental and are not a stable compatibility contract.
+
+Some examples also integrate directly with implementation-facing types, including `MachineFrameworkBlockEntity`, `GenericModuleConfigMenu`, and `GenericModuleConfigScreen` in the `block.entity` and `screen` packages. These types are not independently promised as stable API; their signatures and behavior may change as the framework evolves. Avoid depending on them unless your module needs that integration, and expect to update your add-on when they change.
 
 ---
 
@@ -253,11 +256,26 @@ public interface CyclingMode<T> {
 
 - `getLabelChar()` returns the short label shown on the mode button.
 - `getColor()` returns the mode button's ARGB color.
-- `getDescription()` returns the mode-specific tooltip description.
+- `getDescription()` returns fallback text for the mode-specific tooltip description; a matching language entry takes precedence.
 - `getRole()` returns a shared role: `DISABLED`, `INPUT`, `OUTPUT`, or `OTHER`. Module-specific modes remain owned by their module and can use `OTHER` when they do not have generic input/output behavior.
 - `getName()` defaults to the enum constant's name when implemented by an enum, or `toString()` otherwise; override it when a different persisted/display name is required.
 
 The processing module declares which modes it supports and their cycle order through `getSupportedModes()`. The shared processing behavior applies only to the generic input/output roles; module-specific limits and behavior stay with the module that defines those modes.
+
+### Processing mode translations
+
+The shared tooltip builds mode translation keys from the registered item's full ID and the mode's name. For an item registered as `my_addon:crusher` with an enum mode named `INPUT`, add these entries to `src/main/resources/assets/my_addon/lang/en_us.json`:
+
+```json
+{
+  "module.my_addon.crusher.mode.input": "Input",
+  "module.my_addon.crusher.mode.input.description": "Pull items from the connected inventory."
+}
+```
+
+The same keys are used for other locales, such as `de_de.json`. The mode name is lowercased with `Locale.ROOT`; `getName()` should therefore remain a stable identifier, not a localized display label. If a translation is missing, the UI falls back to `getName()` for the mode label and `getDescription()` for its description instead of showing the raw key. This convention includes the item namespace, so addons can use their own names without colliding with another mod's module item.
+
+Mode translation keys are currently derived from the registered item ID and mode name; the API does not provide a way to declare a custom key. If this convention does not fit your addon, please open an issue or ask about an explicit-key option so we can consider adding support.
 
 ---
 

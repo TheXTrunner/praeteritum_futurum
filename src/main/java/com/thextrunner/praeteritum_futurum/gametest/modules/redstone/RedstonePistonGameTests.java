@@ -1,4 +1,4 @@
-package com.thextrunner.praeteritum_futurum.gametest.redstone;
+package com.thextrunner.praeteritum_futurum.gametest.modules.redstone;
 
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.accessor.PistonBlockEntityPatch;

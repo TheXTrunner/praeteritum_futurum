@@ -1,4 +1,4 @@
-package com.thextrunner.praeteritum_futurum.gametest.redstone;
+package com.thextrunner.praeteritum_futurum.gametest.modules.redstone;
 
 import com.thextrunner.praeteritum_futurum.ModTags;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
@@ -133,7 +133,8 @@ public class RedstoneModuleControlGameTests {
 
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void processingModuleRedstoneControlReadsEnabledIoWorldInputs(GameTestHelper helper) {
-        BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
+        // Keep the lever's support block away from the framework's adjacent rerun command block.
+        BlockPos machinePos = helper.absolutePos(new BlockPos(4, 1, 1));
         helper.getLevel().setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
         if (!(helper.getLevel().getBlockEntity(machinePos) instanceof MachineFrameworkBlockEntity machine)) {
             helper.fail("Machine framework block must create its block entity");

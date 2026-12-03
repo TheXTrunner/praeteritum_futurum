@@ -104,7 +104,8 @@ public class MachineConfigScreen extends AbstractContainerScreen<MachineConfigMe
             MachineFrameworkBlockEntity blockEntity = getMenuBlockEntity();
             boolean isPublic = blockEntity != null && blockEntity.isPublic();
             guiGraphics.renderComponentTooltip(this.font, java.util.List.of(
-                    Component.literal("Machine access").withStyle(ChatFormatting.AQUA),
+                    Component.translatable("tooltip.praeteritum_futurum.machine_access.title")
+                            .withStyle(ChatFormatting.AQUA),
                     Component.translatable("tooltip.praeteritum_futurum.machine_owner",
                             blockEntity == null || blockEntity.getOwnerName().isBlank()
                                     ? Component.translatable("tooltip.praeteritum_futurum.unknown_owner")
@@ -114,7 +115,8 @@ public class MachineConfigScreen extends AbstractContainerScreen<MachineConfigMe
                             ? "tooltip.praeteritum_futurum.machine_public"
                             : "tooltip.praeteritum_futurum.machine_private")
                             .withStyle(isPublic ? ChatFormatting.GREEN : ChatFormatting.RED),
-                    Component.literal("Only the owner or a creative admin can change this setting").withStyle(ChatFormatting.GOLD)
+                    Component.translatable("tooltip.praeteritum_futurum.machine_access.change_permission")
+                            .withStyle(ChatFormatting.GOLD)
             ), mouseX, mouseY);
         }
     }

@@ -36,9 +36,9 @@ import java.util.Map;
 public class AnvilModuleItem extends ProcessingModuleItem implements IConfigurableModule, ITextInputModule {
 
     public enum SlotMode implements ProcessingMode {
-        DISABLED("D", 0xFF555555, "No items are transferred through this side.", Role.DISABLED),
-        INPUT("I", 0xFF3366CC, "Pull items from the adjacent inventory for processing.", Role.INPUT),
-        OUTPUT("O", 0xFFCC3333, "Send processed items to the adjacent inventory.", Role.OUTPUT);
+        DISABLED("D", 0xFF555555, "This slot is ignored", Role.DISABLED),
+        INPUT("I", 0xFF3366CC, "Pull items from the adjacent inventory for processing", Role.INPUT),
+        OUTPUT("O", 0xFFCC3333, "Send processed items to the adjacent inventory", Role.OUTPUT);
 
         private final String labelChar;
         private final int color;
@@ -137,10 +137,13 @@ public class AnvilModuleItem extends ProcessingModuleItem implements IConfigurab
         if (mouseX >= slotX && mouseX < slotX + 16 && mouseY >= slotY && mouseY < slotY + 16) {
             String name = getExistingText(stack);
             return List.of(
-                    Component.literal("Anvil custom name").withStyle(ChatFormatting.AQUA),
-                    tooltipValue("Current: ", name.isEmpty() ? "Not set" : name,
+                    Component.translatable("tooltip.praeteritum_futurum.anvil_custom_name")
+                            .withStyle(ChatFormatting.AQUA),
+                    tooltipValue("tooltip.praeteritum_futurum.label.current",
+                            name.isEmpty() ? Component.translatable("tooltip.praeteritum_futurum.not_set")
+                                    : Component.literal(name),
                             name.isEmpty() ? 0xFF888888 : 0xFF88AAFF),
-                    tooltipHint("Click the center button to edit the name")
+                    tooltipHint("tooltip.praeteritum_futurum.edit_anvil_name")
             );
         }
         return super.getCustomOverlayTooltip(mouseX, mouseY, slotX, slotY, stack, blockEntity, slotIndex);

@@ -15,14 +15,16 @@ import com.thextrunner.praeteritum_futurum.gametest.modules.EjectionModuleGameTe
 import com.thextrunner.praeteritum_futurum.gametest.modules.LogisticsFilterGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.ProcessingModuleGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.SpawnerItemPlacementGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.piston.BlockManipulatorPistonGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.piston.PistonChunkUnloadGameTests;
-import com.thextrunner.praeteritum_futurum.gametest.redstone.RedstoneCircuitGameTests;
-import com.thextrunner.praeteritum_futurum.gametest.redstone.RedstoneBlockDetectorGameTests;
-import com.thextrunner.praeteritum_futurum.gametest.redstone.RedstoneBoundaryInputSmokeTest;
-import com.thextrunner.praeteritum_futurum.gametest.redstone.RedstoneMachineClockGameTests;
-import com.thextrunner.praeteritum_futurum.gametest.redstone.RedstoneMachineIntegrationGameTests;
-import com.thextrunner.praeteritum_futurum.gametest.redstone.RedstoneModuleControlGameTests;
-import com.thextrunner.praeteritum_futurum.gametest.redstone.RedstonePistonGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.piston.PistonUnloadedDestinationGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstoneCircuitGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstoneBlockDetectorGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstoneBoundaryInputSmokeTest;
+import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstoneMachineClockGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstoneMachineIntegrationGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstoneModuleControlGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstonePistonGameTests;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.loot.ModLootModifiers;
 import com.thextrunner.praeteritum_futurum.network.*;
@@ -197,7 +199,7 @@ public class PraeteritumFuturumMod {
                 ClientboundRedstoneCircuitStatePacket::handle
         );
 
-        // Configure redstone component (toggle lever, rotate, cycle attachment) in Edit Mode
+        // Configure redstone components through the screen's Config Mode or held configure key
         registrar.playToServer(
                 ServerboundRedstoneConfigPacket.TYPE,
                 ServerboundRedstoneConfigPacket.STREAM_CODEC,
@@ -221,7 +223,9 @@ public class PraeteritumFuturumMod {
         event.register(EjectionModuleGameTests.class);
         event.register(LogisticsFilterGameTests.class);
         event.register(SpawnerItemPlacementGameTests.class);
+        event.register(BlockManipulatorPistonGameTests.class);
         event.register(PistonChunkUnloadGameTests.class);
+        event.register(PistonUnloadedDestinationGameTests.class);
         event.register(YoolMachinePickupGameTests.class);
         event.register(MachineFrameworkBlockEntityGameTests.class);
         event.register(ModuleMenuProviderGameTests.class);

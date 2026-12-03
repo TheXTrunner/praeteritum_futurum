@@ -292,14 +292,16 @@ public class FilterModuleItem extends LogisticsModuleItem implements IModuleMenu
                 }
             }
 
-            tooltipComponents.add(Component.literal("Mode: ").withStyle(ChatFormatting.GRAY)
-                    .append(Component.literal(mode.getLabel()).withStyle(ChatFormatting.GOLD)));
+            tooltipComponents.add(Component.translatable("tooltip.praeteritum_futurum.filter_mode",
+                    Component.translatable("module.praeteritum_futurum.filter_module.mode." +
+                            mode.name().toLowerCase(java.util.Locale.ROOT)))
+                    .withStyle(ChatFormatting.GOLD));
             if (activeFilters > 0) {
-                tooltipComponents.add(Component.literal("Status: ").withStyle(ChatFormatting.GRAY)
-                        .append(Component.literal("Configured (" + activeFilters + " / " + FILTER_SLOTS + " slots)").withStyle(ChatFormatting.GREEN)));
+                tooltipComponents.add(Component.translatable("tooltip.praeteritum_futurum.filter_configured",
+                        activeFilters, FILTER_SLOTS).withStyle(ChatFormatting.GREEN));
             } else {
-                tooltipComponents.add(Component.literal("Status: ").withStyle(ChatFormatting.GRAY)
-                        .append(Component.literal("Empty").withStyle(ChatFormatting.RED)));
+                tooltipComponents.add(Component.translatable("tooltip.praeteritum_futurum.filter_empty")
+                        .withStyle(ChatFormatting.RED));
             }
         }
         super.appendHoverText(stack, context, tooltipComponents, tooltipFlag);

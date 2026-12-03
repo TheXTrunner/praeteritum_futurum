@@ -5,7 +5,7 @@ All notable changes to Praeteritum Futurum will be documented in this file.
 
 [Project README](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/README.md) | [Documentation index](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/README.md)
 
-## [0.3.0] - Unreleased
+## [0.3.0] - 2026-12-03
 
 ### Added
 - **Block Manipulator engine** for automated block placement and Silk Touch-style breaking, with dedicated handling for supported special blocks and configurable inventory pools; collected spawners and trial spawners can be placed by Survival players with their data intact
@@ -14,16 +14,20 @@ All notable changes to Praeteritum Futurum will be documented in this file.
 - **Redstone component quick configuration** with a rebindable hold-to-configure key, defaulting to Left Alt, and a compact Config Mode toggle with an active indicator
 - **Filter Module support for Ejection routes**, filtering source items and returned items routed into CATCH inventories
 - **Piston movement support for the Machine Framework only**, preserving machine data through pushes and sticky retractions while aborting unsupported mixed block-entity moves
+- **Private machines remain movable by pistons**; piston-based displacement protection is deferred. Privacy restricts unauthorized machine pickup and Blueprint use, but does not prevent every form of world interaction; server protection tools can address broader griefing concerns
 
 ### Changed
 - **Yool machine pickup** now preserves a Machine Framework's modules, inventory, and settings when picked up while sneaking, restoring them on placement instead of dropping the machine empty
 - **Machine access tooltip** now displays the recorded owner's name
-- **Private machines remain movable by pistons**; piston-based displacement protection is deferred. Privacy restricts unauthorized machine pickup and Blueprint use, but does not prevent every form of world interaction; server protection tools can address broader griefing concerns
+- **Player-facing tooltips and messages** across module configuration, machine information, blueprints, the Anomaly Compass, and the Redstone editor now use translation keys with English source translations, making them ready for additional languages
 
 ### Fixed
 - **Redstone Module world-input routing** no longer broadcasts the machine-wide strongest input to every circuit edge. Each Redstone Module now reads only directly adjacent I/O Modules and routes their configured world inputs to the matching grid-side circuit edge; the former shared-bus behavior was an old implementation artifact.
 - **Redstone Module shared walls** now distinguish weak and strong power like a vanilla one-block wall, so weak dust power cannot propagate directly into neighboring dust.
 - **Redstone Module I/O input and feedback** routes strong/direct world signals through the matching edge of an adjacent I/O Module, where they can power edge dust just like strong power crossing between Redstone Modules. For output, boundary dust alone no longer propagates through the I/O Module; use a directional repeater, comparator, or other strong boundary output to deliberately send a signal outside. Powered buttons and levers attached to the I/O face still provide strong input, and the per-face echo guard remains in effect.
+
+### Testing
+- Multiplayer Redstone Module synchronization checks 13.2 and 13.3 remain unverified; see the [client and multiplayer checks](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/REDSTONE-TESTS.md#13-client-and-multiplayer-checks).
 
 ## [0.2.2] - 2026-11-28
 

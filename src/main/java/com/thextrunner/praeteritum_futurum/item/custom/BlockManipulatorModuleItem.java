@@ -419,8 +419,10 @@ public class BlockManipulatorModuleItem extends ProcessingModuleItem {
         AdjacentModuleType adjacentType = getAdjacentModuleType(blockEntity, slotIndex, direction);
         if (!isAdjacentModuleAllowed(adjacentType)) {
             return List.of(
-                    Component.literal(direction.name() + " connection").withStyle(ChatFormatting.AQUA),
-                    Component.literal("No compatible adjacent module").withStyle(ChatFormatting.RED)
+                    Component.translatable("tooltip.praeteritum_futurum.grid_direction_connection",
+                            gridDirectionName(direction)).withStyle(ChatFormatting.AQUA),
+                    Component.translatable("tooltip.praeteritum_futurum.no_compatible_adjacent_module")
+                            .withStyle(ChatFormatting.RED)
             );
         }
 
@@ -428,26 +430,32 @@ public class BlockManipulatorModuleItem extends ProcessingModuleItem {
         if (adjacentType == AdjacentModuleType.IO) {
             boolean selected = mode == ManipulatorMode.PLACE;
             return List.of(
-                    Component.literal(direction.name() + " connection").withStyle(ChatFormatting.AQUA),
-                    tooltipValue("Selection: ", selected ? "ACTIVE" : "INACTIVE",
+                    Component.translatable("tooltip.praeteritum_futurum.grid_direction_connection",
+                            gridDirectionName(direction)).withStyle(ChatFormatting.AQUA),
+                    tooltipValue("tooltip.praeteritum_futurum.label.selection",
+                            Component.translatable(selected ? "tooltip.praeteritum_futurum.active"
+                                    : "tooltip.praeteritum_futurum.inactive"),
                             selected ? 0xFF3366CC : ManipulatorMode.DISABLED.getColor()),
-                    Component.literal(selected
-                                    ? "Uses this IO module's configured faces for block processing."
-                                    : "This IO module is not selected for block processing.")
+                    Component.translatable(selected
+                                    ? "tooltip.praeteritum_futurum.block_manipulator.io_selected"
+                                    : "tooltip.praeteritum_futurum.block_manipulator.io_not_selected")
                             .withStyle(ChatFormatting.GRAY),
-                    tooltipHint("Click to select or deselect this IO module")
+                    tooltipHint("tooltip.praeteritum_futurum.block_manipulator.select_io")
             );
         }
-        String description = switch (mode) {
-            case DISABLED -> "No block operation is configured for this direction.";
-            case PLACE -> "Places blocks from the configured PLACE inventories.";
-            case BREAK -> "Breaks blocks into the configured BREAK inventories.";
+        String descriptionKey = switch (mode) {
+            case DISABLED -> "tooltip.praeteritum_futurum.block_manipulator.disabled_description";
+            case PLACE -> "tooltip.praeteritum_futurum.block_manipulator.place_description";
+            case BREAK -> "tooltip.praeteritum_futurum.block_manipulator.break_description";
         };
         return List.of(
-                Component.literal(direction.name() + " connection").withStyle(ChatFormatting.AQUA),
-                tooltipValue("Mode: ", mode.name(), mode.getColor()),
-                Component.literal(description).withStyle(ChatFormatting.GRAY),
-                tooltipHint("Click to cycle; Shift-click to cycle backward")
+                Component.translatable("tooltip.praeteritum_futurum.grid_direction_connection",
+                        gridDirectionName(direction)).withStyle(ChatFormatting.AQUA),
+                tooltipValue("tooltip.praeteritum_futurum.label.mode",
+                        Component.translatable("tooltip.praeteritum_futurum.block_manipulator.mode." +
+                                mode.name().toLowerCase(java.util.Locale.ROOT)), mode.getColor()),
+                Component.translatable(descriptionKey).withStyle(ChatFormatting.GRAY),
+                tooltipHint("tooltip.praeteritum_futurum.cycle_hint")
         );
     }
 

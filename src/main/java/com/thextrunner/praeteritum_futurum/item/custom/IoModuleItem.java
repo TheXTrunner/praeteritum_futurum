@@ -145,20 +145,16 @@ public class IoModuleItem extends LogisticsModuleItem {
 
         FaceMode mode = getFaceModes(stack).get(side);
         return List.of(
-                Component.literal("Machine face: " + side.name()).withStyle(ChatFormatting.AQUA),
-                tooltipValue("Mode: ", mode.name(), mode.getColor()),
-                Component.literal(getFaceModeDescription(mode)).withStyle(ChatFormatting.GRAY),
-                tooltipHint("Click to cycle; Shift-click to cycle backward")
+                Component.translatable("tooltip.praeteritum_futurum.machine_face",
+                        relativeSideName(side)).withStyle(ChatFormatting.AQUA),
+                tooltipValue("tooltip.praeteritum_futurum.label.mode",
+                        Component.translatable("module.praeteritum_futurum.io_module.face_mode." +
+                                mode.name().toLowerCase(java.util.Locale.ROOT)), mode.getColor()),
+                Component.translatable("module.praeteritum_futurum.io_module.face_mode." +
+                        mode.name().toLowerCase(java.util.Locale.ROOT) + ".description")
+                        .withStyle(ChatFormatting.GRAY),
+                tooltipHint("tooltip.praeteritum_futurum.cycle_hint")
         );
-    }
-
-    private String getFaceModeDescription(FaceMode mode) {
-        return switch (mode) {
-            case DISABLED -> "No transfer";
-            case INPUT -> "Pulls items/signals";
-            case OUTPUT -> "Pushes items/signals";
-            case OPEN -> "Face accepts insertion/extraction";
-        };
     }
 
     /**
@@ -419,20 +415,22 @@ public class IoModuleItem extends LogisticsModuleItem {
     public void appendHoverText(@NotNull ItemStack stack, Item.@NotNull TooltipContext context, @NotNull List<Component> tooltipComponents, @NotNull TooltipFlag tooltipFlag) {
         if (stack.has(DataComponents.CUSTOM_DATA)) {
             Map<RelativeSide, FaceMode> modes = getFaceModes(stack);
-            tooltipComponents.add(Component.literal("§7Face Configurations:"));
+            tooltipComponents.add(Component.translatable("tooltip.praeteritum_futurum.face_configurations")
+                    .withStyle(ChatFormatting.GRAY));
             for (Map.Entry<RelativeSide, FaceMode> entry : modes.entrySet()) {
-                String sideName = entry.getKey().name();
-                String capitalized = sideName.charAt(0) + sideName.substring(1).toLowerCase();
                 FaceMode mode = entry.getValue();
 
-                String colorCode = switch (mode) {
-                    case DISABLED -> "§8";
-                    case INPUT -> "§9";
-                    case OUTPUT -> "§c";
-                    case OPEN -> "§5";
+                ChatFormatting color = switch (mode) {
+                    case DISABLED -> ChatFormatting.DARK_GRAY;
+                    case INPUT -> ChatFormatting.BLUE;
+                    case OUTPUT -> ChatFormatting.RED;
+                    case OPEN -> ChatFormatting.DARK_PURPLE;
                 };
 
-                tooltipComponents.add(Component.literal("§8 • §f" + capitalized + ": " + colorCode + mode.name()));
+                tooltipComponents.add(Component.translatable("tooltip.praeteritum_futurum.face_configuration_entry",
+                        relativeSideName(entry.getKey()), Component.translatable("module.praeteritum_futurum.io_module.face_mode." +
+                                mode.name().toLowerCase(java.util.Locale.ROOT)))
+                        .withStyle(color));
             }
         }
         super.appendHoverText(stack, context, tooltipComponents, tooltipFlag);

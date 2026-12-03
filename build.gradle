@@ -74,6 +74,13 @@ neoForge {
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
 
+        serverSmoke {
+            server()
+            gameDirectory = project.file('run/server-smoke')
+            programArgument '--nogui'
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
+
         // This run config launches GameTestServer and runs all registered gametests, then exits.
         // By default, the server will crash when no gametests are provided.
         // The gametest system is also enabled by default for other run configs under the /test command.
@@ -277,7 +284,7 @@ publishMods {
 // Clean up old .log.gz files from run/logs/ and run-gametest/logs/
 // Keeps the 10 most recent .log.gz files, deletes the rest
 // ======================
-def runLogsDirs = [file('run/logs'), file('run-gametest/logs')]
+def runLogsDirs = [file('run/logs'), file('run-gametest/logs'), file('run/server-smoke/logs')]
 
 tasks.register('cleanRunLogs') {
     doLast {
@@ -311,6 +318,29 @@ tasks.named('runClient').configure {
 tasks.named('runServer').configure {
     finalizedBy 'cleanRunLogs'
 }
+def serverSmokePropertiesFile = layout.projectDirectory.file('run/server-smoke/server.properties').asFile
+tasks.named('runServerSmoke').configure {
+    doFirst {
+        if (!serverSmokePropertiesFile.exists()) {
+            serverSmokePropertiesFile.parentFile.mkdirs()
+            serverSmokePropertiesFile.setText('server-ip=127.0.0.1\n', 'UTF-8')
+        }
+    }
+    finalizedBy 'cleanRunLogs'
+}
 tasks.named('runGameTestServer').configure {
     finalizedBy 'cleanRunLogs'
+}
+
+def updateEnglishTranslationReference = tasks.register('updateEnglishTranslationReference', Copy) {
+    from layout.projectDirectory.file('src/generated/resources/assets/praeteritum_futurum/lang/en_us.json')
+    into layout.projectDirectory.dir('docs/translations')
+}
+
+tasks.named('runData').configure {
+    finalizedBy updateEnglishTranslationReference
+}
+
+tasks.named('jar').configure {
+    dependsOn tasks.named('runData')
 }

@@ -18,6 +18,7 @@ import net.minecraft.core.dispenser.DispenseItemBehavior;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -152,9 +153,12 @@ public class EjectionModuleItem extends LogisticsModuleItem {
             return super.getRedstoneControlTooltip(stack);
         }
         return List.of(
-                Component.literal("Redstone control").withStyle(ChatFormatting.AQUA),
-                Component.literal("Eject on pulse").withStyle(ChatFormatting.LIGHT_PURPLE),
-                Component.literal("Runs one ejection pass when the signal changes from off to on.")
+                Component.translatable("tooltip.praeteritum_futurum.redstone_control.title")
+                        .withStyle(ChatFormatting.AQUA),
+                Component.translatable("module.praeteritum_futurum.ejection_module.pulse_mode")
+                        .withStyle(ChatFormatting.LIGHT_PURPLE),
+                Component.translatable("tooltip.praeteritum_futurum.ejection_module.pulse_description")
+                        .withStyle(ChatFormatting.GRAY)
         );
     }
 
@@ -361,35 +365,38 @@ public class EjectionModuleItem extends LogisticsModuleItem {
 
         AdjacentModuleType adjacentType = getAdjacentModuleType(blockEntity, slotIndex, direction);
         List<Component> lines = new ArrayList<>();
-        lines.add(Component.literal(direction.name() + " connection").withStyle(ChatFormatting.AQUA));
+        lines.add(Component.translatable("tooltip.praeteritum_futurum.grid_direction_connection",
+                gridDirectionName(direction)).withStyle(ChatFormatting.AQUA));
 
         if (adjacentType == AdjacentModuleType.INVENTORY) {
             InventoryMode mode = getInventoryMode(stack, direction);
-            lines.add(tooltipValue("Inventory mode: ", mode.name(), mode.getColor()));
-            lines.add(Component.literal(getInventoryModeDescription(mode)).withStyle(ChatFormatting.GRAY));
-            lines.add(tooltipHint("Click to cycle; Shift-click to cycle backward"));
+            lines.add(tooltipValue("tooltip.praeteritum_futurum.label.inventory_mode",
+                    Component.translatable("module.praeteritum_futurum.ejection_module.inventory_mode." +
+                            mode.name().toLowerCase(java.util.Locale.ROOT)), mode.getColor()));
+            lines.add(getInventoryModeDescription(mode).withStyle(ChatFormatting.GRAY));
+            lines.add(tooltipHint("tooltip.praeteritum_futurum.cycle_hint"));
         } else if (adjacentType == AdjacentModuleType.IO) {
             IoMode mode = getIoMode(stack, direction);
-            lines.add(tooltipValue("I/O link: ", mode.name(), mode.getColor()));
-            lines.add(Component.literal(mode == IoMode.ENABLED
-                    ? "Marks this adjacent I/O link as enabled."
-                    : "This adjacent I/O link is inactive.").withStyle(ChatFormatting.GRAY));
-            lines.add(Component.literal("No separate direction-specific ejection action is currently applied to this setting.")
+            lines.add(tooltipValue("tooltip.praeteritum_futurum.label.io_link",
+                    Component.translatable("module.praeteritum_futurum.ejection_module.io_mode." +
+                            mode.name().toLowerCase(java.util.Locale.ROOT)), mode.getColor()));
+            lines.add(Component.translatable(mode == IoMode.ENABLED
+                    ? "tooltip.praeteritum_futurum.ejection_module.io_enabled"
+                    : "tooltip.praeteritum_futurum.ejection_module.io_disabled")
+                    .withStyle(ChatFormatting.GRAY));
+            lines.add(Component.translatable("tooltip.praeteritum_futurum.ejection_module.io_note")
                     .withStyle(ChatFormatting.DARK_GRAY));
-            lines.add(tooltipHint("Click to cycle; Shift-click to cycle backward"));
+            lines.add(tooltipHint("tooltip.praeteritum_futurum.cycle_hint"));
         } else {
-            lines.add(Component.literal("No compatible adjacent module").withStyle(ChatFormatting.RED));
+            lines.add(Component.translatable("tooltip.praeteritum_futurum.no_compatible_adjacent_module")
+                    .withStyle(ChatFormatting.RED));
         }
         return lines;
     }
 
-    private String getInventoryModeDescription(InventoryMode mode) {
-        return switch (mode) {
-            case DISABLED -> "No items are taken from this inventory for ejection.";
-            case DISPENSE -> "Use dispenser behavior to eject items through an enabled I/O output face.";
-            case DROP -> "Drop items as entities through an enabled I/O output face.";
-            case CATCH -> "Catch returned item entities for routing back into an inventory.";
-        };
+    private MutableComponent getInventoryModeDescription(InventoryMode mode) {
+        return Component.translatable("module.praeteritum_futurum.ejection_module.inventory_mode." +
+                mode.name().toLowerCase(java.util.Locale.ROOT) + ".description");
     }
 
     private void drawEjectionButton(GuiGraphics graphics, Font font, int x, int y, int color, String text) {

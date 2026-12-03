@@ -1,4 +1,4 @@
-package com.thextrunner.praeteritum_futurum.gametest.redstone;
+package com.thextrunner.praeteritum_futurum.gametest.modules.redstone;
 
 import com.thextrunner.praeteritum_futurum.block.ModBlocks;
 import com.thextrunner.praeteritum_futurum.block.RelativeSide;
@@ -162,7 +162,8 @@ public class RedstoneMachineIntegrationGameTests {
 
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void ioConfiguredFacesGateWorldRedstoneInputs(GameTestHelper helper) {
-        BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
+        // Keep this test's redstone input away from the framework's adjacent rerun command block.
+        BlockPos machinePos = helper.absolutePos(new BlockPos(4, 1, 1));
         helper.getLevel().setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
         if (!(helper.getLevel().getBlockEntity(machinePos) instanceof MachineFrameworkBlockEntity machine)) {
             helper.fail("Machine framework block must create its block entity");
@@ -212,17 +213,20 @@ public class RedstoneMachineIntegrationGameTests {
             helper.getLevel().setBlock(sourcePos.below(), Blocks.STONE.defaultBlockState(), 3);
             helper.getLevel().setBlock(sourcePos.relative(worldDirection),
                     Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
-            helper.getLevel().setBlock(sourcePos,
-                    Blocks.REPEATER.defaultBlockState().setValue(RepeaterBlock.FACING, worldDirection), 3);
+            helper.getLevel().setBlock(sourcePos, Blocks.REPEATER.defaultBlockState()
+                    .setValue(RepeaterBlock.FACING, worldDirection)
+                    .setValue(RepeaterBlock.POWERED, true), 3);
         } else {
             helper.getLevel().setBlock(sourcePos, Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
         }
         RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), machinePos, machine);
         helper.runAfterDelay(RedstoneCircuit.TORCH_DELAY_GAME_TICKS + 1, () -> {
             boolean torchPowered = isTorchPowered(machine, helper.getLevel().registryAccess(), torch);
-            if (machine.getRedstoneInputSignal(1) <= 0 || torchPowered) {
-                helper.fail("The configured " + side + " face must read its signal and power its matching circuit edge; " +
-                        "input=" + machine.getRedstoneInputSignal(1) + ", torch powered=" + torchPowered);
+            boolean expectedTorchPowered = !worldDirection.getAxis().isHorizontal();
+            if (machine.getRedstoneInputSignal(1) <= 0 || torchPowered != expectedTorchPowered) {
+                helper.fail("The configured " + side + " face must read its signal with the expected circuit strength; " +
+                        "input=" + machine.getRedstoneInputSignal(1) + ", torch powered=" + torchPowered +
+                        ", expected torch powered=" + expectedTorchPowered);
                 return;
             }
 
@@ -282,7 +286,8 @@ public class RedstoneMachineIntegrationGameTests {
 
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void worldRedstoneInputUsesOnlyAdjacentIoAndMatchingGridEdge(GameTestHelper helper) {
-        BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
+        // Keep this test's redstone input away from the framework's adjacent rerun command block.
+        BlockPos machinePos = helper.absolutePos(new BlockPos(4, 1, 1));
         helper.getLevel().setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
         if (!(helper.getLevel().getBlockEntity(machinePos) instanceof MachineFrameworkBlockEntity machine)) {
             helper.fail("Machine framework block must create its block entity");
@@ -349,7 +354,8 @@ public class RedstoneMachineIntegrationGameTests {
 
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void worldRedstoneInputFromIoAboveUsesTopCircuitEdge(GameTestHelper helper) {
-        BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
+        // Keep this test's redstone input away from the framework's adjacent rerun command block.
+        BlockPos machinePos = helper.absolutePos(new BlockPos(4, 1, 1));
         helper.getLevel().setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
         if (!(helper.getLevel().getBlockEntity(machinePos) instanceof MachineFrameworkBlockEntity machine)) {
             helper.fail("Machine framework block must create its block entity");

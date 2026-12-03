@@ -4,6 +4,8 @@ This guide provides repeatable manual checks for contributors validating redston
 
 For a feature overview and component controls, see the [Redstone Module Wiki page](https://github.com/TheXTrunner/praeteritum_futurum/wiki/Redstone).
 
+For UI scenarios, either hold the rebindable `Configure Redstone Component` key (Left Alt by default) for one-click configuration, or click the light-only button in the screen's upper-right title row to toggle persistent Config Mode. With only the key held, clicks without a component action still perform normal inventory interactions.
+
 ## Legend
 
 - `W` = Wire (redstone dust)

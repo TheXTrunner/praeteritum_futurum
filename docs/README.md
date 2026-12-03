@@ -22,6 +22,7 @@ This folder contains technical documentation for contributors and third-party mo
 | [PISTON_TROUBLESHOOTING.md](PISTON_TROUBLESHOOTING.md) | Piston and IO troubleshooting, known behavior, and diagnostic log interpretation |
 | [REDSTONE-MODULE.md](REDSTONE-MODULE.md) | Redstone circuit system: architecture, components, signal propagation, and UI |
 | [REDSTONE-TESTS.md](REDSTONE-TESTS.md) | Redstone validation scenarios and edge-case checks for contributors |
+| [TRANSLATIONS.md](TRANSLATIONS.md) | How to contribute translations for the mod |
 
 ## Contributor Workflow
 

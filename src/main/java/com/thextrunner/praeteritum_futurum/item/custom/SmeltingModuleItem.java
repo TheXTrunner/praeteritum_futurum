@@ -32,10 +32,10 @@ import java.util.Optional;
  */
 public class SmeltingModuleItem extends ProcessingModuleItem {
     public enum SlotMode implements ProcessingMode {
-        DISABLED("D", 0xFF555555, "No items are transferred through this side.", Role.DISABLED),
-        INPUT("I", 0xFF3366CC, "Pull items from the adjacent inventory for processing.", Role.INPUT),
-        FUEL("F", 0xFFCC9933, "Use items from the adjacent inventory as fuel.", Role.OTHER),
-        OUTPUT("O", 0xFFCC3333, "Send processed items to the adjacent inventory.", Role.OUTPUT);
+        DISABLED("D", 0xFF555555, "This slot is ignored", Role.DISABLED),
+        INPUT("I", 0xFF3366CC, "Pull items from the adjacent inventory for processing", Role.INPUT),
+        FUEL("F", 0xFFCC9933, "Use items from the adjacent inventory as fuel", Role.OTHER),
+        OUTPUT("O", 0xFFCC3333, "Send processed items to the adjacent inventory", Role.OUTPUT);
 
         private final String labelChar;
         private final int color;

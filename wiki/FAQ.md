@@ -51,7 +51,7 @@ I/O Modules connect your machine to external chests and hoppers. Place an I/O Mo
 
 ### How do I use the Redstone Module?
 
-Place redstone components in its 9-by-6 grid, then hold the rebindable Configure Redstone Component key (Left Alt by default) while clicking to configure them without moving the items. You can also click the small `C` button beside the inventory label to keep Config Mode on. The [Redstone guide](Redstone) explains controls, component timing, module control, I/O behavior, and known limits.
+Place redstone components in its 9-by-6 grid, then hold the rebindable Configure Redstone Component key (Left Alt by default) while clicking to configure them without moving the items. You can also click the small status-light button in the upper-right of the title row to keep Config Mode on. The [Redstone guide](Redstone) explains controls, component timing, module control, I/O behavior, and known limits.
 
 ## Modules
 

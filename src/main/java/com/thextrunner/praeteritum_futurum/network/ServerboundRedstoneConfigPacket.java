@@ -18,9 +18,9 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Packet sent when the player configures a redstone component in Config Mode.
+ * Packet sent when the player configures a redstone component in Config Mode or with the configure key.
  * <p>
- * Flow: Player clicks a component in Config Mode → client sends this packet
+ * Flow: Player configures a component in the screen → client sends this packet
  * → server performs the configuration action (toggle lever, rotate component, etc.).
  */
 public record ServerboundRedstoneConfigPacket(int moduleSlotIndex, int gridSlotIndex, int action,

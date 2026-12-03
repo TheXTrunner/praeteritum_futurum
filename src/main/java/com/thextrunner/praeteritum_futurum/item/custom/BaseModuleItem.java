@@ -28,6 +28,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -129,19 +130,30 @@ public class BaseModuleItem extends Item implements IItemHandlerModule {
             return getRedstoneControlTooltip(stack);
         }
         if (isCloseButton(mouseX, mouseY, slotX, slotY)) {
-            return List.of(Component.literal("Close configuration").withStyle(ChatFormatting.RED));
+            return List.of(Component.translatable("tooltip.praeteritum_futurum.close_configuration")
+                    .withStyle(ChatFormatting.RED));
         }
         return List.of();
     }
 
-    protected static Component tooltipValue(String label, String value, int color) {
-        return Component.literal(label).withStyle(ChatFormatting.GRAY)
-                .append(Component.literal(value).withStyle(style ->
+    protected static Component tooltipValue(String labelKey, Component value, int color) {
+        return Component.translatable(labelKey).withStyle(ChatFormatting.GRAY)
+                .append(value.copy().withStyle(style ->
                         style.withColor(TextColor.fromRgb(color & 0xFFFFFF))));
     }
 
-    protected static Component tooltipHint(String text) {
-        return Component.literal(text).withStyle(ChatFormatting.GOLD);
+    protected static Component tooltipHint(String translationKey) {
+        return Component.translatable(translationKey).withStyle(ChatFormatting.GOLD);
+    }
+
+    protected static Component gridDirectionName(GridDirection direction) {
+        return Component.translatable("tooltip.praeteritum_futurum.direction.grid." +
+                direction.name().toLowerCase(Locale.ROOT));
+    }
+
+    protected static Component relativeSideName(RelativeSide side) {
+        return Component.translatable("tooltip.praeteritum_futurum.direction.side." +
+                side.name().toLowerCase(Locale.ROOT));
     }
 
     /**
@@ -231,12 +243,6 @@ public class BaseModuleItem extends Item implements IItemHandlerModule {
 
     public List<Component> getRedstoneControlTooltip(ItemStack stack) {
         RedstoneControlMode mode = getRedstoneControlMode(stack);
-        String label = switch (mode) {
-            case IGNORE -> "Always run";
-            case HIGH -> "Run when powered";
-            case LOW -> "Run when unpowered";
-            case PULSE -> "Activate on pulse";
-        };
         ChatFormatting color = switch (mode) {
             case IGNORE -> ChatFormatting.YELLOW;
             case HIGH -> ChatFormatting.GREEN;
@@ -244,14 +250,15 @@ public class BaseModuleItem extends Item implements IItemHandlerModule {
             case PULSE -> ChatFormatting.LIGHT_PURPLE;
         };
         return List.of(
-                Component.literal("Redstone control").withStyle(ChatFormatting.AQUA),
-                Component.literal(label).withStyle(color),
-                Component.literal(mode == RedstoneControlMode.PULSE
-                                ? "Runs one operation when the signal changes from off to on."
-                                : "Uses the strongest enabled I/O input or adjacent redstone-module border.")
+                Component.translatable("tooltip.praeteritum_futurum.redstone_control.title")
+                        .withStyle(ChatFormatting.AQUA),
+                Component.translatable("tooltip.praeteritum_futurum.redstone_control.mode." +
+                        mode.name().toLowerCase(Locale.ROOT)).withStyle(color),
+                Component.translatable(mode == RedstoneControlMode.PULSE
+                                ? "tooltip.praeteritum_futurum.redstone_control.pulse_description"
+                                : "tooltip.praeteritum_futurum.redstone_control.signal_description")
                         .withStyle(ChatFormatting.GRAY),
-                Component.literal("Click to cycle; Shift-click to cycle backward")
-                        .withStyle(ChatFormatting.GOLD)
+                tooltipHint("tooltip.praeteritum_futurum.cycle_hint")
         );
     }
 

@@ -658,14 +658,11 @@ public class BlockManipulatorPlacementEngine {
     /**
      * Handles bed placement with vanilla-like support checking.
      * Beds are 2-block-wide blocks with a head part and a foot part.
-     *
      * Horizontal placement: Both parts are placed side by side on the floor.
      * Requires a solid block below both parts (floor support).
-     *
      * DOWN placement (from ceiling): Places the bed below the machine.
      * The head part attaches to the block behind the machine (if it exists),
      * otherwise the bed faces the machine's facing direction.
-     *
      * UP placement: Places the bed above, with the head part at the target
      * and the foot part extending in the machine's facing direction.
      */
