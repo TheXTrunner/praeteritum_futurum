@@ -79,10 +79,6 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen {
     private static final ResourceLocation DOUBLE_CHEST_GUI_TEXTURE =
             ResourceLocation.withDefaultNamespace("textures/gui/container/generic_54.png");
 
-
-    // Rotation text color
-    private static final int ROTATION_TEXT_COLOR = 0xFFFFA500; // Orange
-
     // Vanilla redstone sprites are used directly so the GUI matches the game's pixel art.
     private static final ResourceLocation VANILLA_WIRE_LINE_0 = ResourceLocation.withDefaultNamespace("textures/block/redstone_dust_line0.png");
     private static final ResourceLocation VANILLA_WIRE_LINE_1 = ResourceLocation.withDefaultNamespace("textures/block/redstone_dust_line1.png");
@@ -540,7 +536,7 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen {
                                         int rotation, int slotIndex, RedstoneCircuitState state) {
         // WALL is drawn programmatically to match the Machine Framework slot lid style
         if (component == RedstoneComponent.WALL) {
-            renderWallOverlay(guiGraphics, x, y, slotIndex, state);
+            renderWallOverlay(guiGraphics, x, y);
             return;
         }
         if (component == RedstoneComponent.WIRE) {
@@ -831,7 +827,7 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen {
      * Renders a WALL overlay that matches the Machine Framework slot lid style.
      * Uses the same "raised lid" (inverted inset frame) visual as empty module slots.
      */
-    private void renderWallOverlay(GuiGraphics guiGraphics, int x, int y, int slotIndex, RedstoneCircuitState state) {
+    private void renderWallOverlay(GuiGraphics guiGraphics, int x, int y) {
         // 1. Flat base filled with the exact UI panel background color
         guiGraphics.fill(x, y, x + 16, y + 16, 0xFFC6C6C6);
 
@@ -1058,8 +1054,7 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen {
                                     .withStyle(ChatFormatting.GRAY));
                         } else if (sensingSide == RedstoneCircuit.BLOCK_DETECTOR_SIDE_LEGACY_AUTO) {
                             tooltipLines.add(redstoneTooltip("sensing_either").withStyle(ChatFormatting.GOLD));
-                        } else if (sensingSide == RedstoneCircuit.BLOCK_DETECTOR_SIDE_UNSELECTED &&
-                                linkedIoEdges.size() > 1) {
+                        } else if (sensingSide == RedstoneCircuit.BLOCK_DETECTOR_SIDE_UNSELECTED) {
                             tooltipLines.add(redstoneTooltip("sensing_choose").withStyle(ChatFormatting.YELLOW));
                         } else if (sensingSide >= 0) {
                             Direction selectedDirection = RedstoneCircuit.getBlockDetectorSideDirection(sensingSide);
@@ -1097,8 +1092,7 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen {
                                 .withStyle(on ? ChatFormatting.GREEN : ChatFormatting.RED));
                     } else if (component == RedstoneComponent.TORCH) {
                         // Torch is a NOT gate — show ON/OFF state
-                        int torchRot = state.getTorchRotation(slotIndex);
-                        if (torchRot == 4) {
+                        if (state.getTorchRotation(slotIndex) == 4) {
                             tooltipLines.add(redstoneTooltip("state", redstoneTooltip("on_standing"))
                                     .withStyle(ChatFormatting.GREEN));
                             tooltipLines.add(redstoneTooltip("torch_standing_description")
@@ -1168,7 +1162,9 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen {
                     // Line 5: Grid position
                     tooltipLines.add(redstoneTooltip("position", col, row).withStyle(ChatFormatting.DARK_GRAY));
 
-                    guiGraphics.renderComponentTooltip(minecraft.font, tooltipLines, mouseX, mouseY);
+                    if (this.minecraft != null) {
+                        guiGraphics.renderComponentTooltip(this.minecraft.font, tooltipLines, mouseX, mouseY);
+                    }
                     return; // Only show one tooltip at a time
                 }
             }

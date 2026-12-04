@@ -136,8 +136,20 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
 
     @Override
     public void addModuleSlots(Inventory playerInventory, ItemStack moduleStack, BlockPos blockPos, Consumer<Slot> slotAdder) {
-        // Load the item inventory from NBT (like a real chest)
-        ItemStackHandler inventory = getRedstoneInventory(moduleStack, playerInventory.player.registryAccess());
+        addModuleSlots(playerInventory, moduleStack, blockPos, slotAdder, -1);
+    }
+
+    @Override
+    public void addModuleSlots(Inventory playerInventory, ItemStack moduleStack, BlockPos blockPos,
+                               Consumer<Slot> slotAdder, int moduleSlotIndex) {
+        HolderLookup.Provider registries = playerInventory.player.registryAccess();
+        MachineFrameworkBlockEntity blockEntity = playerInventory.player.level().getBlockEntity(blockPos)
+                instanceof MachineFrameworkBlockEntity machine ? machine : null;
+        ItemStackHandler inventory = blockEntity != null && moduleSlotIndex >= 0
+                ? blockEntity.getOrCreateModuleInventoryHandler(moduleSlotIndex, moduleStack, GRID_SIZE, registries,
+                        stack -> getRedstoneInventory(stack, registries),
+                        (stack, handler) -> saveRedstoneInventory(stack, handler, registries))
+                : getRedstoneInventory(moduleStack, registries);
 
         // Add slots in a 9×6 grid layout (matching double chest: 9 columns × 6 rows)
         for (int row = 0; row < RedstoneCircuit.GRID_HEIGHT; row++) {
@@ -181,21 +193,10 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
         // in Config Mode or while the configure key is held.
         menu.superClicked(slotId, button, clickType, player);
 
-        // On the server, sync the RedstoneInventory NBT from the current menu slots
-        // so the server tick (which reads from NBT) sees the latest grid layout.
-        // This ensures the server and client always agree on what's in the grid.
+        // The shared handler persists inventory changes immediately; recompute after each server click.
         if (!player.level().isClientSide()) {
-            ItemStackHandler inventory = getRedstoneInventory(menu.getModuleStack(), player.registryAccess());
-            for (int i = 0; i < GRID_SIZE; i++) {
-                if (i < menu.slots.size()) {
-                    inventory.setStackInSlot(i, menu.slots.get(i).getItem());
-                }
-            }
-            saveRedstoneInventory(menu.getModuleStack(), inventory, player.registryAccess());
-
-            // Persist the updated stack to the machine block entity
             if (player.level().getBlockEntity(menu.getBlockPos()) instanceof MachineFrameworkBlockEntity blockEntity) {
-                blockEntity.getModuleHandler().setStackInSlot(menu.getSlotIndexInMachine(), menu.getModuleStack());
+                blockEntity.markModuleSlotChanged(menu.getSlotIndexInMachine());
             }
             // Immediately propagate and send updated state to the client
             propagateAndSendState(player.level(), menu.getBlockPos());

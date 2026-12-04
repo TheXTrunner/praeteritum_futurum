@@ -780,9 +780,9 @@ Please report failures, unexpected behavior, and useful edge cases on the [GitHu
 
 ## 13. Client and Multiplayer Checks
 
-These checks require a running Minecraft client. **Multiplayer synchronization has not yet been verified with multiple clients**; this is an unverified area, not a claim that a bug is known to exist. Please report either successful results or problems using the report format above.
+These checks require a running Minecraft client. Two-client testing previously reproduced stale Redstone views and item duplication or loss. Checks 13.1, 13.4–13.7, and 13.9–13.11 passed manually. For 13.8, redstone behavior, drop position, and the status indicator passed; the launch-distance comparison remains inconclusive. Checks 13.2, 13.3, and 13.12 passed manually after the private-access changes and lock-button UI polish. Please report either successful results or problems using the report format above.
 
-### Test 13.1: Config Mode Interaction and Visual State
+### Test 13.1: Config Mode Interaction and Visual State *(passed manually)*
 
 **Setup:** Use one redstone module with a lever, repeater, comparator, torch, button, observer, and Signal Source. Open its config screen.
 
@@ -795,18 +795,20 @@ These checks require a running Minecraft client. **Multiplayer synchronization h
 
 **Expected:** Configuration actions affect only the targeted component, do not move items, and show the resulting state. With Config Mode OFF, inventory behavior is restored.
 
-### Test 13.2: Two Clients Editing the Same Module *(not yet verified)*
+### Test 13.2: Two Clients Editing the Same Module *(passed manually after private-access changes and UI polish)*
 
 **Setup:** Two players join the same multiplayer world and open the same machine and redstone module on both clients. Keep both config screens open.
 
 **Steps:**
-1. On Client A, enable Config Mode and make a visible change, such as toggling a lever or rotating a repeater.
-2. Without closing or reopening the screen, check Client B for the updated component state, tooltip, and signal display.
-3. If possible, make a different change from Client B and verify Client A receives it as well.
+1. With Config Mode OFF, have Client A take a component from the grid while Client B keeps the same screen open. Check that the component disappears from B's view and that B cannot take a second copy from that slot.
+2. Have A place the held component in another empty grid slot. Check that B sees the new slot update without closing or reopening the screen.
+3. Compare the item counts in both players' cursors/inventories and the module grid to confirm the component was neither duplicated nor lost.
+4. On Client A, enable Config Mode and make a visible change, such as toggling a lever or rotating a repeater. Check Client B's component state, tooltip, and signal display.
+5. If possible, make a different inventory or configuration change from Client B and verify Client A receives it as well. Close and reopen both screens and check which state the server retained.
 
-**Expected:** Both open views of that module converge on the latest server state without requiring a reopen. Record whether updates are immediate or delayed and whether either client can overwrite or miss a change.
+**Expected:** Both open views reflect the same server-backed inventory and component configuration without requiring a reopen. A component can be transferred only once, and closing either menu must not restore stale contents. Record any delay, overwrite, duplication, loss, or discrepancy between the screens and the server's final state.
 
-### Test 13.3: Separate Modules and Machines Do Not Cross-Update *(not yet verified)*
+### Test 13.3: Separate Modules and Machines Do Not Cross-Update *(passed manually after private-access changes and UI polish)*
 
 **Setup:** Put at least two redstone modules in one machine and, if possible, a second machine nearby in the same chunk. Open different module screens from the two clients (or use separate screens where available).
 
@@ -814,13 +816,13 @@ These checks require a running Minecraft client. **Multiplayer synchronization h
 
 **Expected:** Each screen displays only the circuit identified by its machine and module slot. Updates from another module or machine must not blank, replace, or alter the displayed component state.
 
-### Test 13.4: State After Closing and Reopening
+### Test 13.4: State After Closing and Reopening *(passed manually)*
 
 **Setup:** Configure a lever, repeater, comparator, and torch in one module, then close and reopen its screen. For an additional persistence check, save and reload the test world.
 
 **Expected:** Component configuration and displayed states remain associated with the correct module after reopening and world reload. Note any state that resets or appears on a different module.
 
-### Test 13.5: Signal Source Editor and Readout
+### Test 13.5: Signal Source Editor and Readout *(passed manually)*
 
 **Setup:** Place a Signal Source beside dust and a comparator input path, then open the redstone config screen.
 
@@ -828,7 +830,7 @@ These checks require a running Minecraft client. **Multiplayer synchronization h
 
 **Expected:** The popup shows the exact 0-15 value; each step button changes it by one, the slider snaps to integer strengths, and the square tile updates to the selected number. The selected signal affects the circuit and persists when the editor or screen is reopened. No item can be picked up while configuring.
 
-### Test 13.6: Processing Module Redstone Control
+### Test 13.6: Processing Module Redstone Control *(passed manually)*
 
 **Setup:** Place a regular processing module (not the Jukebox) beside a redstone module and open its machine configuration overlay. Make the adjacent redstone module's border facing the processing module switch between signal 0 and a nonzero signal.
 
@@ -843,7 +845,7 @@ These checks require a running Minecraft client. **Multiplayer synchronization h
 
 The Jukebox and basic Filter Module do not expose this control. Redstone control for an Advanced Filter is reserved for a future module variant.
 
-### Test 13.7: Direct I/O Redstone Control
+### Test 13.7: Direct I/O Redstone Control *(passed manually)*
 
 **Setup:** Place a processing module with redstone control set to `HIGH`, and an I/O module configured with one world-facing side set to `INPUT`. Place a lever next to that machine face. No redstone module is needed for this test.
 
@@ -855,19 +857,22 @@ The Jukebox and basic Filter Module do not expose this control. Redstone control
 
 **Expected:** `INPUT` and `OPEN` provide direct world-to-module control; `OUTPUT` and `DISABLED` do not. This path uses the strongest signal across enabled I/O faces and does not require a redstone module. `OPEN` remains bidirectional, so external wiring can intentionally or unintentionally return the machine's own output as input.
 
-### Test 13.8: Ejection Module Redstone Control
+### Test 13.8: Ejection Module Redstone Control *(redstone behavior, position, and indicator passed manually; launch comparison inconclusive)*
 
 **Setup:** Place an Ejection Module beside an I/O Module and one or more Inventory Modules. Configure at least one inventory direction as `DROP`, set an I/O face to `OUTPUT` or `OPEN`, and provide a world signal through an enabled `INPUT` or `OPEN` I/O face.
 
 **Steps:**
 1. Hover the Ejection Module's bottom-right redstone button and confirm the tooltip explains the selected policy.
 2. Cycle `IGNORE → HIGH → LOW → PULSE`; Shift-click to move backward. Close and reopen the machine screen to verify the setting persists.
-3. In `IGNORE`, verify normal ejection continues regardless of input. In `HIGH`, verify it repeats only while powered; in `LOW`, verify it repeats only while unpowered.
-4. In `PULSE`, briefly switch the input from off to on, then back off before the next ejection attempt. Verify one ejection still occurs, holding the signal on does not repeat, and a later off-to-on transition triggers one more pass.
+3. In `HIGH` and `LOW`, verify the status dot is green only when the policy permits ejection. In `PULSE`, verify it lights while an ejection pass is queued, including after the input has returned to off.
+4. In `IGNORE`, verify normal ejection continues regardless of input. In `HIGH`, verify it repeats only while powered; in `LOW`, verify it repeats only while unpowered. Confirm `DROP` items begin at the center of the selected machine face and travel outward with vanilla-style randomized motion.
+5. In `PULSE`, briefly switch the input from off to on, then back off before the next ejection attempt. Verify one ejection still occurs, holding the signal on does not repeat, and a later off-to-on transition triggers one more pass.
 
-**Expected:** Ejection control defaults to `IGNORE`; `HIGH` and `LOW` repeat at the normal ejection cadence. `PULSE` triggers one normal ejection pass per rising edge and queues a brief pulse until the next cadence. No pulse is generated merely by holding a signal high.
+**Expected:** Ejection control defaults to `IGNORE`; `HIGH` and `LOW` repeat at the normal ejection cadence. The status dot reflects whether an ejection pass is currently permitted or queued. `PULSE` triggers one normal ejection pass per rising edge and queues a brief pulse until the next cadence. No pulse is generated merely by holding a signal high. `DROP` items spawn from the machine-face midpoint with vanilla-style randomized launch motion, while `DISPENSE` continues to use registered vanilla dispenser behaviors.
 
-### Test 13.9: Blueprint Redstone Component Costs and Restore
+**Manual note:** The launch-distance comparison with a vanilla Dropper was inconclusive because the randomized motion varies per item. Report if `DROP` items consistently seem weaker than a vanilla Dropper in comparable clear space.
+
+### Test 13.9: Blueprint Redstone Component Costs and Restore *(passed manually)*
 
 **Setup:** In a test world, configure a machine with multiple modules, including a Redstone Module containing several component types. Give one component a non-default setting, such as a repeater delay, comparator mode, torch attachment, or Signal Source value.
 
@@ -880,7 +885,7 @@ The Jukebox and basic Filter Module do not expose this control. Redstone control
 
 **Expected:** A failed Survival paste leaves both the target and inventory unchanged. A successful Survival paste consumes the required modules and embedded component items, restores the circuit layout and durable settings, and does not carry over in-progress runtime state. The same Blueprint can be reused when the required materials are provided again. Creative pasting is free. Cleaning a Blueprint removes its saved circuit data.
 
-### Test 13.10: Data Cleaning Returns Redstone Components
+### Test 13.10: Data Cleaning Returns Redstone Components *(passed manually)*
 
 **Setup:** Configure a Redstone Module with several different component items and place it alone in a crafting grid. Keep enough inventory space for the first attempt.
 
@@ -891,7 +896,7 @@ The Jukebox and basic Filter Module do not expose this control. Redstone control
 
 **Expected:** The Redstone Module is cleaned, and none of its embedded components are lost. Components go into available inventory slots first; only overflow is dropped nearby.
 
-### Test 13.11: Block Manipulator Pulse Control
+### Test 13.11: Block Manipulator Pulse Control *(passed manually)*
 
 **Setup:** Place a Block Manipulator beside one IO Module and at least one Inventory Module. Select the IO Module, configure two world-facing sides as `OUTPUT`, set the adjacent inventory mode to `PLACE`, and put enough ordinary block items in the inventory for both targets. Set redstone control to `PULSE` and ensure both targets are valid and empty.
 
@@ -901,6 +906,19 @@ The Jukebox and basic Filter Module do not expose this control. Redstone control
 3. Keep the signal off and confirm no further placement occurs. Power it again, wait for the next pass, and confirm both faces process again.
 
 **Expected:** A rising edge queues one pass and a held signal does not retrigger it. One pass may operate on multiple enabled IO faces; it is not a one-block-per-pulse global limit. The setting is stored on the module stack.
+
+### Test 13.12: Work-in-Progress Private-Machine Access and Lock Sync *(passed manually after the access-policy changes and lock-button UI polish)*
+
+**Setup:** Use the isolated multiplayer test server with two Survival players. Client A owns a machine with at least one Redstone Module and one module with ordinary item slots. Keep the machine screen open on both clients. If possible, use a server operator on Client B for the override check.
+
+**Steps:**
+1. Keep both machine screens open. Have A use the lock button while B watches. Repeat with one client on the normal machine info screen and the other on the Yool/module-placement screen; both lock icons and tooltips should update without closing either screen.
+2. De-op B for the visitor checks while leaving both players in Survival. With the machine private, B opens the machine and processing-module screens, then inserts and extracts items through operational storage/processing slots. Confirm those transfers work. In the Redstone and Filter screens, try to insert or remove components/rules; those configuration slots should remain read-only.
+3. B tries non-slot configuration actions, such as rotating a Redstone component, changing a module direction or I/O face, changing redstone-control policy, and toggling public/private. B also tries to install and remove a module with the Yool. Confirm none of these actions changes server state.
+4. Confirm A, as owner, can still transfer items, configure modules, install/remove modules, and toggle privacy. Then op B and confirm the same actions are allowed for B while still in Survival.
+5. Leave the machine private and verify its normal processing and configured world-facing I/O continue.
+
+**Expected:** Private visitors can use operational item slots for processing but cannot edit configuration, change Redstone/Filter rules, install/remove modules, or toggle privacy. Owners and server operators can change configuration; Creative mode alone grants no override. Processing and configured I/O continue. Both lock icons update on open screens without a reopen. This describes the current work-in-progress behavior; its interaction rules may evolve, and feedback is welcome.
 
 ## References
 

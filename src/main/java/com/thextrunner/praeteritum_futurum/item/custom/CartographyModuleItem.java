@@ -6,7 +6,6 @@ import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.Slot;
@@ -119,10 +118,10 @@ public class CartographyModuleItem extends ProcessingModuleItem {
 
         // Cartography operations are hardcoded in vanilla - no recipe system
         // Determine which item is the map
-        ItemStack mapItem = ItemStack.EMPTY;
-        ItemStack otherItem = ItemStack.EMPTY;
-        int mapSlot = -1;
-        int otherSlot = -1;
+        ItemStack mapItem;
+        ItemStack otherItem;
+        int mapSlot;
+        int otherSlot;
 
         if (item1.is(Items.FILLED_MAP)) {
             mapItem = item1;
@@ -144,7 +143,6 @@ public class CartographyModuleItem extends ProcessingModuleItem {
             ItemStack result = zoomOutMap(level, mapItem);
             if (result == null || result.isEmpty()) return;
             processSingleOutput(itemHandler, outputSlots, mapSlot, otherSlot, result);
-            return;
         }
         // Case 2: Map + Empty Map = Clone map (original map is preserved)
         else if (otherItem.is(Items.MAP)) {
@@ -167,14 +165,12 @@ public class CartographyModuleItem extends ProcessingModuleItem {
                     return;
                 }
             }
-            return;
         }
         // Case 3: Map + Glass Pane = Lock map
         else if (otherItem.is(Items.GLASS_PANE)) {
             ItemStack result = lockMap(level, mapItem);
             if (result == null || result.isEmpty()) return;
             processSingleOutput(itemHandler, outputSlots, mapSlot, otherSlot, result);
-            return;
         }
     }
 
@@ -235,7 +231,7 @@ public class CartographyModuleItem extends ProcessingModuleItem {
      */
     @Nullable
     private ItemStack cloneMap(Level level, ItemStack sourceMap) {
-        if (!(level instanceof net.minecraft.server.level.ServerLevel serverLevel)) return null;
+        if (!(level instanceof net.minecraft.server.level.ServerLevel)) return null;
 
         net.minecraft.world.level.saveddata.maps.MapId sourceMapId = sourceMap.get(DataComponents.MAP_ID);
         if (sourceMapId == null) return null;

@@ -1,6 +1,6 @@
-# Module Roadmap
+# Module Ideas
 
-This is an internal roadmap of module concepts and open design questions. The sections distinguish the intended planning horizon: pre-1.0.0 ideas are candidates for the development leading up to the first stable release, while post-1.0.0 ideas are deferred until after that release. These are priorities, not promises that every idea will ship; check [GitHub Issues](https://github.com/TheXTrunner/praeteritum_futurum/issues) for active proposals and the changelog for implemented features. The Redstone Module and its current circuit behavior are implemented; see [REDSTONE-MODULE.md](REDSTONE-MODULE.md) for the developer reference. The circuit model is internal, and custom redstone component registration is not currently an add-on API.
+This is a public pool of module concepts and open design questions, not a committed roadmap or promise that every idea will ship. The sections distinguish ideas by planning horizon: pre-1.0.0 concepts could be explored before the first stable release, while post-1.0.0 ideas are deferred until afterward. Ideas may change; check [GitHub Issues](https://github.com/TheXTrunner/praeteritum_futurum/issues) for proposals being actively tracked and the changelog for implemented features. The Redstone Module and its current circuit behavior are implemented; see [REDSTONE-MODULE.md](REDSTONE-MODULE.md) for the developer reference. The circuit model is internal, and custom redstone component registration is not currently an add-on API.
 
 ---
 
@@ -190,7 +190,7 @@ These concepts are deferred until after 1.0.0 because they require new items, no
 
 ### RC Module (Remote Signal) 🔴
 
-**Summary:** A module that enables remote signal activation without physical connections.
+**Summary:** A player-configurable module for pairing machines and transmitting redstone signals between them without physical connections. This is a player-facing feature idea for after 1.0.0, not hidden infrastructure for the existing circuit.
 
 **Proposed mechanics:**
 - Two RC modules can be paired to transmit signals across distance without wire.

@@ -116,7 +116,7 @@ public class AnomalyCompassItem extends Item {
 
             // Keep only the closest 3 structures to avoid clutter
             while (foundStructures.size() > 3) {
-                foundStructures.remove(foundStructures.size() - 1);
+                foundStructures.removeLast();
             }
 
             CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> {
@@ -140,8 +140,8 @@ public class AnomalyCompassItem extends Item {
                         tag.putInt("TargetX_" + i, p.getX());
                         tag.putInt("TargetZ_" + i, p.getZ());
                     }
-                    tag.putInt("TargetX", foundStructures.get(0).getX());
-                    tag.putInt("TargetZ", foundStructures.get(0).getZ());
+                    tag.putInt("TargetX", foundStructures.getFirst().getX());
+                    tag.putInt("TargetZ", foundStructures.getFirst().getZ());
                     tag.putBoolean("HasTarget", true);
                 } else {
                     tag.putBoolean("HasTarget", false);
@@ -196,7 +196,7 @@ public class AnomalyCompassItem extends Item {
         BlockPos entityPos = entity != null ? entity.blockPosition() : new BlockPos(0, 0, 0);
         double d3 = Math.atan2((double) targetZ + 0.5 - (entityPos.getZ() + 0.5), (double) targetX + 0.5 - (entityPos.getX() + 0.5));
 
-        double angle = 0.0;
+        double angle;
         if (entity != null) {
             float f = entity.getYRot();
             float f1 = net.minecraft.util.Mth.positiveModulo(f / 360.0F, 1.0F);

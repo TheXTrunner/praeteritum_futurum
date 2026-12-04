@@ -78,6 +78,81 @@ public class EjectionModuleGameTests {
     }
 
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void ejectionRedstoneIndicatorReflectsRunPermission(GameTestHelper helper) {
+        BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
+        helper.getLevel().setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
+        if (!(helper.getLevel().getBlockEntity(machinePos) instanceof MachineFrameworkBlockEntity machine)) {
+            helper.fail("Machine framework block must create its block entity");
+            return;
+        }
+
+        int ejectionSlot = 13;
+        int redstoneSlot = 12;
+        EjectionModuleItem module = ModItems.EJECTION_MODULE.get();
+        ItemStack stack = new ItemStack(module);
+        machine.getModuleHandler().setStackInSlot(ejectionSlot, stack);
+        machine.getModuleHandler().setStackInSlot(redstoneSlot, new ItemStack(ModItems.REDSTONE_MODULE.get()));
+
+        module.setRedstoneControlMode(stack, BaseModuleItem.RedstoneControlMode.LOW);
+        if (!module.isRedstoneControlIndicatorActive(stack, machine, ejectionSlot)) {
+            helper.fail("LOW mode should show active while its control signal is absent");
+            return;
+        }
+
+        machine.setModuleData(redstoneSlot, 3, 15);
+        module.setRedstoneControlMode(stack, BaseModuleItem.RedstoneControlMode.HIGH);
+        if (!module.isRedstoneControlIndicatorActive(stack, machine, ejectionSlot)) {
+            helper.fail("HIGH mode should show active while its control signal is present");
+            return;
+        }
+
+        module.setRedstoneControlMode(stack, BaseModuleItem.RedstoneControlMode.LOW);
+        if (module.isRedstoneControlIndicatorActive(stack, machine, ejectionSlot)) {
+            helper.fail("LOW mode should show inactive while its control signal is present");
+            return;
+        }
+
+        module.setRedstoneControlMode(stack, BaseModuleItem.RedstoneControlMode.PULSE);
+        module.isRedstoneControlSatisfied(stack, machine, ejectionSlot);
+        if (module.isRedstoneControlIndicatorActive(stack, machine, ejectionSlot)) {
+            helper.fail("PULSE mode should show inactive when no rising edge is queued");
+            return;
+        }
+
+        machine.setModuleData(redstoneSlot, 3, 0);
+        module.isRedstoneControlSatisfied(stack, machine, ejectionSlot);
+        machine.setModuleData(redstoneSlot, 3, 15);
+        module.isRedstoneControlSatisfied(stack, machine, ejectionSlot);
+        machine.setModuleData(redstoneSlot, 3, 0);
+        module.isRedstoneControlSatisfied(stack, machine, ejectionSlot);
+        if (!module.isRedstoneControlIndicatorActive(stack, machine, ejectionSlot)) {
+            helper.fail("PULSE mode should show active while an ejection pass is queued");
+            return;
+        }
+
+        helper.succeed();
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void ejectionDropSpawnsAtMachineFaceCenter(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = createEjectionMachine(helper);
+        if (machine == null) return;
+
+        int ejectionSlot = 13;
+        int ioSlot = GridDirection.UP.getAdjacentSlotIndex(ejectionSlot);
+        int inventorySlot = GridDirection.DOWN.getAdjacentSlotIndex(ejectionSlot);
+        EjectionModuleItem module = ModItems.EJECTION_MODULE.get();
+        ItemStack stack = createEjectionStack(GridDirection.DOWN, EjectionModuleItem.InventoryMode.DROP);
+        module.setRedstoneControlMode(stack, BaseModuleItem.RedstoneControlMode.HIGH);
+        machine.getModuleHandler().setStackInSlot(ejectionSlot, stack);
+        installIoModule(machine, ioSlot);
+        installInventoryModule(machine, inventorySlot);
+        machine.getInventoryHandler().setStackInSlot(inventorySlot, new ItemStack(Items.DIAMOND));
+
+        waitForDropPosition(helper, machine, module, stack, ejectionSlot, 0);
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void ejectionOverlayDoesNotCoverSlotBelowDownButton(GameTestHelper helper) {
         EjectionModuleItem module = ModItems.EJECTION_MODULE.get();
         if (module.doesOverlayCoverSlot(0, 0, 0, 36)) {
@@ -166,6 +241,27 @@ public class EjectionModuleGameTests {
                 });
             });
         });
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void dispenseBucketRemainderReturnsToMachineInventory(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = createEjectionMachine(helper);
+        if (machine == null) return;
+
+        int ejectionSlot = 13;
+        int ioSlot = GridDirection.UP.getAdjacentSlotIndex(ejectionSlot);
+        int inventorySlot = GridDirection.DOWN.getAdjacentSlotIndex(ejectionSlot);
+        machine.getModuleHandler().setStackInSlot(ejectionSlot,
+                createEjectionStack(GridDirection.DOWN, EjectionModuleItem.InventoryMode.DISPENSE));
+        installIoModule(machine, ioSlot);
+        installInventoryModule(machine, inventorySlot);
+
+        Direction outputDirection = machine.getBlockState().getValue(MachineFrameworkBlock.FACING);
+        BlockPos waterPos = machine.getBlockPos().relative(outputDirection);
+        helper.getLevel().setBlock(waterPos, Blocks.WATER.defaultBlockState(), 3);
+        machine.getInventoryHandler().setStackInSlot(inventorySlot, new ItemStack(Items.BUCKET, 2));
+
+        waitForBucketDispense(helper, machine, inventorySlot, waterPos, ejectionSlot, 0);
     }
 
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
@@ -326,5 +422,91 @@ public class EjectionModuleGameTests {
                                                int catchSlot, int dropSlot, int expectedCount) {
         return machine.getInventoryHandler().getStackInSlot(catchSlot).getCount() == expectedCount
                 && machine.getInventoryHandler().getStackInSlot(dropSlot).getCount() == 64 - expectedCount;
+    }
+
+    private static void waitForDropPosition(GameTestHelper helper, MachineFrameworkBlockEntity machine,
+                                            EjectionModuleItem module, ItemStack stack, int ejectionSlot,
+                                            int ticksWaited) {
+        helper.runAfterDelay(1, () -> {
+            int tickRate = Config.getIoTransferTickRate();
+            if (helper.getLevel().getGameTime() % tickRate != 0) {
+                if (ticksWaited >= tickRate + 1) {
+                    helper.fail("Could not reach an Ejection tick for the DROP position check");
+                    return;
+                }
+                waitForDropPosition(helper, machine, module, stack, ejectionSlot, ticksWaited + 1);
+                return;
+            }
+
+            module.setRedstoneControlMode(stack, BaseModuleItem.RedstoneControlMode.IGNORE);
+            module.tickModule(helper.getLevel(), machine.getBlockPos(), machine, ejectionSlot, stack);
+            module.setRedstoneControlMode(stack, BaseModuleItem.RedstoneControlMode.HIGH);
+
+            ItemEntity droppedItem = helper.getLevel().getEntitiesOfClass(ItemEntity.class,
+                            new AABB(machine.getBlockPos()).inflate(3.0))
+                    .stream()
+                    .filter(itemEntity -> itemEntity.getItem().is(Items.DIAMOND))
+                    .findFirst()
+                    .orElse(null);
+            if (droppedItem == null) {
+                helper.fail("The Ejection DROP path should create an item entity");
+                return;
+            }
+
+            Direction direction = machine.getBlockState().getValue(MachineFrameworkBlock.FACING);
+            double expectedX = machine.getBlockPos().getX() + 0.5 + direction.getStepX() * 0.5;
+            double expectedY = machine.getBlockPos().getY() + 0.5 + direction.getStepY() * 0.5;
+            double expectedZ = machine.getBlockPos().getZ() + 0.5 + direction.getStepZ() * 0.5;
+            if (Math.abs(droppedItem.getX() - expectedX) > 1.0E-6
+                    || Math.abs(droppedItem.getY() - expectedY) > 1.0E-6
+                    || Math.abs(droppedItem.getZ() - expectedZ) > 1.0E-6) {
+                helper.fail("Ejection DROP should spawn at " + expectedX + ", " + expectedY + ", " + expectedZ
+                        + " but spawned at " + droppedItem.position());
+                return;
+            }
+
+            double forwardSpeed = droppedItem.getDeltaMovement().x * direction.getStepX()
+                    + droppedItem.getDeltaMovement().z * direction.getStepZ();
+            double vanillaSpread = 0.0172275 * 6;
+            if (forwardSpeed < 0.2 - vanillaSpread || forwardSpeed > 0.3 + vanillaSpread) {
+                helper.fail("Ejection DROP forward velocity should use vanilla-style launch motion, got "
+                        + forwardSpeed);
+                return;
+            }
+
+            helper.succeed();
+        });
+    }
+
+    private static void waitForBucketDispense(GameTestHelper helper, MachineFrameworkBlockEntity machine,
+                                              int inventorySlot, BlockPos waterPos, int ejectionSlot,
+                                              int ticksWaited) {
+        helper.runAfterDelay(1, () -> {
+            int waterBuckets = 0;
+            for (int slot = 0; slot < machine.getInventoryHandler().getSlots(); slot++) {
+                ItemStack stack = machine.getInventoryHandler().getStackInSlot(slot);
+                if (stack.is(Items.WATER_BUCKET)) {
+                    waterBuckets += stack.getCount();
+                }
+            }
+
+            ItemStack remainingBuckets = machine.getInventoryHandler().getStackInSlot(inventorySlot);
+            if (remainingBuckets.getCount() == 1 && waterBuckets == 1
+                    && helper.getLevel().getBlockState(waterPos).isAir()) {
+                machine.getModuleHandler().setStackInSlot(ejectionSlot, ItemStack.EMPTY);
+                helper.succeed();
+                return;
+            }
+
+            if (ticksWaited >= Config.getIoTransferTickRate() + 2) {
+                helper.fail("Dispensing a bucket stack should pick up water and retain the filled bucket; remaining="
+                        + remainingBuckets + ", waterBuckets=" + waterBuckets + ", target="
+                        + helper.getLevel().getBlockState(waterPos) + ", fluid="
+                        + helper.getLevel().getFluidState(waterPos));
+                return;
+            }
+
+            waitForBucketDispense(helper, machine, inventorySlot, waterPos, ejectionSlot, ticksWaited + 1);
+        });
     }
 }

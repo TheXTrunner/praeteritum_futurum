@@ -136,18 +136,17 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
         super.init();
 
         // Add the public/private lock toggle button in the top-right area of the GUI
-        int btnX = this.leftPos + this.imageWidth - 16;
+        int btnX = this.leftPos + this.imageWidth - 19;
         int btnY = this.topPos + 4;
 
-        MachineFrameworkBlockEntity blockEntity = this.menu.getBlockEntity();
-        boolean isPublic = blockEntity != null && blockEntity.isPublic();
+        boolean isPublic = this.menu.isPublicForDisplay();
 
         lockToggleButton = Button.builder(
                 Component.literal(isPublic ? "\uD83D\uDD13" : "\uD83D\uDD12"),  // Open padlock (public) / Closed padlock (private)
                 btn -> onLockToggle()
         ).bounds(btnX, btnY, 12, 12)
          .build();
-        lockToggleButton.active = blockEntity != null && blockEntity.canChangeAccess(this.minecraft.player);
+        lockToggleButton.active = this.menu.canChangeAccessForDisplay();
         this.addRenderableWidget(lockToggleButton);
 
         // If text input panel was active, re-create the widgets after screen resize/reinit
@@ -164,17 +163,14 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
 
         PacketDistributor.sendToServer(new ServerboundToggleMachinePublicPacket(menu.getBlockPos()));
 
-        // Optimistically toggle the client-side value and update the button immediately
-        MachineFrameworkBlockEntity blockEntity = this.menu.getBlockEntity();
-        if (blockEntity != null) {
-            blockEntity.togglePublic();
-            boolean isPublic = blockEntity.isPublic();
-            lockToggleButton.setMessage(Component.literal(isPublic ? "\uD83D\uDD13" : "\uD83D\uDD12"));
-        }
     }
 
     @Override
     public void render(@NotNull GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+        if (lockToggleButton != null) {
+            lockToggleButton.setMessage(Component.literal(menu.isPublicForDisplay() ? "\uD83D\uDD13" : "\uD83D\uDD12"));
+            lockToggleButton.active = menu.canChangeAccessForDisplay();
+        }
         this.renderBackground(guiGraphics, mouseX, mouseY, partialTick);
         super.render(guiGraphics, mouseX, mouseY, partialTick);
         java.util.List<Component> overlayTooltip = java.util.List.of();
@@ -183,7 +179,7 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
         if (lockToggleButton != null && lockToggleButton.isMouseOver(mouseX, mouseY)) {
             MachineFrameworkBlockEntity blockEntity = this.menu.getBlockEntity();
             if (blockEntity != null) {
-                boolean isPublic = blockEntity.isPublic();
+                boolean isPublic = menu.isPublicForDisplay();
                 guiGraphics.renderComponentTooltip(this.font, java.util.List.of(
                         Component.translatable("tooltip.praeteritum_futurum.machine_access.title")
                                 .withStyle(ChatFormatting.AQUA),
@@ -675,6 +671,7 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        boolean handled;
         if (configuringSlotIndex >= 0 && configuringSlotIndex < 27 && lastClickWasOverlay) {
             Slot slot = this.menu.slots.get(configuringSlotIndex);
             MachineFrameworkBlockEntity blockEntity = this.menu.getBlockEntity();
@@ -690,11 +687,16 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
                 }
             }
             lastClickWasOverlay = false;
-            return true; // Consumes the mouse release so vanilla never processes a slot click or drop!
+            handled = true; // Consumes the mouse release so vanilla never processes a slot click or drop!
+        } else {
+            lastClickWasOverlay = false;
+            handled = super.mouseReleased(mouseX, mouseY, button);
         }
 
-        lastClickWasOverlay = false;
-        return super.mouseReleased(mouseX, mouseY, button);
+        if (lockToggleButton != null && this.getFocused() == lockToggleButton) {
+            this.clearFocus();
+        }
+        return handled;
     }
 
     @SuppressWarnings("DataFlowIssue")//that of nullable warning for "slot" is annoying and nothing to worry about
@@ -758,10 +760,7 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
                             // regardless of whether the overlay was already open.
                             if (baseModule.hasInteractableInventorySlot() && this.minecraft != null && this.minecraft.player != null) {
                                 ItemStack carried = this.minecraft.player.containerMenu.getCarried();
-                                if (baseModule.isItemValidForSlot(carried, blockEntity, slot.index)) {
-                                    // Fall through to super.slotClicked() to place the item
-                                    // (skip the overlay-open logic below)
-                                } else {
+                                if (!baseModule.isItemValidForSlot(carried, blockEntity, slot.index)) {
                                     this.minecraft.player.playNotifySound(
                                             SoundEvents.UI_BUTTON_CLICK.value(),
                                             net.minecraft.sounds.SoundSource.PLAYERS,

@@ -24,7 +24,6 @@ import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.items.IItemHandlerModifiable;
 import net.neoforged.neoforge.items.ItemStackHandler;
-import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -212,23 +211,29 @@ public class BaseModuleItem extends Item implements IItemHandlerModule {
         renderRedstoneSignalIndicator(graphics, slotX, slotY, stack, blockEntity, slotIndex);
     }
 
-    /** Returns whether the redstone signal status dot should be shown for this module stack. */
+    /** Returns whether the redstone status dot should be shown for this module stack. */
     public boolean shouldRenderRedstoneSignalIndicator(ItemStack stack) {
         return supportsRedstoneControl()
                 && getRedstoneControlMode(stack) != RedstoneControlMode.IGNORE;
     }
 
-    /** Renders a small status dot when redstone control is enabled for this module. */
+    /** Returns whether the redstone status indicator should appear active for this module. */
+    public boolean isRedstoneControlIndicatorActive(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
+                                                    int slotIndex) {
+        return getRedstoneControlSignal(blockEntity, slotIndex) > 0;
+    }
+
+    /** Renders a small status dot showing the module's current redstone status. */
     public void renderRedstoneSignalIndicator(GuiGraphics graphics, int slotX, int slotY,
                                               ItemStack stack, MachineFrameworkBlockEntity blockEntity,
                                               int slotIndex) {
         if (!shouldRenderRedstoneSignalIndicator(stack)) return;
 
-        boolean powered = getRedstoneControlSignal(blockEntity, slotIndex) > 0;
+        boolean active = isRedstoneControlIndicatorActive(stack, blockEntity, slotIndex);
         int x = slotX + 10;
         int y = slotY + 1;
         int outlineColor = 0xFF171717;
-        int indicatorColor = powered ? 0xFF55EE55 : 0xFF555555;
+        int indicatorColor = active ? 0xFF55EE55 : 0xFF555555;
 
         graphics.fill(x + 2, y, x + 3, y + 1, outlineColor);
         graphics.fill(x + 1, y + 1, x + 4, y + 2, outlineColor);

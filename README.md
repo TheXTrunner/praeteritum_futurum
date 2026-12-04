@@ -10,7 +10,7 @@ A modular machine, logistics, and redstone mod for Minecraft on NeoForge. Build 
 
 ## Overview
 
-Praeteritum Futurum lets you create customizable automation systems. Place a **Machine Framework** block, then configure each slot with modules to dictate what goes where and how items get processed. Every aspect of item flow is player-defined, from input/output routing to filtering and processing. The Redstone Module adds an editable 2D circuit grid, and selected modules can be controlled by signals from the grid or from configured I/O faces.
+Praeteritum Futurum lets you create customizable automation systems. Place a **Machine Framework** block, then configure each slot with modules to dictate what goes where and how items get processed. Every aspect of item flow is player-defined, from input/output routing to filtering and processing.
 
 The mod also includes exploration elements: discover **Ruined Outpost** structures scattered across the Overworld using the **Anomaly Compass**, and salvage rare materials using specialized tools.
 
@@ -21,7 +21,7 @@ The mod also includes exploration elements: discover **Ruined Outpost** structur
 - **Modular design:** mix and match modules to create custom automation pipelines
 - **Piston movement:** the Machine Framework is the only block entity this mod supports moving with pistons; its modules, inventory, and configuration are preserved
 - **Blueprint system:** copy configured modules across machines; Survival pasting consumes the required clean modules and embedded redstone components, while Creative pasting is free
-- **Public/Private toggle:** anti-grief protection that prevents other players from using or interacting with your machine
+- **Public/Private access (work in progress):** visitors can use operational storage and processing slots, but only the owner or a server operator can change configuration. The privacy feature is still being developed, and its interaction rules may evolve; it is a limited interaction lock, not complete world protection. See the [Modules guide](https://github.com/TheXTrunner/praeteritum_futurum/wiki/Modules#private-machines-work-in-progress) and share feedback on [GitHub Issues](https://github.com/TheXTrunner/praeteritum_futurum/issues).
 - **Data Cleaning recipe:** clears a module's or blueprint's saved configuration; components inside a Redstone Module return to your inventory, and any overflow drops nearby
 
 ### Modules
@@ -40,15 +40,22 @@ The mod also includes exploration elements: discover **Ruined Outpost** structur
 | **Blast Module** | Faster ore and metal smelting (100-tick cook time) |
 | **Smoker Module** | Faster food cooking (100-tick cook time) |
 | **Jukebox Module** | Play music discs with playlist support (queue and shuffle modes) |
-| **Ejection Module** | Eject items with dispenser or dropper behavior |
+| **Ejection Module** | Combine vanilla dispenser behavior and direct item drops in one module, with optional routing of eligible ejected items to a catch slot |
 | **Block Manipulator** | Place blocks from adjacent inventories and break world blocks into configured inventories |
 | **Redstone Module** | Build 2D redstone circuits, connect adjacent redstone modules, and exchange signals through configured I/O faces |
 
 ### Redstone Control
-- Build circuits from dust, repeaters, comparators, torches, levers, buttons, observers, redstone blocks, Scrap Block wall cells, and a configurable 0-15 Signal Source
+- Build circuits from dust, repeaters, comparators, torches, levers, buttons, observers, redstone blocks, Scrap Block wall cells, a configurable 0-15 Signal Source, and an experimental Block Detector
 - Configure supported modules to ignore signals, run while powered, or run while unpowered; the Ejection Module and Block Manipulator also support one action pass per rising signal edge
 - Use I/O face modes to read world signals or expose circuit output as weak redstone power; adjacent redstone modules in the same machine share aligned circuit borders
 - The grid is a 2D, vanilla-inspired system. Vertical dust paths and some vanilla update details are not modeled
+
+### Block Manipulator
+- Select an adjacent I/O Module and configure neighboring Inventory Modules as `PLACE` sources, `BREAK` destinations, or disabled
+- Place blocks into enabled output faces and break blocks at enabled input faces; failed placements leave their source items in inventory
+- Use adjacent Filter Modules to restrict placeable items, breakable targets, and which inventories can receive drops; filters match item types
+- Configure redstone control to ignore signals, operate while powered or unpowered, or run one pass per redstone pulse
+- Placement uses special handling for selected block types and a generic state-based fallback, but does not reproduce every player or modded block placement behavior. See the [player guide](https://github.com/TheXTrunner/praeteritum_futurum/wiki/Block-Manipulator) and [engine architecture guide](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/BLOCK-MANIPULATOR-ENGINE.md)
 
 ### Exploration
 - **Ruined Outpost structures** spawning in the Overworld
@@ -63,11 +70,16 @@ The mod also includes exploration elements: discover **Ruined Outpost** structur
 - **Husk sand drops:** Husks have a chance to drop sand on death, reflecting their desert biome origin
 
 ### Configuration
+The common config file, `config/praeteritum_futurum-common.toml`, contains descriptions for all settings. A few options include:
+
 - **Yool rotation toggle:** enable/disable Yool wrench rotation behavior
 - **IO transfer tick rate:** adjust how frequently IO modules transfer items
+- **Redstone evaluation tick rate:** adjust how often Redstone Module circuits are evaluated
+- **Block Manipulator tick rate:** adjust how often the Block Manipulator runs
+- **Floating block placement:** allow the Block Manipulator to place blocks without valid support
 - **Anvil max repair cost:** override the "Too Expensive" limit for Anvil module (0 = no limit)
 - **Debug logging:** enable verbose console logging for troubleshooting
-- **Structure spawn rate:** control how often Ruined Outposts appear
+- **Structure spawn rate:** control how often Ruined Outposts appear; this only affects newly created worlds
 - **Husk sand drop:** enable/disable Husk sand drops and configure drop chance and amount
 
 ## Requirements

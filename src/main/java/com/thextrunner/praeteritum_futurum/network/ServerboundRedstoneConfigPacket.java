@@ -4,6 +4,7 @@ import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.redstone.RedstoneCircuit;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.item.custom.RedstoneModuleItem;
+import com.thextrunner.praeteritum_futurum.screen.GenericModuleConfigMenu;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -108,7 +109,14 @@ public record ServerboundRedstoneConfigPacket(int moduleSlotIndex, int gridSlotI
         if (!packet.isValid()) return;
 
         context.enqueueWork(() -> {
-            ServerPlayer player = (ServerPlayer) context.player();
+            if (!(context.player() instanceof ServerPlayer player)
+                    || !(player.containerMenu instanceof GenericModuleConfigMenu menu)
+                    || !menu.matchesModule(packet.blockPos(), packet.moduleSlotIndex())
+                    || !(player.level().getBlockEntity(packet.blockPos()) instanceof MachineFrameworkBlockEntity be)
+                    || !be.hasModuleConfigViewer(packet.moduleSlotIndex(), player)
+                    || !be.canEditConfiguration(player)) {
+                return;
+            }
             ModulePacketHandler.handleAtBlock(player, packet.blockPos(), packet.moduleSlotIndex(),
                     RedstoneModuleItem.class::isInstance,
                     stack -> {

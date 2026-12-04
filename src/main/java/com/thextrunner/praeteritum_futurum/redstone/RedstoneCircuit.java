@@ -577,151 +577,6 @@ public class RedstoneCircuit {
         data.comparatorSubtract = !data.comparatorSubtract;
     }
 
-    /**
-     * Checks if the input slot of a directional component (repeater/comparator) is powered.
-     * Instead of relying on signal strength arrays (which are reset every tick when the circuit
-     * is recreated from NBT), this method evaluates power by checking component types directly:
-     * - Power sources (redstone block, torch, lever ON) always provide power.
-     * - Another repeater/comparator provides power if its own input is powered (recursive check).
-     * - A wire provides power if it's adjacent to any power source.
-     *
-     * @param slotIndex the slot of the directional component
-     * @param rotation the rotation of the directional component
-     * @return true if the input slot provides a signal
-     */
-    private boolean isSlotPowered(int slotIndex, int rotation) {
-        Direction inputDir = getInputDirection(rotation);
-        int x = getX(slotIndex);
-        int y = getY(slotIndex);
-        int inputSlot = getNeighborSlot(x, y, inputDir);
-        if (inputSlot < 0) return getBoundaryInputSignal(slotIndex, inputDir) > 0;
-
-        return isSlotPowered(inputSlot, /* visited */ new java.util.HashSet<>());
-    }
-
-    /**
-     * Recursively checks if a slot is powered by examining component types.
-     * Uses a visited set to prevent infinite loops in circular circuits.
-     */
-    private boolean isSlotPowered(int slotIndex, java.util.Set<Integer> visited) {
-        if (slotIndex < 0 || slotIndex >= GRID_SIZE) return false;
-        if (visited.contains(slotIndex)) return false; // Prevent infinite loops
-        visited.add(slotIndex);
-
-        RedstoneSlotData data = slots[slotIndex];
-        if (data == null || data.type == null) return false;
-
-        switch (data.type) {
-            case REDSTONE_BLOCK -> {
-                return true; // Always powered
-            }
-            case TORCH -> {
-                if (data.torchRotation == 4) {
-                    return true; // Standing torch always ON
-                }
-                return data.torchPowered;
-            }
-            case LEVER -> {
-                return data.leverOn; // Powered when toggled on
-            }
-            case BUTTON -> {
-                return data.buttonPowered;
-            }
-            case SIGNAL_SOURCE -> {
-                return data.signalSourceStrength > 0;
-            }
-            case BLOCK_DETECTOR -> {
-                return data.blockDetectorPowered;
-            }
-            case OBSERVER -> {
-                return data.observerPowered;
-            }
-            case REPEATER -> {
-                // Repeater outputs if its input is powered
-                return isSlotPowered(slotIndex, data.rotation, visited);
-            }
-            case COMPARATOR -> {
-                // Comparator outputs if its input is powered
-                return isSlotPowered(slotIndex, data.rotation, visited);
-            }
-            case WIRE -> {
-                // Wire is powered if any adjacent neighbor is a power source
-                int[] adjacent = getAdjacentSlots(slotIndex);
-                for (int adj : adjacent) {
-                    if (isAdjacentSlotPowerSource(adj)) return true;
-                }
-                return false;
-            }
-            case WALL -> {
-                // Wall can be powered but is not itself a power source
-                return false;
-            }
-            default -> {
-                return false;
-            }
-        }
-    }
-
-    /**
-     * Checks if a repeater/comparator's input is powered, following the chain of components.
-     */
-    private boolean isSlotPowered(int slotIndex, int rotation, java.util.Set<Integer> visited) {
-        Direction inputDir = getInputDirection(rotation);
-        int x = getX(slotIndex);
-        int y = getY(slotIndex);
-        int inputSlot = getNeighborSlot(x, y, inputDir);
-        if (inputSlot < 0) return getBoundaryInputSignal(slotIndex, inputDir) > 0;
-        return isSlotPowered(inputSlot, visited);
-    }
-
-    /**
-     * Checks if an adjacent slot is a direct power source (redstone block, torch, lever ON,
-     * or a repeater/comparator that outputs toward this slot).
-     */
-    private boolean isAdjacentSlotPowerSource(int slotIndex) {
-        RedstoneSlotData data = slots[slotIndex];
-        if (data == null || data.type == null) return false;
-
-        switch (data.type) {
-            case REDSTONE_BLOCK -> {
-                return true;
-            }
-            case TORCH -> {
-                if (data.torchRotation == 4) {
-                    return true; // Standing torch always ON, is a power source
-                }
-                return data.torchPowered;
-            }
-            case LEVER -> {
-                return data.leverOn;
-            }
-            case BUTTON -> {
-                return data.buttonPowered;
-            }
-            case SIGNAL_SOURCE -> {
-                return data.signalSourceStrength > 0;
-            }
-            case BLOCK_DETECTOR -> {
-                return data.blockDetectorPowered;
-            }
-            case OBSERVER -> {
-                return data.observerPowered;
-            }
-            case REPEATER, COMPARATOR -> {
-                // Check if this repeater/comparator outputs toward any neighbor (meaning it's powered)
-                // For simplicity, check if its input is powered
-                return isSlotPowered(slotIndex, data.rotation, new java.util.HashSet<>());
-            }
-            case WALL -> {
-                // Wall is not a power source
-                return false;
-            }
-            default -> {
-                return false;
-            }
-        }
-    }
-
     public boolean isRepeaterSidePowered(int slotIndex, int[] signalStrengths) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return false;
         RedstoneSlotData data = slots[slotIndex];
@@ -1143,7 +998,7 @@ public class RedstoneCircuit {
 
             // A scheduled turn-on still occurs if its input vanished before the tick. The
             // subsequent scheduling pass then queues the delayed turn-off, extending short pulses.
-            boolean shouldBePowered = data.repeaterPowered ? data.inputStrength > 0 : true;
+            boolean shouldBePowered = !data.repeaterPowered || data.inputStrength > 0;
             if (shouldBePowered != data.repeaterPowered) {
                 data.repeaterPowered = shouldBePowered;
                 anyOutputChanged = true;
@@ -2033,8 +1888,8 @@ public class RedstoneCircuit {
                 RedstoneSlotData data = new RedstoneSlotData(comp);
                 data.rotation = Math.clamp(getIntOrDefault(slotTag, "Rotation", data.rotation), 0, 3);
                 data.torchRotation = Math.clamp(getIntOrDefault(slotTag, "TorchRotation", data.torchRotation), 0, 4);
-                data.torchPowered = slotTag.contains("TorchPowered", Tag.TAG_BYTE)
-                        ? slotTag.getBoolean("TorchPowered") : true;
+                data.torchPowered = !slotTag.contains("TorchPowered", Tag.TAG_BYTE)
+                        || slotTag.getBoolean("TorchPowered");
                 data.torchScheduledGameTime = slotTag.contains("TorchScheduledGameTime", Tag.TAG_LONG)
                         ? slotTag.getLong("TorchScheduledGameTime") : -1L;
                 data.torchBurnedOut = slotTag.getBoolean("TorchBurnedOut");

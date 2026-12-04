@@ -5,7 +5,6 @@ import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleMenuProvider;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.screen.GenericModuleConfigMenu;
-import com.thextrunner.praeteritum_futurum.screen.GenericModuleConfigScreen;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -116,7 +115,20 @@ public class FilterModuleItem extends LogisticsModuleItem implements IModuleMenu
 
     @Override
     public void addModuleSlots(Inventory playerInventory, ItemStack moduleStack, BlockPos blockPos, Consumer<Slot> slotAdder) {
-        ItemStackHandler ghostHandler = getFilterInventory(moduleStack, playerInventory.player.registryAccess());
+        addModuleSlots(playerInventory, moduleStack, blockPos, slotAdder, -1);
+    }
+
+    @Override
+    public void addModuleSlots(Inventory playerInventory, ItemStack moduleStack, BlockPos blockPos,
+                               Consumer<Slot> slotAdder, int moduleSlotIndex) {
+        HolderLookup.Provider registries = playerInventory.player.registryAccess();
+        MachineFrameworkBlockEntity blockEntity = playerInventory.player.level().getBlockEntity(blockPos)
+                instanceof MachineFrameworkBlockEntity machine ? machine : null;
+        ItemStackHandler ghostHandler = blockEntity != null && moduleSlotIndex >= 0
+                ? blockEntity.getOrCreateModuleInventoryHandler(moduleSlotIndex, moduleStack, FILTER_SLOTS, registries,
+                        stack -> getFilterInventory(stack, registries),
+                        (stack, handler) -> saveFilterInventory(stack, handler, registries))
+                : getFilterInventory(moduleStack, registries);
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
                 int index = col + row * 9;

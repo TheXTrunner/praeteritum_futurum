@@ -11,14 +11,15 @@ import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.NotNull;
 
 /**
  * Container menu for configuring a single module's settings.
  * <p>
  * Used by modules that implement IModuleMenuProvider (Filter, Redstone, etc.).
- * Provides the module's custom slots plus the player's inventory. Handles
- * click events and item transfer between the module's slots and the player's inventory.
+ * Provides the module's custom slots plus the player's inventory. Private-machine visitors
+ * may view these slots, but cannot change them or transfer items to or from them.
  */
 public class GenericModuleConfigMenu extends BaseMachineContainerMenu {
     /** The module item stack being configured. */
@@ -26,6 +27,7 @@ public class GenericModuleConfigMenu extends BaseMachineContainerMenu {
 
     /** The slot index of the module in the machine's grid. */
     private final int slotIndexInMachine;
+    private final Level level;
 
     public GenericModuleConfigMenu(int containerId, Inventory playerInventory, RegistryFriendlyByteBuf extraData) {
         this(containerId, playerInventory, ItemStack.STREAM_CODEC.decode(extraData), extraData.readInt(), extraData.readBlockPos());
@@ -51,9 +53,17 @@ public class GenericModuleConfigMenu extends BaseMachineContainerMenu {
         super(menuType, containerId, blockPos);
         this.moduleStack = moduleStack;
         this.slotIndexInMachine = slotIndexInMachine;
+        this.level = playerInventory.player.level();
+        if (!level.isClientSide && level.getBlockEntity(blockPos) instanceof MachineFrameworkBlockEntity blockEntity
+                && slotIndexInMachine >= 0 && slotIndexInMachine < blockEntity.getModuleHandler().getSlots()) {
+            ItemStack current = blockEntity.getModuleHandler().getStackInSlot(slotIndexInMachine);
+            if (!current.isEmpty() && current.getItem() == moduleStack.getItem()) {
+                blockEntity.addModuleConfigViewer(slotIndexInMachine, playerInventory.player);
+            }
+        }
 
         if (moduleStack.getItem() instanceof IModuleMenuProvider menuProvider) {
-            menuProvider.addModuleSlots(playerInventory, moduleStack, blockPos, this::addSlot);
+            menuProvider.addModuleSlots(playerInventory, moduleStack, blockPos, this::addSlot, slotIndexInMachine);
         }
 
         // Add player inventory with default positions (subclasses can override getInventoryYPositions)
@@ -91,8 +101,20 @@ public class GenericModuleConfigMenu extends BaseMachineContainerMenu {
 
     @Override
     public void clicked(int slotId, int button, @NotNull ClickType clickType, @NotNull Player player) {
-        if (moduleStack.getItem() instanceof IModuleMenuProvider provider) {
+        if (!player.level().isClientSide() && !isCurrentConfigViewer(player)) {
+            player.closeContainer();
+            return;
+        }
+        if (!player.level().isClientSide() && slotId >= 0 && slotId < getModuleSlotCount()
+                && !canEditMachine(player)) {
+            return;
+        }
+        if (getModuleStack().getItem() instanceof IModuleMenuProvider provider) {
             provider.handleMenuClick(this, slotId, button, clickType, player);
+            if (!player.level().isClientSide()
+                    && player.level().getBlockEntity(blockPos) instanceof MachineFrameworkBlockEntity blockEntity) {
+                blockEntity.markModuleSlotChanged(slotIndexInMachine);
+            }
             return;
         }
         super.clicked(slotId, button, clickType, player);
@@ -146,29 +168,73 @@ public class GenericModuleConfigMenu extends BaseMachineContainerMenu {
 
     @Override
     public @NotNull ItemStack quickMoveStack(@NotNull Player player, int index) {
-        if (moduleStack.getItem() instanceof IModuleMenuProvider provider) {
-            return provider.handleQuickMove(this, player, index);
+        if (!player.level().isClientSide() && !isCurrentConfigViewer(player)) {
+            player.closeContainer();
+            return ItemStack.EMPTY;
+        }
+        if (!player.level().isClientSide() && !canEditMachine(player)) {
+            return ItemStack.EMPTY;
+        }
+        if (getModuleStack().getItem() instanceof IModuleMenuProvider provider) {
+            ItemStack moved = provider.handleQuickMove(this, player, index);
+            if (!player.level().isClientSide()
+                    && player.level().getBlockEntity(blockPos) instanceof MachineFrameworkBlockEntity blockEntity) {
+                blockEntity.markModuleSlotChanged(slotIndexInMachine);
+            }
+            return moved;
         }
         return ItemStack.EMPTY;
     }
 
+    private boolean canEditMachine(Player player) {
+        return player.level().getBlockEntity(blockPos) instanceof MachineFrameworkBlockEntity blockEntity
+                && blockEntity.canEditConfiguration(player);
+    }
+
     public ItemStack getModuleStack() {
+        if (!moduleStack.isEmpty() && !level.isClientSide
+                && level.getBlockEntity(blockPos) instanceof MachineFrameworkBlockEntity blockEntity
+                && slotIndexInMachine >= 0 && slotIndexInMachine < blockEntity.getModuleHandler().getSlots()) {
+            ItemStack current = blockEntity.getModuleHandler().getStackInSlot(slotIndexInMachine);
+            if (!current.isEmpty() && current.getItem() == moduleStack.getItem()) return current;
+        }
         return moduleStack;
+    }
+
+    private boolean isCurrentConfigViewer(Player player) {
+        if (!(player.level().getBlockEntity(blockPos) instanceof MachineFrameworkBlockEntity blockEntity)
+                || slotIndexInMachine < 0 || slotIndexInMachine >= blockEntity.getModuleHandler().getSlots()) {
+            return false;
+        }
+        ItemStack current = blockEntity.getModuleHandler().getStackInSlot(slotIndexInMachine);
+        return blockEntity.hasModuleConfigViewer(slotIndexInMachine, player)
+                && !current.isEmpty() && current.getItem() == moduleStack.getItem();
     }
 
     public int getSlotIndexInMachine() {//more future proofing!!!!
         return slotIndexInMachine;
     }
 
+    public boolean matchesModule(BlockPos pos, int slotIndex) {
+        return blockPos.equals(pos) && slotIndexInMachine == slotIndex;
+    }
+
     @Override
     public void removed(@NotNull Player player) {
-        // Save any pending inventory data from the module slots back to the module stack
-        if (moduleStack.getItem() instanceof IModuleMenuProvider provider) {
-            provider.saveMenuData(this, player.registryAccess());
-        }
-        // Save the module stack back to the machine's module handler when the menu closes
-        if (player.level().getBlockEntity(blockPos) instanceof MachineFrameworkBlockEntity be) {
-            be.getModuleHandler().setStackInSlot(slotIndexInMachine, moduleStack);
+        if (!player.level().isClientSide()
+                && player.level().getBlockEntity(blockPos) instanceof MachineFrameworkBlockEntity be) {
+            if (slotIndexInMachine >= 0 && slotIndexInMachine < be.getModuleHandler().getSlots()) {
+                ItemStack current = be.getModuleHandler().getStackInSlot(slotIndexInMachine);
+                if (!current.isEmpty() && current.getItem() == moduleStack.getItem()) {
+                    if (be.canEditConfiguration(player)) {
+                        if (current.getItem() instanceof IModuleMenuProvider provider) {
+                            provider.saveMenuData(this, player.registryAccess());
+                        }
+                        be.markModuleSlotChanged(slotIndexInMachine);
+                    }
+                }
+            }
+            be.removeModuleConfigViewer(slotIndexInMachine, player);
         }
         super.removed(player);
     }

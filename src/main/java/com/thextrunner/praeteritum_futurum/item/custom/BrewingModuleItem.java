@@ -7,7 +7,6 @@ import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEnt
 import com.thextrunner.praeteritum_futurum.util.BrewingRecipeItem;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.ResourceLocation;
@@ -204,7 +203,6 @@ public class BrewingModuleItem extends ProcessingModuleItem {
 
         // Check fuel state
         int fuelTime = blockEntity.getModuleData(slotIndex, 0);
-        int fuelTimeTotal = blockEntity.getModuleData(slotIndex, 1);
         int brewTime = blockEntity.getModuleData(slotIndex, 2);
         int brewTimeTotal = blockEntity.getModuleData(slotIndex, 3);
 
@@ -215,26 +213,14 @@ public class BrewingModuleItem extends ProcessingModuleItem {
 
         boolean isBurning = fuelTime > 0;
 
-        // Item is a brewing ingredient - need fuel to brew
-        if (!isBurning) {
-            return;
-        }
-
         // If item is Blaze Powder, but we're already burning, treat it as a brewing ingredient (Strength potion)
         // This allows Blaze Powder to work as both fuel (when depleted) and ingredient (when burning)
-
-        // Item is a brewing ingredient - need fuel to brew
-        if (!isBurning) {
-            return;
-        }
-
-        ItemStack ingredient = ingredientItem;
 
         // Check if at least one potion has a valid recipe
         boolean anyValidRecipe = false;
         for (int inSlot : potionSlots) {
             ItemStack potion = itemHandler.getStackInSlot(inSlot);
-            if (!potion.isEmpty() && hasBrewingRecipe(level, potion, ingredient)) {
+            if (!potion.isEmpty() && hasBrewingRecipe(level, potion, ingredientItem)) {
                 anyValidRecipe = true;
                 break;
             }
@@ -251,9 +237,9 @@ public class BrewingModuleItem extends ProcessingModuleItem {
                 for (int inSlot : potionSlots) {
                     ItemStack potion = itemHandler.getStackInSlot(inSlot);
                     if (potion.isEmpty()) continue;
-                    if (!hasBrewingRecipe(level, potion, ingredient)) continue;
+                    if (!hasBrewingRecipe(level, potion, ingredientItem)) continue;
 
-                    ItemStack result = getBrewingResult(level, potion, ingredient);
+                    ItemStack result = getBrewingResult(level, potion, ingredientItem);
                     if (result.isEmpty()) continue;
 
                     // Replace the input potion with the brewed result in the same slot (in-place)
@@ -271,7 +257,7 @@ public class BrewingModuleItem extends ProcessingModuleItem {
                 blockEntity.setModuleData(slotIndex, 2, 0);
                 clearProgressData(stack);
             }
-        } else if (brewTime > 0) {
+        } else if (isBurning && brewTime > 0) {
             brewTime = Math.max(0, brewTime - 2);
             blockEntity.setModuleData(slotIndex, 2, brewTime);
         }

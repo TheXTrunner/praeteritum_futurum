@@ -275,11 +275,6 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
     /* ==================================================================== */
 
     @Override
-    public boolean opensInlineOverlay() {
-        return true;
-    }
-
-    @Override
     public boolean shouldHideSlot(int configuringSlotIndex, int targetSlotIndex) {
         // Don't hide the center slot — the disc is a real item that should be interactable
         int row = configuringSlotIndex / MachineFrameworkBlockEntity.GRID_WIDTH;

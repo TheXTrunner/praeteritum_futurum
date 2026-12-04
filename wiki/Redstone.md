@@ -42,7 +42,7 @@ The Signal Source editor has a slider and `-` and `+` buttons for choosing an ex
 - **Observer:** Watches the adjacent slot in its selected direction. A watched change produces a delayed pulse lasting two game ticks. The grid compares a simplified slot state rather than every vanilla block update.
 - **Redstone Block:** A constant strength-15 source.
 - **Scrap Block wall:** Acts as the grid's abstract wall cell. A powered wall can pass strong power to adjacent dust, but it does not represent every vanilla block's conductivity.
-- **Block Detector:** Checks for a selected block through an adjacent I/O Module's `INPUT` or `OPEN` face. Along one circuit edge, it automatically uses the adjacent I/O Module. In a corner with two adjacent I/O Modules, right-click anywhere on the detector while configuring to switch which one it senses; a new detector stays inactive until you choose. Its signal still enters both available inner circuit neighbors, and it does not directly power either outer edge.
+- **Block Detector (experimental):** Checks for a selected block through an adjacent I/O Module's `INPUT` or `OPEN` face. Along one circuit edge, it automatically uses the adjacent I/O Module. In a corner with two adjacent I/O Modules, right-click anywhere on the detector while configuring to switch which one it senses; a new detector stays inactive until you choose. Its signal still enters both available inner circuit neighbors, and it does not directly power either outer edge.
 - **Signal Source:** A custom analog source that emits the chosen strength from 0 to 15.
 
 For a corner detector that reads from one I/O Module and signals another, right-click anywhere on the detector while configuring to select its sensing side, set that I/O face to `INPUT`, and set the other face to `OUTPUT`. Wire the detector through the circuit to the output edge, then place a repeater or comparator at that border facing the output I/O Module. A border wire alone does not send its signal through the I/O Module. The tooltip shows the chosen sensing side. An `OPEN` face can still participate in feedback. Weak outside dust is ignored at the Redstone Module port; a repeater or comparator aimed into the face deliberately brings its output into the matching circuit edge.
@@ -91,7 +91,7 @@ The Data Cleaning recipe removes saved custom data. When cleaning a Redstone Mod
 - Timed components use Minecraft's scheduled block tick system, but the grid does not reproduce every vanilla update-order detail.
 - Shared module boundaries settle in a bounded number of rounds. Torch burnout recovery is also a simplified model.
 - Custom redstone components cannot currently be registered by other mods. The circuit implementation is internal.
-- Multiplayer synchronization between two clients has not yet been verified.
+- Two-client synchronization, module isolation, and private-machine access have been manually tested on a local development server (checks 13.2, 13.3, and 13.12 in the contributor test guide). This is limited testing, not exhaustive multiplayer compatibility coverage.
 
 If you encounter behavior that differs from this guide, report it on the [GitHub Issues page](https://github.com/TheXTrunner/praeteritum_futurum/issues) with the component layout, expected and actual result, and whether it happened in single-player or multiplayer. A screenshot or steps to reproduce the issue are helpful.
 

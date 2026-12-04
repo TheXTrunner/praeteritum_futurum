@@ -24,6 +24,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeverBlock;
@@ -46,8 +47,13 @@ import org.slf4j.Logger;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -107,7 +113,7 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
     /** Display-only name of the owner; access checks always use {@link #ownerUUID}. */
     private String ownerName = "";
 
-    /** Whether the machine allows public Blueprint use and Block Manipulator pickup. Default: true. */
+    /** Whether the machine permits public interaction and Blueprint use. Default: true. */
     private boolean isPublic = true;
 
     /** Whether the machine contents have been captured by a dropped block item. */
@@ -127,6 +133,18 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
      * The block entity does not interpret these objects — they belong entirely to the module.
      */
     private final Map<Integer, Object> moduleObjects = new HashMap<>();
+
+    /** Shared server-side handlers for inventories stored inside module item stacks. */
+    private final Map<Integer, ModuleInventoryCache> moduleInventories = new HashMap<>();
+
+    /** Generation counters invalidate cached module inventories when a module is removed. */
+    private final int[] moduleInventoryGenerations = new int[GRID_SIZE];
+
+    /** Players currently viewing each module's configuration menu. */
+    private final Map<Integer, Set<UUID>> moduleConfigViewers = new HashMap<>();
+
+    private record ModuleInventoryCache(Item item, int generation, ItemStackHandler handler) {
+    }
 
     /**
      * Stores an arbitrary object owned by a module at the given slot index.
@@ -150,6 +168,89 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
      */
     public <T> T getModuleObject(int slotIndex, Class<T> objectType) {
         return objectType.cast(moduleObjects.get(slotIndex));
+    }
+
+    /**
+     * Returns the shared handler for an inventory stored in a module stack.
+     * Separate players' menus must use the same server-side handler so a slot cannot be
+     * transferred twice from independent snapshots.
+     */
+    public ItemStackHandler getOrCreateModuleInventoryHandler(int moduleSlot, ItemStack moduleStack, int slotCount,
+                                                               HolderLookup.Provider registries,
+                                                               Function<ItemStack, ItemStackHandler> loader,
+                                                               BiConsumer<ItemStack, ItemStackHandler> saver) {
+        if (moduleSlot < 0 || moduleSlot >= GRID_SIZE || slotCount < 0) {
+            return loader.apply(moduleStack);
+        }
+
+        ItemStack currentModule = moduleHandler.getStackInSlot(moduleSlot);
+        if (currentModule.isEmpty() || currentModule.getItem() != moduleStack.getItem()) {
+            return loader.apply(moduleStack);
+        }
+
+        int generation = moduleInventoryGenerations[moduleSlot];
+        ModuleInventoryCache cached = moduleInventories.get(moduleSlot);
+        if (cached != null && cached.item() == currentModule.getItem()
+                && cached.generation() == generation && cached.handler().getSlots() == slotCount) {
+            return cached.handler();
+        }
+
+        Item expectedItem = currentModule.getItem();
+        boolean[] initializing = {true};
+        ItemStackHandler handler = new ItemStackHandler(slotCount) {
+            @Override
+            protected void onContentsChanged(int slot) {
+                if (initializing[0] || level == null || level.isClientSide
+                        || moduleInventoryGenerations[moduleSlot] != generation) {
+                    return;
+                }
+
+                ItemStack liveModule = moduleHandler.getStackInSlot(moduleSlot);
+                if (liveModule.isEmpty() || liveModule.getItem() != expectedItem) return;
+                saver.accept(liveModule, this);
+                markModuleSlotChanged(moduleSlot);
+            }
+        };
+        handler.deserializeNBT(registries, loader.apply(currentModule).serializeNBT(registries));
+        initializing[0] = false;
+        moduleInventories.put(moduleSlot, new ModuleInventoryCache(expectedItem, generation, handler));
+        return handler;
+    }
+
+    public boolean addModuleConfigViewer(int slotIndex, Player player) {
+        if (slotIndex < 0 || slotIndex >= GRID_SIZE || player == null
+                || moduleHandler.getStackInSlot(slotIndex).isEmpty()) {
+            return false;
+        }
+        return moduleConfigViewers.computeIfAbsent(slotIndex, ignored -> new HashSet<>()).add(player.getUUID())
+                || moduleConfigViewers.get(slotIndex).contains(player.getUUID());
+    }
+
+    public void removeModuleConfigViewer(int slotIndex, Player player) {
+        if (player == null) return;
+        Set<UUID> viewers = moduleConfigViewers.get(slotIndex);
+        if (viewers == null) return;
+        viewers.remove(player.getUUID());
+        if (viewers.isEmpty()) moduleConfigViewers.remove(slotIndex);
+    }
+
+    public boolean hasModuleConfigViewer(int slotIndex, Player player) {
+        Set<UUID> viewers = moduleConfigViewers.get(slotIndex);
+        return player != null && viewers != null && viewers.contains(player.getUUID());
+    }
+
+    public boolean hasModuleConfigViewers(int slotIndex) {
+        Set<UUID> viewers = moduleConfigViewers.get(slotIndex);
+        return viewers != null && !viewers.isEmpty();
+    }
+
+    /** Marks module-stack changes for persistence and sends the current machine data to tracking clients. */
+    public void markModuleSlotChanged(int slotIndex) {
+        setChanged();
+        if (level != null && !level.isClientSide) {
+            BlockState state = getBlockState();
+            level.sendBlockUpdated(worldPosition, state, state, 3);
+        }
     }
 
     /**
@@ -375,7 +476,14 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
     private final ItemStackHandler moduleHandler = new ItemStackHandler(GRID_SIZE) {
         @Override
         protected void onContentsChanged(int slot) {
-            setChanged();
+            ItemStack current = getStackInSlot(slot);
+            ModuleInventoryCache cached = moduleInventories.get(slot);
+            if (cached != null && (current.isEmpty() || current.getItem() != cached.item())) {
+                moduleInventories.remove(slot);
+                moduleInventoryGenerations[slot]++;
+            }
+            if (current.isEmpty()) moduleConfigViewers.remove(slot);
+            markModuleSlotChanged(slot);
         }
 
         @Override
@@ -495,9 +603,9 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         return player != null && !ownerUUID.isEmpty() && player.getUUID().toString().equals(ownerUUID);
     }
 
-    /** Private machines can only be collected by their owner using the Yool. */
+    /** Private machines can only be collected by their owner or a server operator using the Yool. */
     public boolean canBePickedUpByYool(Player player) {
-        return isPublic || isOwnedBy(player);
+        return isPublic || hasPrivateAccess(player);
     }
 
     /** Block Manipulators may collect only public Machine Frameworks. */
@@ -505,9 +613,9 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         return isPublic;
     }
 
-    /** Owners and creative administrators may change the machine's public/private setting. */
+    /** Only the owner or a server operator may change the machine's public/private setting. */
     public boolean canChangeAccess(Player player) {
-        return player != null && (player.isCreative() || isOwnedBy(player));
+        return hasPrivateAccess(player);
     }
 
     /** Returns whether the machine is public for Blueprint operations and automated pickup. */
@@ -525,17 +633,32 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
     }
 
     /**
+     * Returns whether the player may make changes to this machine through its menus.
+     * Public machines allow these changes from any player; private machines allow them only
+     * for the owner and server operators. Machine menus apply separate rules for operational item-slot transfers.
+     */
+    public boolean canEditConfiguration(Player player) {
+        return isPublic || hasPrivateAccess(player);
+    }
+
+    private boolean hasPrivateAccess(Player player) {
+        return isOwnedBy(player) || isServerOperator(player);
+    }
+
+    private boolean isServerOperator(Player player) {
+        return player != null && player.level() instanceof ServerLevel serverLevel
+                && serverLevel.getServer().getPlayerList().isOp(player.getGameProfile());
+    }
+
+    /**
      * Checks whether the given player is allowed to modify this machine with a blueprint.
-     * Returns true if the machine is public, the player is the owner, or the player is an operator.
+     * Returns true if the machine is public, or the player is its owner or a server operator.
      *
      * @param player The player attempting to modify the machine
      * @return True if the player has permission
      */
     public boolean canModify(Player player) {
-        if (isPublic) return true;
-        if (player.isCreative()) return true;
-        if (player.getUUID().toString().equals(ownerUUID)) return true;
-        return false;
+        return isPublic || hasPrivateAccess(player);
     }
 
     /** Returns the internal inventory item handler (27 slots). */

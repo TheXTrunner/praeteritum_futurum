@@ -33,13 +33,13 @@ Each direction button (U/D/L/R) cycles through modes: DISABLED, INPUT, OUTPUT...
 
 ### How do blueprints work?
 
-Blueprints are crafted from paper and refined scrap. Shift-right-click a machine to copy its configuration, then right-click an empty machine you can modify to paste it. In Survival, pasting consumes the required clean modules and every component item stored inside copied Redstone Modules. Hold Shift while hovering over the Blueprint in your inventory to see missing materials. Creative pasting is free. Circuit layouts and durable settings are copied, but active pulses and pending timing transitions are cleared.
+Blueprints are crafted from paper and refined scrap. Shift-right-click a machine to copy its configuration, then right-click an empty machine you can modify to paste it. In Survival, pasting consumes the required **clean** modules and every component item stored inside copied Redstone Modules. Hold Shift while hovering over the Blueprint in your inventory to see missing materials. Creative pasting is free. Circuit layouts and durable settings are copied, but active pulses and pending timing transitions are cleared.
 
 Place a configured module or Blueprint alone in any crafting grid to clear its saved data. Cleaning a Redstone Module returns its components to your inventory and drops any overflow nearby.
 
 ### What is the Public/Private toggle?
 
-The Public/Private toggle controls Blueprint access and machine pickup. A Block Manipulator can only pick up public Machine Frameworks. With a private machine, only its owner can pick it up by shift-right-clicking with a Yool. Only the owner (or a creative admin) can change the access setting.
+The Public/Private setting is a work in progress. Visitors can open a private machine and use its operational storage and processing slots, but only its owner or a server operator can change configuration, install or remove modules, or toggle the setting. Processing and configured I/O continue while private. This is not complete world protection: Yool pickup and Blueprint pasting have separate owner/operator checks, Block Manipulators collect only public machines, and pistons can still move private machines. The privacy feature is still being developed, so its interaction rules may evolve. See [[Modules]] for details and share feedback through the linked GitHub Issues page.
 
 ### Can pistons move the Machine Framework?
 
@@ -61,7 +61,7 @@ See [[Modules]] for a complete list of all processing, logistics, and special mo
 
 ### Can I create custom modules?
 
-Yes. The mod has a public API for third-party modders. See the [Module API Guide](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/MODULE-API-GUIDE.md) for instructions.
+Yes. The mod has an experimental, unsettled API for third-party modders, with no backward-compatibility guarantee yet. See the [Module API Guide](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/MODULE-API-GUIDE.md) for details.
 
 ### What modules are planned?
 
@@ -81,15 +81,7 @@ Salvage blocks spawn in Ruined Outposts. Mine them with a pickaxe to get Salvage
 
 ### Can I change how the mod works?
 
-Yes, the mod has several config options:
-
-- **Yool rotation toggle** - enable or disable Yool wrench rotation behavior
-- **IO transfer tick rate** - adjust how frequently IO modules transfer items
-- **Anvil max repair cost** - override the "Too Expensive" limit for the Anvil module (0 = no limit)
-- **Debug logging** - enable verbose console logging for troubleshooting
-- **Structure spawn rate** - control how often Ruined Outposts appear, note that this setting only works on world creation, not in already created worlds.
-
-Find the config file in your `config/` folder after first launch.
+Yes. Mod settings are stored in `config/praeteritum_futurum-common.toml` after the first launch. The file groups settings for machine behavior, loot, and world generation, with descriptions beside the options. Note that the Ruined Outpost spawn-rate setting only affects newly created worlds.
 
 ## Tips
 

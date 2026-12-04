@@ -35,6 +35,7 @@ import org.slf4j.Logger;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Handles block placement for the Block Manipulator.
@@ -184,7 +185,7 @@ public class BlockManipulatorPlacementEngine {
         // Beds: special case — check for floor support and head attachment
         // Beds MUST go through tryPlaceBed — if it fails, reject entirely (no fallthrough to normal placement)
         if (block instanceof BedBlock) {
-            boolean bedPlaced = tryPlaceBed(level, machinePos, targetPos, block, blockStateNbt, blockEntityNbt, itemHandler, invSlot, worldDirection, machineFacing);
+            boolean bedPlaced = tryPlaceBed(level, targetPos, block, blockStateNbt, itemHandler, invSlot, worldDirection, machineFacing);
             if (bedPlaced) {
                 return;
             }
@@ -194,7 +195,7 @@ public class BlockManipulatorPlacementEngine {
 
         // Candles: special case — allow stacking on existing candles at the target position
         if (block instanceof CandleBlock) {
-            if (tryPlaceCandle(level, targetPos, block, blockStateNbt, blockEntityNbt, itemHandler, invSlot, worldDirection)) {
+            if (tryPlaceCandle(level, targetPos, block, itemHandler, invSlot, worldDirection)) {
                 return;
             }
             return;
@@ -202,7 +203,7 @@ public class BlockManipulatorPlacementEngine {
 
         // Sea Pickles: special case — allow stacking on existing sea pickles at the target position
         if (block instanceof net.minecraft.world.level.block.SeaPickleBlock) {
-            if (tryPlaceSeaPickle(level, targetPos, block, blockStateNbt, blockEntityNbt, itemHandler, invSlot, worldDirection)) {
+            if (tryPlaceSeaPickle(level, targetPos, block, itemHandler, invSlot, worldDirection)) {
                 return;
             }
             return;
@@ -210,7 +211,7 @@ public class BlockManipulatorPlacementEngine {
 
         // Snow Layers: special case — allow stacking on existing snow at the target position
         if (block instanceof net.minecraft.world.level.block.SnowLayerBlock) {
-            if (tryPlaceSnowLayer(level, targetPos, block, blockStateNbt, blockEntityNbt, itemHandler, invSlot, worldDirection)) {
+            if (tryPlaceSnowLayer(level, targetPos, block, itemHandler, invSlot, worldDirection)) {
                 return;
             }
             return;
@@ -218,7 +219,7 @@ public class BlockManipulatorPlacementEngine {
 
         // Pink Petals: special case — allow stacking on existing pink petals at the target position
         if (block instanceof net.minecraft.world.level.block.PinkPetalsBlock) {
-            if (tryPlacePinkPetals(level, targetPos, block, blockStateNbt, blockEntityNbt, itemHandler, invSlot, worldDirection)) {
+            if (tryPlacePinkPetals(level, targetPos, block, itemHandler, invSlot, worldDirection)) {
                 return;
             }
             return;
@@ -226,7 +227,7 @@ public class BlockManipulatorPlacementEngine {
 
         // Pointed Dripstone: special case — allow stacking on existing dripstone or hanging from ceiling
         if (block instanceof net.minecraft.world.level.block.PointedDripstoneBlock) {
-            if (tryPlaceDripstone(level, targetPos, block, blockStateNbt, blockEntityNbt, itemHandler, invSlot, worldDirection)) {
+            if (tryPlaceDripstone(level, targetPos, block, itemHandler, invSlot)) {
                 return;
             }
             return;
@@ -289,7 +290,7 @@ public class BlockManipulatorPlacementEngine {
             if (logDebug) {
                 LOGGER.info("[BLOCK MANIPULATOR] [KELP] Detected kelp at target={}, worldDirection={}", targetPos, worldDirection);
             }
-            if (tryPlaceKelp(level, targetPos, block, blockStateNbt, blockEntityNbt, itemHandler, invSlot, worldDirection)) {
+            if (tryPlaceKelp(level, targetPos, block, itemHandler, invSlot)) {
                 return;
             }
             // Kelp placement failed — reject entirely, don't fall through to normal placement
@@ -379,7 +380,6 @@ public class BlockManipulatorPlacementEngine {
         boolean isFaceAttached = block instanceof net.minecraft.world.level.block.FaceAttachedHorizontalDirectionalBlock;
 
         boolean isFloorCeilingMounted = block instanceof net.minecraft.world.level.block.TorchBlock ||
-                block instanceof net.minecraft.world.level.block.CeilingHangingSignBlock ||
                 block instanceof net.minecraft.world.level.block.SignBlock ||
                 block instanceof net.minecraft.world.level.block.BannerBlock ||
                 block instanceof net.minecraft.world.level.block.SkullBlock ||
@@ -397,7 +397,6 @@ public class BlockManipulatorPlacementEngine {
         // because hanging signs can be wall-mounted and players expect wall-first behavior.
         boolean isHangingSign = block instanceof net.minecraft.world.level.block.CeilingHangingSignBlock;
         // The direction from the target back to the machine — the machine's own wall must never be used as a placement wall
-        Direction machineWallDir = attachDirection;
         // For hanging signs, only attempt wall placement if there's an actual adjacent wall block (not the machine)
         // that can support the sign. If no such wall exists, skip wall placement and fall through to ceiling variant.
         boolean hasWallForHangingSign = false;
@@ -405,7 +404,7 @@ public class BlockManipulatorPlacementEngine {
             // Check ALL 4 horizontal directions for adjacent wall blocks, not just getWallPlacementDirections
             // (which returns empty for vertical worldDirection)
             for (Direction wallDir : Direction.Plane.HORIZONTAL) {
-                if (wallDir == machineWallDir) continue;
+                if (wallDir == attachDirection) continue;
                 BlockPos wallPos = targetPos.relative(wallDir);
                 if (level.getBlockState(wallPos).isSolidRender(level, wallPos)) {
                     hasWallForHangingSign = true;
@@ -423,7 +422,7 @@ public class BlockManipulatorPlacementEngine {
                     Direction[] perpendicularFacings = {wallDir.getClockWise(), wallDir.getCounterClockWise()};
                     for (Direction perpFacing : perpendicularFacings) {
                         // Skip if the perpendicular facing would attach to the machine's own wall
-                        if (perpFacing == machineWallDir) {
+                        if (perpFacing == attachDirection) {
                             continue;
                         }
                         BlockState wallState = createPlacementState(wallVariant, blockStateNbt, perpFacing, machineFacing, level, targetPos);
@@ -668,11 +667,9 @@ public class BlockManipulatorPlacementEngine {
      */
     private static boolean tryPlaceBed(
             Level level,
-            BlockPos machinePos,
             BlockPos targetPos,
             Block block,
             CompoundTag blockStateNbt,
-            CompoundTag blockEntityNbt,
             ItemStackHandler itemHandler,
             int invSlot,
             Direction worldDirection,
@@ -790,8 +787,6 @@ public class BlockManipulatorPlacementEngine {
             Level level,
             BlockPos targetPos,
             Block block,
-            CompoundTag blockStateNbt,
-            CompoundTag blockEntityNbt,
             ItemStackHandler itemHandler,
             int invSlot,
             Direction worldDirection
@@ -853,8 +848,6 @@ public class BlockManipulatorPlacementEngine {
             Level level,
             BlockPos targetPos,
             Block block,
-            CompoundTag blockStateNbt,
-            CompoundTag blockEntityNbt,
             ItemStackHandler itemHandler,
             int invSlot,
             Direction worldDirection
@@ -921,8 +914,6 @@ public class BlockManipulatorPlacementEngine {
             Level level,
             BlockPos targetPos,
             Block block,
-            CompoundTag blockStateNbt,
-            CompoundTag blockEntityNbt,
             ItemStackHandler itemHandler,
             int invSlot,
             Direction worldDirection
@@ -980,27 +971,26 @@ public class BlockManipulatorPlacementEngine {
      * increases the flower_amount count (up to 4). Otherwise, places normally.
      * Pink petals require a valid ground block (grass, dirt, moss, etc.) and cannot float.
      */
-    @SuppressWarnings("unchecked")
     private static boolean tryPlacePinkPetals(
             Level level,
             BlockPos targetPos,
             Block block,
-            CompoundTag blockStateNbt,
-            CompoundTag blockEntityNbt,
             ItemStackHandler itemHandler,
             int invSlot,
             Direction worldDirection
     ) {
         // Look up pink petal properties by name (Parchment mappings may rename the class fields)
         net.minecraft.world.level.block.state.properties.IntegerProperty flowerAmountProp = null;
-        Property facingProp = null;
+        net.minecraft.world.level.block.state.properties.DirectionProperty facingProp = null;
         BlockState defaultState = block.defaultBlockState();
         for (Property<?> prop : defaultState.getProperties()) {
-            if (prop.getName().equals("flower_amount") && prop instanceof net.minecraft.world.level.block.state.properties.IntegerProperty) {
-                flowerAmountProp = (net.minecraft.world.level.block.state.properties.IntegerProperty) prop;
+            if (prop.getName().equals("flower_amount")
+                    && prop instanceof net.minecraft.world.level.block.state.properties.IntegerProperty integerProperty) {
+                flowerAmountProp = integerProperty;
             }
-            if (prop.getName().equals("facing") && prop instanceof net.minecraft.world.level.block.state.properties.DirectionProperty) {
-                facingProp = (Property) prop;
+            if (prop.getName().equals("facing")
+                    && prop instanceof net.minecraft.world.level.block.state.properties.DirectionProperty directionProperty) {
+                facingProp = directionProperty;
             }
         }
 
@@ -1066,27 +1056,24 @@ public class BlockManipulatorPlacementEngine {
      * If no existing dripstone but a floor block exists below, places a new dripstone growing from it (UP).
      * Dripstone can stack up to 4 blocks tall (tip → frustum → middle → base).
      */
-    @SuppressWarnings("unchecked")
     private static boolean tryPlaceDripstone(
             Level level,
             BlockPos targetPos,
             Block block,
-            CompoundTag blockStateNbt,
-            CompoundTag blockEntityNbt,
             ItemStackHandler itemHandler,
-            int invSlot,
-            Direction worldDirection
+            int invSlot
     ) {
         // Look up dripstone-specific properties by name (Parchment mappings may rename the class fields)
-        Property verticalDirProp = null;
-        Property thicknessProp = null;
+        net.minecraft.world.level.block.state.properties.DirectionProperty verticalDirProp = null;
+        Property<?> thicknessProp = null;
         BlockState defaultState = block.defaultBlockState();
         for (Property<?> prop : defaultState.getProperties()) {
-            if (prop.getName().equals("vertical_direction") && prop instanceof net.minecraft.world.level.block.state.properties.DirectionProperty) {
-                verticalDirProp = (Property) prop;
+            if (prop.getName().equals("vertical_direction")
+                    && prop instanceof net.minecraft.world.level.block.state.properties.DirectionProperty directionProperty) {
+                verticalDirProp = directionProperty;
             }
             if (prop.getName().equals("thickness")) {
-                thicknessProp = (Property) prop;
+                thicknessProp = prop;
             }
         }
 
@@ -1098,7 +1085,7 @@ public class BlockManipulatorPlacementEngine {
         BlockState existing = level.getBlockState(targetPos);
         if (existing.getBlock() instanceof net.minecraft.world.level.block.PointedDripstoneBlock) {
             // Detect the growth direction of the existing dripstone chain
-            Direction chainDirection = (Direction) existing.getValue(verticalDirProp);
+            Direction chainDirection = existing.getValue(verticalDirProp);
             // Find the end of the existing dripstone chain in its growth direction
             BlockPos chainEnd = findDripstoneChainEnd(level, targetPos, chainDirection);
             // Check if the chain is already at max length (4 blocks) — thickness "base" means max
@@ -1126,21 +1113,12 @@ public class BlockManipulatorPlacementEngine {
                 }
             }
 
-            // Find the matching enum constant from possible values
-            Object newThicknessValue = null;
-            for (Object val : thicknessProp.getPossibleValues()) {
-                if (val.toString().toLowerCase().equals(newThicknessName)) {
-                    newThicknessValue = val;
-                    break;
-                }
-            }
-            if (newThicknessValue == null) {
+            Optional<BlockState> placeStateWithThickness = setPropertyFromName(
+                    defaultState.setValue(verticalDirProp, chainDirection), thicknessProp, newThicknessName);
+            if (placeStateWithThickness.isEmpty()) {
                 return false;
             }
-
-            BlockState placeState = defaultState
-                    .setValue(verticalDirProp, chainDirection)
-                    .setValue(thicknessProp, (Comparable) newThicknessValue);
+            BlockState placeState = placeStateWithThickness.get();
 
             // Apply waterlogging
             if (placeState.hasProperty(BlockStateProperties.WATERLOGGED)) {
@@ -1169,22 +1147,14 @@ public class BlockManipulatorPlacementEngine {
                 return false;
             }
 
-            // Find the "tip" thickness value
-            Object tipValue = null;
-            for (Object val : thicknessProp.getPossibleValues()) {
-                if (val.toString().toLowerCase().equals("tip")) {
-                    tipValue = val;
-                    break;
-                }
-            }
-            if (tipValue == null) {
+            Optional<BlockState> placeStateWithThickness = setPropertyFromName(
+                    defaultState.setValue(verticalDirProp, Direction.DOWN), thicknessProp, "tip");
+            if (placeStateWithThickness.isEmpty()) {
                 return false;
             }
 
             // Place a new tip dripstone hanging from the ceiling
-            BlockState placeState = defaultState
-                    .setValue(verticalDirProp, Direction.DOWN)
-                    .setValue(thicknessProp, (Comparable) tipValue);
+            BlockState placeState = placeStateWithThickness.get();
 
             // Apply waterlogging
             if (placeState.hasProperty(BlockStateProperties.WATERLOGGED)) {
@@ -1213,22 +1183,14 @@ public class BlockManipulatorPlacementEngine {
                 return false;
             }
 
-            // Find the "tip" thickness value
-            Object tipValue = null;
-            for (Object val : thicknessProp.getPossibleValues()) {
-                if (val.toString().toLowerCase().equals("tip")) {
-                    tipValue = val;
-                    break;
-                }
-            }
-            if (tipValue == null) {
+            Optional<BlockState> placeStateWithThickness = setPropertyFromName(
+                    defaultState.setValue(verticalDirProp, Direction.UP), thicknessProp, "tip");
+            if (placeStateWithThickness.isEmpty()) {
                 return false;
             }
 
             // Place a new tip dripstone growing from the floor
-            BlockState placeState = defaultState
-                    .setValue(verticalDirProp, Direction.UP)
-                    .setValue(thicknessProp, (Comparable) tipValue);
+            BlockState placeState = placeStateWithThickness.get();
 
             // Apply waterlogging
             if (placeState.hasProperty(BlockStateProperties.WATERLOGGED)) {
@@ -1483,10 +1445,11 @@ public class BlockManipulatorPlacementEngine {
             // We need to set only the one for the direction we want
             BlockState placeState = defaultState;
             for (Direction d : Direction.values()) {
-                Property<Boolean> prop = null;
+                net.minecraft.world.level.block.state.properties.BooleanProperty prop = null;
                 for (Property<?> p : placeState.getProperties()) {
-                    if (p.getName().equalsIgnoreCase(d.getName()) && p instanceof net.minecraft.world.level.block.state.properties.BooleanProperty) {
-                        prop = (Property<Boolean>) (Property<?>) p;
+                    if (p.getName().equalsIgnoreCase(d.getName())
+                            && p instanceof net.minecraft.world.level.block.state.properties.BooleanProperty booleanProperty) {
+                        prop = booleanProperty;
                         break;
                     }
                 }
@@ -1583,10 +1546,11 @@ public class BlockManipulatorPlacementEngine {
             // We need to set only the one for the direction we want
             BlockState placeState = defaultState;
             for (Direction d : Direction.values()) {
-                Property<Boolean> prop = null;
+                net.minecraft.world.level.block.state.properties.BooleanProperty prop = null;
                 for (Property<?> p : placeState.getProperties()) {
-                    if (p.getName().equalsIgnoreCase(d.getName()) && p instanceof net.minecraft.world.level.block.state.properties.BooleanProperty) {
-                        prop = (Property<Boolean>) (Property<?>) p;
+                    if (p.getName().equalsIgnoreCase(d.getName())
+                            && p instanceof net.minecraft.world.level.block.state.properties.BooleanProperty booleanProperty) {
+                        prop = booleanProperty;
                         break;
                     }
                 }
@@ -1652,27 +1616,6 @@ public class BlockManipulatorPlacementEngine {
         Direction oppositeWall = worldDirection.getOpposite();
         boolean hasOppositeWall = oppositeWall.getAxis().isHorizontal() &&
                 level.getBlockState(targetPos.relative(oppositeWall)).isSolidRender(level, targetPos.relative(oppositeWall));
-
-        // Check for side walls (excluding machine face)
-        boolean hasSideWall = false;
-        if (oppositeWall.getAxis().isHorizontal()) {
-            Direction side1 = oppositeWall.getClockWise();
-            Direction side2 = oppositeWall.getCounterClockWise();
-            if (side1 != attachDirection && level.getBlockState(targetPos.relative(side1)).isSolidRender(level, targetPos.relative(side1))) {
-                hasSideWall = true;
-            }
-            if (side2 != attachDirection && level.getBlockState(targetPos.relative(side2)).isSolidRender(level, targetPos.relative(side2))) {
-                hasSideWall = true;
-            }
-        } else {
-            // For vertical placement, check all horizontal directions except machine face
-            for (Direction dir : Direction.Plane.HORIZONTAL) {
-                if (dir != attachDirection && level.getBlockState(targetPos.relative(dir)).isSolidRender(level, targetPos.relative(dir))) {
-                    hasSideWall = true;
-                    break;
-                }
-            }
-        }
 
         // Priority 1: Floor-mounted (FLOOR attachment) — when floor block exists
         // This applies for UP output (bell hangs from floor above) and horizontal output (bell sits on floor below)
@@ -1809,10 +1752,11 @@ public class BlockManipulatorPlacementEngine {
             // We need to set only the one for the direction we want
             BlockState placeState = defaultState;
             for (Direction d : Direction.values()) {
-                Property<Boolean> prop = null;
+                net.minecraft.world.level.block.state.properties.BooleanProperty prop = null;
                 for (Property<?> p : placeState.getProperties()) {
-                    if (p.getName().equalsIgnoreCase(d.getName()) && p instanceof net.minecraft.world.level.block.state.properties.BooleanProperty) {
-                        prop = (Property<Boolean>) (Property<?>) p;
+                    if (p.getName().equalsIgnoreCase(d.getName())
+                            && p instanceof net.minecraft.world.level.block.state.properties.BooleanProperty booleanProperty) {
+                        prop = booleanProperty;
                         break;
                     }
                 }
@@ -1852,23 +1796,20 @@ public class BlockManipulatorPlacementEngine {
      * Starts kelp in source or downward-flowing water over a full support block, or extends
      * an existing column upward through available water. Each successful call places one item.
      */
-    @SuppressWarnings("unchecked")
     private static boolean tryPlaceKelp(
             Level level,
             BlockPos targetPos,
             Block block,
-            CompoundTag blockStateNbt,
-            CompoundTag blockEntityNbt,
             ItemStackHandler itemHandler,
-            int invSlot,
-            Direction worldDirection
+            int invSlot
     ) {
         // Look up kelp AGE property
         net.minecraft.world.level.block.state.properties.IntegerProperty ageProp = null;
         BlockState defaultState = block.defaultBlockState();
         for (Property<?> prop : defaultState.getProperties()) {
-            if (prop.getName().equals("age") && prop instanceof net.minecraft.world.level.block.state.properties.IntegerProperty) {
-                ageProp = (net.minecraft.world.level.block.state.properties.IntegerProperty) prop;
+            if (prop.getName().equals("age")
+                    && prop instanceof net.minecraft.world.level.block.state.properties.IntegerProperty integerProperty) {
+                ageProp = integerProperty;
             }
         }
 
@@ -1886,12 +1827,11 @@ public class BlockManipulatorPlacementEngine {
         } else {
             // No kelp at target — this is a new base placement
             // Require: water at target + solid block below
-            FluidState targetFluid = level.getFluidState(targetPos);
-            if (!canPlaceKelpInWater(level, targetPos, targetFluid)) {
+            if (!level.getBlockState(targetPos).is(Blocks.WATER)) {
                 return false;
             }
-            BlockState targetState = level.getBlockState(targetPos);
-            if (!targetState.isAir() && !isWaterFluid(targetState.getFluidState())) {
+            FluidState targetFluid = level.getFluidState(targetPos);
+            if (!canPlaceKelpInWater(level, targetPos, targetFluid)) {
                 return false;
             }
             BlockState belowState = level.getBlockState(targetPos.below());
@@ -1916,7 +1856,7 @@ public class BlockManipulatorPlacementEngine {
                 check = check.above();
                 continue;
             }
-            if (!state.isAir() && !state.getFluidState().is(Fluids.WATER)) {
+            if (!state.isAir() && !state.is(Blocks.WATER)) {
                 break; // Hit a non-water, non-kelp block (ceiling, etc.)
             }
             // Found an empty water block — place here
@@ -2055,10 +1995,11 @@ public class BlockManipulatorPlacementEngine {
 
         // Apply ROTATION for hanging signs, standing signs, banners, and skulls (0-15, where 0=south, 4=west, 8=north, 12=east)
         // The "rotation" property is defined on each block class, not in BlockStateProperties, so we check by name.
-        Property<Integer> rotationProp = null;
+        net.minecraft.world.level.block.state.properties.IntegerProperty rotationProp = null;
         for (Property<?> prop : placeState.getProperties()) {
-            if (prop.getName().equals("rotation")) {
-                rotationProp = (Property<Integer>) (Property<?>) prop;
+            if (prop.getName().equals("rotation")
+                    && prop instanceof net.minecraft.world.level.block.state.properties.IntegerProperty integerProperty) {
+                rotationProp = integerProperty;
                 break;
             }
         }
@@ -2171,6 +2112,15 @@ public class BlockManipulatorPlacementEngine {
         } catch (Exception e) {
             return true;
         }
+    }
+
+    private static Optional<BlockState> setPropertyFromName(BlockState state, Property<?> property, String valueName) {
+        return setPropertyFromNameCaptured(state, property, valueName);
+    }
+
+    private static <T extends Comparable<T>> Optional<BlockState> setPropertyFromNameCaptured(
+            BlockState state, Property<T> property, String valueName) {
+        return property.getValue(valueName).map(value -> state.setValue(property, value));
     }
 
     /**
@@ -2345,7 +2295,7 @@ public class BlockManipulatorPlacementEngine {
                     upperState = upperState.setValue(BlockStateProperties.WATERLOGGED, fluidAbove.is(Fluids.WATER) && fluidAbove.isSource());
                 }
                 level.setBlock(abovePos, upperState, 3);
-            } else if (isBed && headPos != null) {
+            } else if (isBed) {
                 BlockState headState = placeState
                         .setValue(BlockStateProperties.HORIZONTAL_FACING, worldDirection)
                         .setValue(BlockStateProperties.BED_PART, BedPart.HEAD)

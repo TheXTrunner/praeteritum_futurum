@@ -9,7 +9,6 @@ import com.thextrunner.praeteritum_futurum.network.ServerboundToggleModuleDirect
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
@@ -118,6 +117,14 @@ public abstract class ProcessingModuleItem extends BaseModuleItem {
     @Override
     public boolean supportsRedstoneControl() {
         return true;
+    }
+
+    @Override
+    public boolean isRedstoneControlIndicatorActive(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
+                                                    int slotIndex) {
+        // Processing modules use the dot to show whether their HIGH/LOW policy permits ticking.
+        int signalStrength = getRedstoneControlSignal(blockEntity, slotIndex);
+        return getRedstoneControlMode(stack).allowsSignal(signalStrength);
     }
 
     @Override

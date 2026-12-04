@@ -132,6 +132,50 @@ public class RedstoneModuleControlGameTests {
     }
 
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void processingModuleRedstoneIndicatorReflectsRunPermission(GameTestHelper helper) {
+        BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
+        helper.getLevel().setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
+        if (!(helper.getLevel().getBlockEntity(machinePos) instanceof MachineFrameworkBlockEntity machine)) {
+            helper.fail("Machine framework block must create its block entity");
+            return;
+        }
+
+        int processingSlot = 13;
+        int redstoneSlot = 12;
+        ProcessingModuleItem processingModule = (ProcessingModuleItem) ModItems.SMELTING_MODULE.get();
+        ItemStack processingStack = new ItemStack(processingModule);
+        machine.getModuleHandler().setStackInSlot(processingSlot, processingStack);
+        machine.getModuleHandler().setStackInSlot(redstoneSlot, new ItemStack(ModItems.REDSTONE_MODULE.get()));
+
+        processingModule.setRedstoneControlMode(processingStack, BaseModuleItem.RedstoneControlMode.HIGH);
+        if (processingModule.isRedstoneControlIndicatorActive(processingStack, machine, processingSlot)) {
+            helper.fail("HIGH mode should show inactive while its control signal is absent");
+            return;
+        }
+
+        processingModule.setRedstoneControlMode(processingStack, BaseModuleItem.RedstoneControlMode.LOW);
+        if (!processingModule.isRedstoneControlIndicatorActive(processingStack, machine, processingSlot)) {
+            helper.fail("LOW mode should show active while its control signal is absent");
+            return;
+        }
+
+        machine.setModuleData(redstoneSlot, 3, 15);
+        processingModule.setRedstoneControlMode(processingStack, BaseModuleItem.RedstoneControlMode.HIGH);
+        if (!processingModule.isRedstoneControlIndicatorActive(processingStack, machine, processingSlot)) {
+            helper.fail("HIGH mode should show active while its control signal is present");
+            return;
+        }
+
+        processingModule.setRedstoneControlMode(processingStack, BaseModuleItem.RedstoneControlMode.LOW);
+        if (processingModule.isRedstoneControlIndicatorActive(processingStack, machine, processingSlot)) {
+            helper.fail("LOW mode should show inactive while its control signal is present");
+            return;
+        }
+
+        helper.succeed();
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void processingModuleRedstoneControlReadsEnabledIoWorldInputs(GameTestHelper helper) {
         // Keep the lever's support block away from the framework's adjacent rerun command block.
         BlockPos machinePos = helper.absolutePos(new BlockPos(4, 1, 1));

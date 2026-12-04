@@ -4,7 +4,7 @@ Praeteritum Futurum adds exploration content to the Overworld. Find Ruined Outpo
 
 ## Find a Ruined Outpost
 
-Ruined Outposts generate across the Overworld and contain Salvage Framing and Advanced Salvage blocks. Their spawn rate can be adjusted in the mod config.
+Ruined Outposts generate across the Overworld and contain Salvage Framing and Advanced Salvage blocks. Their spawn rate can be adjusted in the mod config, but the setting only affects worlds when they are created; changing it does not alter structure placement in an existing world.
 
 Craft an **Anomaly Compass** with a Compass in the center, Amethyst Shards on the four sides, and Quartz in the four corners. Right-click to view the three nearest Ruined Outposts. Sneak and right-click to cycle through targets; the compass points toward the selected structure.
 

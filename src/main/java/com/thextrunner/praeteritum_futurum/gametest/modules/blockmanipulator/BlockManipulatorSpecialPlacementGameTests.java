@@ -17,6 +17,7 @@ import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.SnowLayerBlock;
 import net.minecraft.world.level.block.TurtleEggBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
@@ -365,6 +366,47 @@ public class BlockManipulatorSpecialPlacementGameTests {
         if (!isKelpColumnBlock(helper.getLevel().getBlockState(targetPos))
                 || !machine.getInventoryHandler().getStackInSlot(INVENTORY_SLOT).isEmpty()) {
             helper.fail("Kelp should be placeable in downward-flowing water");
+            return;
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void blockManipulatorDoesNotReplaceWaterloggedBlocksWithKelp(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = createMachine(helper);
+        if (machine == null) return;
+
+        BlockPos targetPos = targetPos(machine);
+        BlockState waterloggedStairs = Blocks.OAK_STAIRS.defaultBlockState()
+                .setValue(BlockStateProperties.WATERLOGGED, true);
+        helper.getLevel().setBlock(targetPos.below(), Blocks.SAND.defaultBlockState(), 3);
+        helper.getLevel().setBlock(targetPos, waterloggedStairs, 3);
+        if (!helper.getLevel().getFluidState(targetPos).is(net.minecraft.world.level.material.Fluids.WATER)) {
+            helper.fail("The test target must contain water while remaining a waterlogged stair block");
+            return;
+        }
+        setInventory(machine, Blocks.KELP, 1);
+
+        place(machine, targetPos, Direction.NORTH);
+
+        if (!helper.getLevel().getBlockState(targetPos).is(Blocks.OAK_STAIRS)
+                || !helper.getLevel().getBlockState(targetPos).getValue(BlockStateProperties.WATERLOGGED)
+                || machine.getInventoryHandler().getStackInSlot(INVENTORY_SLOT).getCount() != 1) {
+            helper.fail("Kelp placement must not replace a waterlogged block at its base position");
+            return;
+        }
+
+        helper.getLevel().setBlock(targetPos, Blocks.KELP.defaultBlockState(), 3);
+        helper.getLevel().setBlock(targetPos.above(), waterloggedStairs, 3);
+        setInventory(machine, Blocks.KELP, 1);
+
+        place(machine, targetPos, Direction.NORTH);
+
+        if (!isKelpColumnBlock(helper.getLevel().getBlockState(targetPos))
+                || !helper.getLevel().getBlockState(targetPos.above()).is(Blocks.OAK_STAIRS)
+                || !helper.getLevel().getBlockState(targetPos.above()).getValue(BlockStateProperties.WATERLOGGED)
+                || machine.getInventoryHandler().getStackInSlot(INVENTORY_SLOT).getCount() != 1) {
+            helper.fail("Kelp column extension must not replace a waterlogged block above the column");
             return;
         }
         helper.succeed();

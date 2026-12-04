@@ -278,15 +278,25 @@ This test has a normal chunk-boundary case and a controlled unloaded-destination
 
 The piston must not move, no machine data should be detached, and no restore/failure log should follow. Also test an unloaded position in the `toDestroy` list if verifying push-limit behavior across a boundary. If no fixture is available, mark this branch **not exercised**; the normal boundary case is not equivalent.
 
-The development GameTest suite covers an unavailable extension destination, an unavailable sticky-retraction destination, and the separate `toDestroy` preflight check. These tests simulate the relevant position as unavailable while leaving the GameTest chunk loaded. The destruction-position test confirms the machine, 12-block line, and destroyable block remain unchanged; the sticky-retraction test also checks machine data and piston/head consistency. Run them with `./gradlew runGameTestServer`. These verify the guard paths without physically unloading chunks; the manual normal-boundary case above remains a separate in-world check.
+Run the development GameTests with the command for your platform:
 
-## Test 12: Two Pistons Pushing Same Machine
+```powershell
+.\gradlew.bat runGameTestServer
+```
+
+```shell
+./gradlew runGameTestServer
+```
+
+They cover unavailable extension and sticky-retraction destinations plus the `toDestroy` preflight check. These tests simulate unavailable positions while leaving the GameTest chunk loaded; the manual normal-boundary case above remains a separate in-world check.
+
+## Test 12: Competing Pistons Pushing the Same Machine
 
 **Setup:** Place two pistons facing each other with a MachineFrameworkBlock between them: `[Piston A] [Machine] [Piston B]`
 
 **Action:** Activate both pistons simultaneously.
 
-**Expected:** Only one piston should succeed (the one that ticks first). The other should fail.
+**Expected:** The winning piston is not established; do not assume tick order determines it. Record whether neither, one, or both pistons extend and where the machine ends up for this Minecraft 1.21.1 build. The machine must remain singular with its data intact; use the observed result to establish a version-specific expected outcome.
 
 **Pass Criteria:** No crashes, no duplicate machines, no data corruption.
 

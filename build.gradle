@@ -68,8 +68,31 @@ neoForge {
             devLogin = true
         }
 
+        redstoneClientA {
+            client()
+            gameDirectory = project.file('run/redstone-client-a')
+            programArgument '--username=PFTestA'
+            devLogin = false
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
+
+        redstoneClientB {
+            client()
+            gameDirectory = project.file('run/redstone-client-b')
+            programArgument '--username=PFTestB'
+            devLogin = false
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
+
         server {
             server()
+            programArgument '--nogui'
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
+
+        redstoneMultiplayerServer {
+            server()
+            gameDirectory = project.file('run/redstone-multiplayer-server')
             programArgument '--nogui'
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
@@ -284,7 +307,9 @@ publishMods {
 // Clean up old .log.gz files from run/logs/ and run-gametest/logs/
 // Keeps the 10 most recent .log.gz files, deletes the rest
 // ======================
-def runLogsDirs = [file('run/logs'), file('run-gametest/logs'), file('run/server-smoke/logs')]
+def runLogsDirs = [file('run/logs'), file('run-gametest/logs'), file('run/server-smoke/logs'),
+                   file('run/redstone-client-a/logs'), file('run/redstone-client-b/logs'),
+                   file('run/redstone-multiplayer-server/logs')]
 
 tasks.register('cleanRunLogs') {
     doLast {
@@ -315,6 +340,12 @@ tasks.register('cleanRunLogs') {
 tasks.named('runClient').configure {
     finalizedBy 'cleanRunLogs'
 }
+tasks.named('runRedstoneClientA').configure {
+    finalizedBy 'cleanRunLogs'
+}
+tasks.named('runRedstoneClientB').configure {
+    finalizedBy 'cleanRunLogs'
+}
 tasks.named('runServer').configure {
     finalizedBy 'cleanRunLogs'
 }
@@ -324,6 +355,25 @@ tasks.named('runServerSmoke').configure {
         if (!serverSmokePropertiesFile.exists()) {
             serverSmokePropertiesFile.parentFile.mkdirs()
             serverSmokePropertiesFile.setText('server-ip=127.0.0.1\n', 'UTF-8')
+        }
+    }
+    finalizedBy 'cleanRunLogs'
+}
+def redstoneMultiplayerServerPropertiesFile = layout.projectDirectory.file('run/redstone-multiplayer-server/server.properties').asFile
+tasks.named('runRedstoneMultiplayerServer').configure {
+    doFirst {
+        if (!redstoneMultiplayerServerPropertiesFile.exists()) {
+            redstoneMultiplayerServerPropertiesFile.parentFile.mkdirs()
+            def defaultProperties = [
+                    'server-ip=127.0.0.1',
+                    'server-port=25566',
+                    'online-mode=false',
+                    'enforce-secure-profile=false',
+                    'gamemode=creative',
+                    'spawn-protection=0',
+                    'max-players=4'
+            ].join('\n') + '\n'
+            redstoneMultiplayerServerPropertiesFile.setText(defaultProperties, 'UTF-8')
         }
     }
     finalizedBy 'cleanRunLogs'

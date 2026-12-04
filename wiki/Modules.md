@@ -42,7 +42,7 @@ Modules that manage item flow, filtering, and storage.
 | **Inventory Module** | Internal item storage within the framework | None (simple storage) |
 | **IO Module** | Directional item routing and world-redstone input/output | INPUT, OUTPUT, OPEN, DISABLED |
 | **Filter Module** | Whitelist/blacklist by item type; ignores item components and block-entity data | None (configured via screen) |
-| **Ejection Module** | Eject items with dispenser or dropper behavior | DISPENSE, DROP, CATCH |
+| **Ejection Module** | Eject items with vanilla dispenser behavior or direct drops, with an optional catch slot | DISPENSE, DROP, CATCH |
 | **Block Manipulator** | Place blocks from configured inventories and break blocks through a selected IO Module | PLACE, BREAK (inventory links) |
 
 ### Mode descriptions
@@ -61,10 +61,10 @@ Modules that manage item flow, filtering, and storage.
     - **DISABLED** - no item or redstone transfer on that face
     - Faces not yet assigned will simply be ignored
 
-- **Ejection Module** - direction buttons adjacent to inventory slots:
-  - **DISPENSE** - use dispenser behavior (arrows shoot, snowballs throw, etc.)
-  - **DROP** - drop items as entity drops
-  - **CATCH** - capture returned item entities and route them to this inventory slot (ex. shears + sheep = wool)
+- **Ejection Module** - direction buttons connect the module to adjacent Inventory Modules and assign their slots:
+  - **DISPENSE** - use the item's vanilla dispenser behavior (for example, arrows shoot and snowballs throw). Items without a registered dispenser behavior fall back to a direct drop, which can still be routed into CATCH. Container items returned by a behavior, such as an empty bucket, go back into the machine's inventories; overflow is dispensed.
+  - **DROP** - eject one item as a world item entity toward the selected I/O face. If the configured CATCH slot accepts it, the item is routed there directly instead.
+  - **CATCH** - designate one inventory slot to receive eligible item entities created by DISPENSE behaviors or items routed directly from DROP. Filters and available compatible space apply; rejected or excess items remain in the world. For example, a DISPENSE behavior that shears a sheep can produce wool for the CATCH slot.
   - Directions not yet assigned will simply be ignored.
   - Adjacent Filter Modules can restrict items taken from a source inventory or accepted by a CATCH inventory. A filter beside the Ejection Module or its selected IO Module applies across its routes; rejected items stay in their source inventory or remain as world drops.
 
@@ -74,7 +74,7 @@ The Block Manipulator places blocks from adjacent Inventory Modules and breaks w
 
 ## Redstone Module
 
-The Redstone Module provides a 9-by-6 circuit grid with vanilla-inspired components, timed behavior, and signal connections to the world through I/O Modules. Hold the rebindable Configure Redstone Component key (Left Alt by default) for quick configuration, or click the small status-light button in the upper-right of the title row to keep Config Mode on. See [[Redstone]] for component behavior, controls, I/O signal routing, and known limits.
+The Redstone Module provides a 9-by-6 circuit grid with vanilla-inspired components, timed behavior, and signal connections to the world through I/O Modules. Hold the rebindable Configure Redstone Component key (Left Alt by default) for quick configuration, or click the small status-light button in the upper-right of the title row to keep Config Mode on. The Block Detector is experimental. See [[Redstone]] for component behavior, controls, I/O signal routing, and known limits.
 
 ## Redstone Control
 
@@ -96,6 +96,14 @@ Control signals combine the strongest world input from I/O faces set to INPUT or
 - Use IO modules to connect to external inventories (these extract and push items from/to adjacent inventory modules)
 - Use Filter modules to control which items pass through
 - Mix and match to create custom automation pipelines
+
+## Private Machines (Work in Progress)
+
+The Machine Framework's public/private setting currently locks configuration, not normal machine use. The privacy feature is still being developed, and its interaction rules may evolve. This is not complete world protection; feedback is welcome on the [GitHub Issues page](https://github.com/TheXTrunner/praeteritum_futurum/issues).
+
+- On a private machine, only its owner or a server operator can change configuration, install/remove modules, or toggle the public/private setting. Creative mode alone does not bypass the lock.
+- Other players can still open the machine UI and insert or extract items through operational storage and processing slots. Redstone component grids, Filter rules, and other configuration slots remain protected.
+- The machine keeps processing and configured I/O transfers while private. Yool pickup and Blueprint pasting on private machines use separate owner/server-operator checks. The Block Manipulator collects only public machines. Pistons can still move private machines.
 
 ## Blueprint System
 

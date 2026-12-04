@@ -13,13 +13,19 @@ import org.jetbrains.annotations.NotNull;
 /**
  * Container menu backing the Machine Framework information screen.
  * <p>
- * Displays the 27-slot module grid and the player's inventory. The screen routes clicks to
- * overlay controls first and leaves uncovered slots interactive when their slot handlers allow it.
+ * Displays the 27-slot module grid and the player's inventory. Private-machine visitors can
+ * use operational item slots, but cannot change module configuration or placement.
  * Opened when the player right-clicks the Machine Framework without holding any item.
  */
 public class MachineInfoMenu extends BaseMachineContainerMenu {
+    private static final int MODULE_DATA_COUNT = MachineFrameworkBlockEntity.GRID_SIZE * 4;
+    private static final int PUBLIC_STATE_DATA_INDEX = MODULE_DATA_COUNT;
+    private static final int ACCESS_PERMISSION_DATA_INDEX = MODULE_DATA_COUNT + 1;
+
     /** Reference to the machine framework block entity. */
     private final MachineFrameworkBlockEntity blockEntity;
+    private boolean syncedPublicState;
+    private boolean syncedAccessPermission;
 
     public MachineInfoMenu(int containerId, Inventory playerInventory, FriendlyByteBuf extraData) {
         this(containerId, playerInventory, getBlockEntityFromBuffer(playerInventory, extraData));
@@ -40,11 +46,18 @@ public class MachineInfoMenu extends BaseMachineContainerMenu {
     public MachineInfoMenu(int containerId, Inventory playerInventory, MachineFrameworkBlockEntity blockEntity) {
         super(ModMenuTypes.MACHINE_INFO_MENU.get(), containerId, blockEntity != null ? blockEntity.getBlockPos() : BlockPos.ZERO);
         this.blockEntity = blockEntity;
+        this.syncedPublicState = blockEntity != null && blockEntity.isPublic();
+        this.syncedAccessPermission = blockEntity != null && blockEntity.canChangeAccess(playerInventory.player);
 
         this.addDataSlots(new net.minecraft.world.inventory.ContainerData() {
             @Override
             public int get(int index) {
                 if (blockEntity == null) return 0;
+                if (index == PUBLIC_STATE_DATA_INDEX) return blockEntity.isPublic() ? 1 : 0;
+                if (index == ACCESS_PERMISSION_DATA_INDEX) {
+                    return blockEntity.canChangeAccess(playerInventory.player) ? 1 : 0;
+                }
+                if (index < 0 || index >= MODULE_DATA_COUNT) return 0;
                 int slot = index / 4;
                 int channel = index % 4;
                 return blockEntity.getModuleData(slot, channel);
@@ -53,6 +66,15 @@ public class MachineInfoMenu extends BaseMachineContainerMenu {
             @Override
             public void set(int index, int value) {
                 if (blockEntity == null) return;
+                if (index == PUBLIC_STATE_DATA_INDEX) {
+                    syncedPublicState = value != 0;
+                    return;
+                }
+                if (index == ACCESS_PERMISSION_DATA_INDEX) {
+                    syncedAccessPermission = value != 0;
+                    return;
+                }
+                if (index < 0 || index >= MODULE_DATA_COUNT) return;
                 int slot = index / 4;
                 int channel = index % 4;
                 blockEntity.setModuleData(slot, channel, value);
@@ -60,7 +82,7 @@ public class MachineInfoMenu extends BaseMachineContainerMenu {
 
             @Override
             public int getCount() {
-                return 108;
+                return MODULE_DATA_COUNT + 2;
             }
         });
 
@@ -130,5 +152,13 @@ public class MachineInfoMenu extends BaseMachineContainerMenu {
 
     public MachineFrameworkBlockEntity getBlockEntity() {
         return blockEntity;
+    }
+
+    public boolean isPublicForDisplay() {
+        return syncedPublicState;
+    }
+
+    public boolean canChangeAccessForDisplay() {
+        return syncedAccessPermission;
     }
 }

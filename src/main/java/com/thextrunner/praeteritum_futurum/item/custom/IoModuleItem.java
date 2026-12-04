@@ -1,6 +1,5 @@
 package com.thextrunner.praeteritum_futurum.item.custom;
 
-import com.mojang.logging.LogUtils;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.api.module.CyclingMode;
 import com.thextrunner.praeteritum_futurum.block.RelativeSide;
@@ -33,15 +32,12 @@ import net.neoforged.neoforge.items.wrapper.CombinedInvWrapper;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.slf4j.Logger;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
 public class IoModuleItem extends LogisticsModuleItem {
-
-    private static final Logger LOGGER = LogUtils.getLogger();
 
     public IoModuleItem(Properties properties) {
         super(properties);

@@ -3,14 +3,18 @@ package com.thextrunner.praeteritum_futurum.gametest.machine;
 import com.thextrunner.praeteritum_futurum.block.ModBlocks;
 import com.thextrunner.praeteritum_futurum.block.RelativeSide;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
+import com.thextrunner.praeteritum_futurum.inventory.ModuleAwareSlotItemHandler;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.item.custom.IoModuleItem;
+import com.thextrunner.praeteritum_futurum.screen.MachineConfigMenu;
+import com.thextrunner.praeteritum_futurum.screen.MachineInfoMenu;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.GameType;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 @PrefixGameTestTemplate(false)
@@ -36,6 +40,113 @@ public class MachineFrameworkBlockEntityGameTests {
                 || !owner.getGameProfile().getName().equals(machine.getOwnerName())
                 || !owner.getGameProfile().getName().equals(updateTag.getString("OwnerName"))) {
             helper.fail("The owner's name should be recorded and included in synchronized machine data");
+            return;
+        }
+
+        helper.succeed();
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void privateMachineAllowsOperationalItemsButBlocksConfiguration(GameTestHelper helper) {
+        BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
+        var level = helper.getLevel();
+        level.setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
+        if (!(level.getBlockEntity(machinePos) instanceof MachineFrameworkBlockEntity machine)) {
+            helper.fail("Machine framework block must create its block entity");
+            return;
+        }
+
+        Player owner = helper.makeMockPlayer(GameType.SURVIVAL);
+        Player visitor = helper.makeMockPlayer(GameType.SURVIVAL);
+        ModBlocks.MACHINE_FRAMEWORK.get().setPlacedBy(level, machinePos, level.getBlockState(machinePos), owner,
+                ItemStack.EMPTY);
+        visitor.getInventory().setItem(0, new ItemStack(ModItems.YOOL.get()));
+        visitor.getInventory().setItem(1, new ItemStack(ModItems.INVENTORY_MODULE.get()));
+        visitor.getInventory().setItem(2, new ItemStack(Items.EMERALD));
+        machine.getModuleHandler().setStackInSlot(0, new ItemStack(ModItems.INVENTORY_MODULE.get()));
+        machine.togglePublic();
+
+        Player creativeVisitor = helper.makeMockPlayer(GameType.CREATIVE);
+        if (!machine.canEditConfiguration(owner)
+                || machine.canEditConfiguration(visitor)
+                || machine.canEditConfiguration(creativeVisitor)
+                || !machine.canChangeAccess(owner)
+                || machine.canChangeAccess(visitor)) {
+            helper.fail("Private configuration should be owner-only, and Creative mode should not grant access");
+            return;
+        }
+
+        var playerList = level.getServer().getPlayerList();
+        playerList.op(visitor.getGameProfile());
+        boolean operatorCanEdit = machine.canEditConfiguration(visitor) && machine.canChangeAccess(visitor);
+        playerList.deop(visitor.getGameProfile());
+        if (!operatorCanEdit) {
+            helper.fail("Server operators should be able to override private-machine restrictions");
+            return;
+        }
+
+        MachineConfigMenu configMenu = new MachineConfigMenu(0, visitor.getInventory(), machine);
+        ItemStack installed = configMenu.quickMoveStack(visitor, 55);
+        if (!installed.isEmpty() || !machine.getModuleHandler().getStackInSlot(1).isEmpty()) {
+            helper.fail("A non-owner should not be able to install a module in a private machine");
+            return;
+        }
+
+        configMenu.clicked(55, 0, net.minecraft.world.inventory.ClickType.PICKUP, visitor);
+        configMenu.clicked(1, 0, net.minecraft.world.inventory.ClickType.PICKUP, visitor);
+        if (!machine.getModuleHandler().getStackInSlot(1).isEmpty()) {
+            helper.fail("A non-owner should not be able to install a module with a normal slot click");
+            return;
+        }
+
+        configMenu.clicked(55, 0, net.minecraft.world.inventory.ClickType.PICKUP, visitor);
+        configMenu.clicked(0, 0, net.minecraft.world.inventory.ClickType.PICKUP, visitor);
+        if (machine.getModuleHandler().getStackInSlot(0).isEmpty()) {
+            helper.fail("A non-owner should not be able to remove a module with a normal slot click");
+            return;
+        }
+
+        ItemStack removed = configMenu.quickMoveStack(visitor, 0);
+        if (!removed.isEmpty() || machine.getModuleHandler().getStackInSlot(0).isEmpty()) {
+            helper.fail("A non-owner should not be able to remove a module from a private machine");
+            return;
+        }
+
+        ModuleAwareSlotItemHandler inventorySlot = new ModuleAwareSlotItemHandler(machine, 0, 0, 0);
+        if (!inventorySlot.mayPickup(visitor) || !inventorySlot.mayPlace(new ItemStack(Items.DIAMOND))) {
+            helper.fail("A non-owner should be able to use operational item slots on a private machine");
+            return;
+        }
+
+        MachineInfoMenu infoMenu = new MachineInfoMenu(1, visitor.getInventory(), machine);
+        infoMenu.clicked(56, 0, net.minecraft.world.inventory.ClickType.PICKUP, visitor);
+        infoMenu.clicked(0, 0, net.minecraft.world.inventory.ClickType.PICKUP, visitor);
+        if (!infoMenu.getCarried().isEmpty()
+                || !machine.getInventoryHandler().getStackInSlot(0).is(Items.EMERALD)) {
+            helper.fail("A non-owner should be able to insert items into a private machine slot");
+            return;
+        }
+        infoMenu.clicked(0, 0, net.minecraft.world.inventory.ClickType.PICKUP, visitor);
+        if (!infoMenu.getCarried().is(Items.EMERALD)
+                || !machine.getInventoryHandler().getStackInSlot(0).isEmpty()) {
+            helper.fail("A non-owner should be able to take operational items out of a private machine");
+            return;
+        }
+        infoMenu.clicked(56, 0, net.minecraft.world.inventory.ClickType.PICKUP, visitor);
+
+        machine.getInventoryHandler().setStackInSlot(0, new ItemStack(Items.DIAMOND));
+        ItemStack movedInventoryItem = infoMenu.quickMoveStack(visitor, 0);
+        if (!movedInventoryItem.is(Items.DIAMOND)
+                || !machine.getInventoryHandler().getStackInSlot(0).isEmpty()) {
+            helper.fail("A non-owner should be able to quick-move operational items out of a private machine");
+            return;
+        }
+
+        visitor.getInventory().setItem(3, new ItemStack(Items.GOLD_INGOT));
+        ItemStack insertedInventoryItem = infoMenu.quickMoveStack(visitor, 57);
+        if (!insertedInventoryItem.is(Items.GOLD_INGOT)
+                || !machine.getInventoryHandler().getStackInSlot(0).is(Items.GOLD_INGOT)) {
+            helper.fail("A non-owner should be able to quick-move items into a private machine");
             return;
         }
 

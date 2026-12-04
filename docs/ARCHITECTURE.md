@@ -204,19 +204,21 @@ The Ejection Module (`EjectionModuleItem`) ejects items from the machine to the 
 1. **Finds an adjacent IO module** - if none, does nothing. The IO module determines which world-facing directions to eject toward.
 2. **Reads the IO module's face config** - gets the `FaceMode` map (OUTPUT, OPEN, INPUT, DISABLED per face). Only `OUTPUT` and `OPEN` faces trigger ejection; `INPUT` faces are ignored.
 3. **Finds adjacent Inventory modules** - collects all adjacent inventory slots.
-4. **Finds the CATCH slot** (if configured) - a single inventory slot designated to receive items returned by dispenser behaviors.
+4. **Finds the CATCH slot** (if configured) - one inventory slot designated to receive eligible item entities created by DISPENSE behaviors or items routed directly from DROP.
 5. **For each OUTPUT/OPEN IO face:**
    - Finds all inventory slots configured for `DISPENSE` mode (up to 3 slots).
    - Finds all inventory slots configured for `DROP` mode (up to 3 slots).
    - Before either action, checks filters adjacent to the Ejection Module, selected IO Module, and source Inventory Module. Any linked filter that rejects the item leaves it in the source inventory.
-   - For each DISPENSE slot: delegates to vanilla `DispenseItemBehavior` via reflection. If a CATCH slot is configured, captures newly spawned `ItemEntity` objects only when the Ejection, IO, and catch-inventory filters allow them and the inventory can accept them. Rejected or excess items remain in the world.
+   - For each DISPENSE slot: delegates to vanilla `DispenseItemBehavior` via reflection; items without a registered behavior fall back to a direct drop. If a CATCH slot is configured, newly spawned `ItemEntity` objects are routed there only when filters allow them and the inventory can accept them. Rejected or excess entities remain in the world.
    - For each DROP slot: if a CATCH slot is configured and its linked filters allow the item, and it has room, routes it directly; otherwise spawns an `ItemEntity` at the machine's face.
 
 **Redstone control:** The module's bottom-right redstone button offers `IGNORE`, `HIGH`, `LOW`, and `PULSE` (default `IGNORE`). `HIGH` and `LOW` repeat the normal ejection pass at the configured transfer cadence while the strongest enabled redstone input is respectively on or off. `PULSE` queues one normal ejection pass for each off-to-on signal edge; the pulse remains queued until the next transfer cadence, and a falling signal rearms it. Pending pulses are stored on the module stack, with the queue capped at 64 entries. The Block Manipulator has the same four policies, but a pulse permits one action pass over its configured IO faces.
 
 **Entity capture mechanism:** Before calling vanilla dispense, the module records all pre-existing `ItemEntity` objects in a 4-by-4-by-4 AABB around the machine. After the dispense call, it scans again and captures only entities that didn't exist before. This prevents capturing unrelated item entities already near the machine.
 
-**Catch routing and remainders:** A filter beside the catch Inventory Module controls returned items entering that slot. When a filter rejects an item, the slot is full, or it contains a different item, that item remains as a world entity instead of being voided. DROP mode routes directly into CATCH only when the item passes the linked filters and fits.
+**Catch routing:** A filter beside the catch Inventory Module controls eligible item entities entering that slot. DISPENSE-created entities that fail filters or do not fit remain in the world; DROP mode routes directly into CATCH only when the item passes the linked filters and fits, otherwise it becomes a world entity.
+
+**Dispenser container remainders:** Items returned by vanilla dispense behaviors, such as an empty bucket after placing fluid, are first returned to the machine's inventory. If the inventory cannot accept them, the remainder is dispensed into the world instead of being lost.
 
 **Vanilla behavior delegation:** Uses reflection to access `DispenserBlock.BEHAVIORS` (a `Map<Item, DispenseItemBehavior>`) and creates a `BlockSource` pointing at the machine's position with a fake `DispenserBlock` state facing the ejection direction. This means all current and future dispenser-compatible items work automatically without code changes.
 
@@ -261,9 +263,13 @@ Each server tick processes installed modules. IO input and output attempts run a
 
 Machine state is serialized by `saveAdditional` and restored by `loadAdditional`. The saved data includes modules, internal inventory, module channels, owner UUID, and public/private access state. The block entity exposes its item handler through NeoForge's item-handler capability.
 
+### Private-machine access (work in progress)
+
+The public/private flag currently locks configuration, not normal machine use. On a private machine, only its owner or a server operator can change configuration, install/remove modules, or toggle the access flag. Creative mode alone does not grant an override. Visitors may open the UI and insert or extract items through operational storage and processing slots, but Redstone component grids, Filter rules, module placement, and non-slot settings remain protected. Processing and configured world-facing I/O continue while the machine is private. Yool pickup and Blueprint restrictions remain separate, and the Block Manipulator still will not collect private machines. The privacy feature is still being developed, and its interaction rules may evolve; feedback is welcome.
+
 ## Menus and Network Updates
 
-The machine configuration menu edits the module grid. Module-specific configuration can use the generic module menu or a module-provided menu/screen. Client UI actions send serverbound payloads registered in `PraeteritumFuturumMod`; packet handlers validate the player and target before applying changes. Block-entity state is synchronized back to clients through block-entity update data.
+The machine configuration menu edits the module grid. Module-specific configuration can use the generic module menu or a module-provided menu/screen. Client UI actions send serverbound payloads registered in `PraeteritumFuturumMod`; packet handlers validate the player, target, and private-machine permission before applying changes. Machine menus allow visitors to use operational item slots, while module-grid actions and generic module configuration slots remain protected. Block-entity state is synchronized back to clients through block-entity update data, while both machine menus synchronize the access flag and lock-button permission for already-open screens.
 
 **Shared packet handling:** Most serverbound packets use `ModulePacketHandler.handleAtBlock()` for distance validation, block entity retrieval, and `setChanged()` - see the [Module Packet Handler](#module-packet-handler) section.
 

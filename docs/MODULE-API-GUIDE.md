@@ -132,7 +132,7 @@ The common configuration overlay shows a redstone-dust control button for opted-
   - `getMaxForMode()` - returns the max slot count for a mode (default: delegates to `getMaxInputs()`/`getMaxOutputs()` for INPUT/OUTPUT roles; override for module-specific mode limits)
   - `getCycledMode()` - controls the slot mode cycle (usually inherited; override only for custom logic)
   - `getProgressPercent()` - returns 0.0-1.0 for the progress bar overlay
-- **Module data channels:** Processing modules use `getModuleData(slot, channel)` and `setModuleData(slot, channel, value)` for per-tick state. See [Module Data Channels](#module-data-channels) below for the channel contract and NBT lifecycle rules.
+- **Module data channels:** Processing modules use `getModuleData(slot, channel)` and `setModuleData(slot, channel, value)` for per-tick state. See [Module Data Channels](#5-module-data-channels) below for the channel contract and NBT lifecycle rules.
 - **NBT save/restore lifecycle:** The base class automatically saves and restores channel state when a module is picked up and placed back. See [NBT Save and Restore Lifecycle](#nbt-save-and-restore-lifecycle) for the rules and common pitfalls.
 
 ### `LogisticsModuleItem` (extends `BaseModuleItem`, implements `IConfigurableModule`)

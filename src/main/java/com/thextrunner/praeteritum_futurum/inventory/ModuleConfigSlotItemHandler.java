@@ -48,6 +48,12 @@ public class ModuleConfigSlotItemHandler extends SlotItemHandler {
      */
     @Override
     public boolean mayPickup(@NotNull Player player) {
+        if (!blockEntity.canEditConfiguration(player)) {
+            return false;
+        }
+        if (blockEntity.hasModuleConfigViewers(slotIndex)) {
+            return false;
+        }
         // Check if the inventory slot is empty
         if (!blockEntity.getInventoryHandler().getStackInSlot(slotIndex).isEmpty()) {
             return false;
