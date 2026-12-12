@@ -6,7 +6,6 @@ import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
@@ -37,9 +36,9 @@ import java.util.Map;
  */
 public class StonecutterModuleItem extends ProcessingModuleItem {
     public enum SlotMode implements ProcessingMode {
-        DISABLED("D", 0xFF555555, "No items are transferred through this side.", Role.DISABLED),
-        INPUT("I", 0xFF3366CC, "Pull items from the adjacent inventory for processing.", Role.INPUT),
-        OUTPUT("O", 0xFFCC3333, "Send processed items to the adjacent inventory.", Role.OUTPUT);
+        DISABLED("D", 0xFF555555, "This slot is ignored", Role.DISABLED),
+        INPUT("I", 0xFF3366CC, "Pull items from the adjacent inventory for processing", Role.INPUT),
+        OUTPUT("O", 0xFFCC3333, "Send processed items to the adjacent inventory", Role.OUTPUT);
 
         private final String labelChar;
         private final int color;

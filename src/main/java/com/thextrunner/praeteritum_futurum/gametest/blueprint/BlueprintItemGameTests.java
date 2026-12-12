@@ -1,4 +1,4 @@
-package com.thextrunner.praeteritum_futurum.gametest;
+package com.thextrunner.praeteritum_futurum.gametest.blueprint;
 
 import com.thextrunner.praeteritum_futurum.block.ModBlocks;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;

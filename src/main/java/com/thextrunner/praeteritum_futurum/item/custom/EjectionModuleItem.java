@@ -14,10 +14,12 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.dispenser.BlockSource;
+import net.minecraft.core.dispenser.DefaultDispenseItemBehavior;
 import net.minecraft.core.dispenser.DispenseItemBehavior;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -28,6 +30,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.DispenserBlock;
+import net.minecraft.world.level.block.entity.DispenserBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import org.jetbrains.annotations.NotNull;
@@ -46,9 +49,8 @@ import java.util.Map;
  * - No relevant adjacent module → only DISABLED
  * <p>
  * DISPENSE uses vanilla dispenser behavior (arrows shoot, snowballs throw, shears shear, etc.).
- * DROP simply ejects items as entity drops. CATCH captures item entities spawned by DISPENSE
- * or DROP (e.g., from shearing sheep, bucket collecting, armor ejection) and routes them
- * to a designated output inventory slot instead of letting them fall to the ground.
+ * DROP simply ejects items as entity drops. CATCH routes eligible returned items into a designated
+ * output inventory slot; rejected or excess items remain in the world.
  */
 public class EjectionModuleItem extends LogisticsModuleItem {
 
@@ -148,6 +150,31 @@ public class EjectionModuleItem extends LogisticsModuleItem {
     }
 
     @Override
+    public boolean isRedstoneControlIndicatorActive(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
+                                                    int slotIndex) {
+        RedstoneControlMode mode = getRedstoneControlMode(stack);
+        if (mode == RedstoneControlMode.PULSE) {
+            return getCustomTag(stack, REDSTONE_PULSE_STATE_KEY).getInt(PENDING_PULSES_KEY) > 0;
+        }
+        return mode.allowsSignal(getRedstoneControlSignal(blockEntity, slotIndex));
+    }
+
+    @Override
+    public List<Component> getRedstoneControlTooltip(ItemStack stack) {
+        if (getRedstoneControlMode(stack) != RedstoneControlMode.PULSE) {
+            return super.getRedstoneControlTooltip(stack);
+        }
+        return List.of(
+                Component.translatable("tooltip.praeteritum_futurum.redstone_control.title")
+                        .withStyle(ChatFormatting.AQUA),
+                Component.translatable("module.praeteritum_futurum.ejection_module.pulse_mode")
+                        .withStyle(ChatFormatting.LIGHT_PURPLE),
+                Component.translatable("tooltip.praeteritum_futurum.ejection_module.pulse_description")
+                        .withStyle(ChatFormatting.GRAY)
+        );
+    }
+
+    @Override
     public RedstoneControlMode[] getSupportedRedstoneControlModes() {
         return new RedstoneControlMode[]{
                 RedstoneControlMode.IGNORE,
@@ -218,12 +245,8 @@ public class EjectionModuleItem extends LogisticsModuleItem {
     @Override
     public boolean isInsideOverlay(double mouseX, double mouseY, int slotX, int slotY) {
         boolean center = isWithinBounds(mouseX, mouseY, slotX, slotY, 16, 16);
-        boolean up = isWithinBounds(mouseX, mouseY, slotX, slotY - 18, 16, 16);
-        boolean down = isWithinBounds(mouseX, mouseY, slotX, slotY + 18, 16, 20);
-        boolean west = isWithinBounds(mouseX, mouseY, slotX - 18, slotY, 16, 16);
-        boolean east = isWithinBounds(mouseX, mouseY, slotX + 18, slotY, 16, 16);
         boolean close = isWithinBounds(mouseX, mouseY, slotX - 18, slotY - 18, 16, 16);
-        return center || up || down || west || east || close;
+        return center || isAnyDirectionButtonAt(mouseX, mouseY, slotX, slotY) || close;
     }
 
 
@@ -354,35 +377,38 @@ public class EjectionModuleItem extends LogisticsModuleItem {
 
         AdjacentModuleType adjacentType = getAdjacentModuleType(blockEntity, slotIndex, direction);
         List<Component> lines = new ArrayList<>();
-        lines.add(Component.literal(direction.name() + " connection").withStyle(ChatFormatting.AQUA));
+        lines.add(Component.translatable("tooltip.praeteritum_futurum.grid_direction_connection",
+                gridDirectionName(direction)).withStyle(ChatFormatting.AQUA));
 
         if (adjacentType == AdjacentModuleType.INVENTORY) {
             InventoryMode mode = getInventoryMode(stack, direction);
-            lines.add(tooltipValue("Inventory mode: ", mode.name(), mode.getColor()));
-            lines.add(Component.literal(getInventoryModeDescription(mode)).withStyle(ChatFormatting.GRAY));
-            lines.add(tooltipHint("Click to cycle; Shift-click to cycle backward"));
+            lines.add(tooltipValue("tooltip.praeteritum_futurum.label.inventory_mode",
+                    Component.translatable("module.praeteritum_futurum.ejection_module.inventory_mode." +
+                            mode.name().toLowerCase(java.util.Locale.ROOT)), mode.getColor()));
+            lines.add(getInventoryModeDescription(mode).withStyle(ChatFormatting.GRAY));
+            lines.add(tooltipHint("tooltip.praeteritum_futurum.cycle_hint"));
         } else if (adjacentType == AdjacentModuleType.IO) {
             IoMode mode = getIoMode(stack, direction);
-            lines.add(tooltipValue("I/O link: ", mode.name(), mode.getColor()));
-            lines.add(Component.literal(mode == IoMode.ENABLED
-                    ? "Marks this adjacent I/O link as enabled."
-                    : "This adjacent I/O link is inactive.").withStyle(ChatFormatting.GRAY));
-            lines.add(Component.literal("No separate direction-specific ejection action is currently applied to this setting.")
+            lines.add(tooltipValue("tooltip.praeteritum_futurum.label.io_link",
+                    Component.translatable("module.praeteritum_futurum.ejection_module.io_mode." +
+                            mode.name().toLowerCase(java.util.Locale.ROOT)), mode.getColor()));
+            lines.add(Component.translatable(mode == IoMode.ENABLED
+                    ? "tooltip.praeteritum_futurum.ejection_module.io_enabled"
+                    : "tooltip.praeteritum_futurum.ejection_module.io_disabled")
+                    .withStyle(ChatFormatting.GRAY));
+            lines.add(Component.translatable("tooltip.praeteritum_futurum.ejection_module.io_note")
                     .withStyle(ChatFormatting.DARK_GRAY));
-            lines.add(tooltipHint("Click to cycle; Shift-click to cycle backward"));
+            lines.add(tooltipHint("tooltip.praeteritum_futurum.cycle_hint"));
         } else {
-            lines.add(Component.literal("No compatible adjacent module").withStyle(ChatFormatting.RED));
+            lines.add(Component.translatable("tooltip.praeteritum_futurum.no_compatible_adjacent_module")
+                    .withStyle(ChatFormatting.RED));
         }
         return lines;
     }
 
-    private String getInventoryModeDescription(InventoryMode mode) {
-        return switch (mode) {
-            case DISABLED -> "No items are taken from this inventory for ejection.";
-            case DISPENSE -> "Use dispenser behavior to eject items through an enabled I/O output face.";
-            case DROP -> "Drop items as entities through an enabled I/O output face.";
-            case CATCH -> "Catch returned item entities for routing back into an inventory.";
-        };
+    private MutableComponent getInventoryModeDescription(InventoryMode mode) {
+        return Component.translatable("module.praeteritum_futurum.ejection_module.inventory_mode." +
+                mode.name().toLowerCase(java.util.Locale.ROOT) + ".description");
     }
 
     private void drawEjectionButton(GuiGraphics graphics, Font font, int x, int y, int color, String text) {
@@ -516,7 +542,7 @@ public class EjectionModuleItem extends LogisticsModuleItem {
         Map<GridDirection, InventoryMode> invModes = getInventoryModes(stack);
 
         // Find the CATCH slot (if configured) to receive returned items
-        int catchSlot = findCatchSlot(blockEntity, slotIndex, inventorySlots, invModes);
+        int catchSlot = findCatchSlot(slotIndex, inventorySlots, invModes);
 
         // Process each face of the IO module — only OUTPUT and OPEN trigger ejection
         for (Map.Entry<RelativeSide, IoModuleItem.FaceMode> entry : faceModes.entrySet()) {
@@ -535,14 +561,24 @@ public class EjectionModuleItem extends LogisticsModuleItem {
 
             // Find all inventory slots with DISPENSE/DROP mode (up to max per mode)
             if (faceMode == IoModuleItem.FaceMode.OUTPUT || faceMode == IoModuleItem.FaceMode.OPEN) {
-                List<Integer> dispenseSlots = findInventorySlotsByMode(blockEntity, slotIndex, inventorySlots, invModes, InventoryMode.DISPENSE);
+                List<Integer> dispenseSlots = findInventorySlotsByMode(slotIndex, inventorySlots, invModes, InventoryMode.DISPENSE);
                 for (int dispenseSlot : dispenseSlots) {
-                    dispenseItem(level, pos, itemHandler, dispenseSlot, ioWorldDir, catchSlot);
+                    if (FilterModuleItem.isItemBlockedByFilters(blockEntity,
+                            itemHandler.getStackInSlot(dispenseSlot), slotIndex, ioModuleSlot, dispenseSlot)) {
+                        continue;
+                    }
+                    dispenseItem(level, pos, blockEntity, slotIndex, ioModuleSlot,
+                            itemHandler, dispenseSlot, ioWorldDir, catchSlot);
                 }
 
-                List<Integer> dropSlots = findInventorySlotsByMode(blockEntity, slotIndex, inventorySlots, invModes, InventoryMode.DROP);
+                List<Integer> dropSlots = findInventorySlotsByMode(slotIndex, inventorySlots, invModes, InventoryMode.DROP);
                 for (int dropSlot : dropSlots) {
-                    dropItem(level, pos, itemHandler, dropSlot, ioWorldDir, catchSlot);
+                    if (FilterModuleItem.isItemBlockedByFilters(blockEntity,
+                            itemHandler.getStackInSlot(dropSlot), slotIndex, ioModuleSlot, dropSlot)) {
+                        continue;
+                    }
+                    dropItem(level, pos, blockEntity, slotIndex, ioModuleSlot,
+                            itemHandler, dropSlot, ioWorldDir, catchSlot);
                 }
             }
         }
@@ -610,7 +646,6 @@ public class EjectionModuleItem extends LogisticsModuleItem {
      * up to the maximum allowed for that mode.
      */
     private List<Integer> findInventorySlotsByMode(
-            MachineFrameworkBlockEntity blockEntity,
             int slotIndex,
             List<Integer> inventorySlots,
             Map<GridDirection, InventoryMode> modes,
@@ -646,12 +681,11 @@ public class EjectionModuleItem extends LogisticsModuleItem {
      * Returns -1 if no CATCH slot is configured.
      */
     private int findCatchSlot(
-            MachineFrameworkBlockEntity blockEntity,
             int slotIndex,
             List<Integer> inventorySlots,
             Map<GridDirection, InventoryMode> modes
     ) {
-        List<Integer> catchSlots = findInventorySlotsByMode(blockEntity, slotIndex, inventorySlots, modes, InventoryMode.CATCH);
+        List<Integer> catchSlots = findInventorySlotsByMode(slotIndex, inventorySlots, modes, InventoryMode.CATCH);
         return catchSlots.isEmpty() ? -1 : catchSlots.get(0);
     }
 
@@ -662,38 +696,40 @@ public class EjectionModuleItem extends LogisticsModuleItem {
      * without manual handling.
      * <p>
      * If a catchSlot is configured, item entities spawned by the dispense behavior
-     * (e.g., from shearing sheep, bucket collecting, armor ejection) are captured
-     * and routed to the catch slot instead of falling to the ground.
+     * (e.g., from shearing sheep, bucket collecting, armor ejection) are routed to it
+     * when the linked filters allow them and the slot has room.
      *
      * @param catchSlot The inventory slot index to receive returned items, or -1 if not configured
      */
-    @SuppressWarnings("unchecked")
-    private void dispenseItem(Level level, BlockPos machinePos, ItemStackHandler itemHandler, int invSlot, Direction direction, int catchSlot) {
+    private void dispenseItem(Level level, BlockPos machinePos, MachineFrameworkBlockEntity blockEntity,
+                              int ejectionModuleSlot, int ioModuleSlot, ItemStackHandler itemHandler,
+                              int invSlot, Direction direction, int catchSlot) {
         ItemStack stack = itemHandler.getStackInSlot(invSlot);
         if (stack.isEmpty() || !(level instanceof ServerLevel serverLevel)) return;
 
         try {
             // Find the BEHAVIORS map field by iterating over all declared fields
             // (the field name may vary between mapping versions)
-            Map<net.minecraft.world.item.Item, DispenseItemBehavior> behaviors = null;
+            Map<?, ?> behaviors = null;
             for (java.lang.reflect.Field field : DispenserBlock.class.getDeclaredFields()) {
-                if (field.getType().isAssignableFrom(Map.class)) {
+                if (Map.class.isAssignableFrom(field.getType())) {
                     field.setAccessible(true);
                     Object value = field.get(null);
-                    if (value instanceof Map map) {
-                        behaviors = (Map<net.minecraft.world.item.Item, DispenseItemBehavior>) map;
+                    if (value instanceof Map<?, ?> map) {
+                        behaviors = map;
                         break;
                     }
                 }
             }
-            DispenseItemBehavior behavior = behaviors != null
-                    ? behaviors.get(stack.getItem())
-                    : null;
+            Object registeredBehavior = behaviors != null ? behaviors.get(stack.getItem()) : null;
+            DispenseItemBehavior behavior = registeredBehavior instanceof DispenseItemBehavior dispenseBehavior
+                    ? dispenseBehavior : null;
 
             // If the item has no registered dispenser behavior, fall back to DROP mode
             // (simple entity drop) so the item still ejects instead of silently doing nothing.
             if (behavior == null || behavior == DispenseItemBehavior.NOOP) {
-                dropItem(level, machinePos, itemHandler, invSlot, direction, catchSlot);
+                dropItem(level, machinePos, blockEntity, ejectionModuleSlot, ioModuleSlot,
+                        itemHandler, invSlot, direction, catchSlot);
                 return;
             }
 
@@ -705,31 +741,45 @@ public class EjectionModuleItem extends LogisticsModuleItem {
             BlockState dispenserState = net.minecraft.world.level.block.Blocks.DISPENSER
                     .defaultBlockState()
                     .setValue(net.minecraft.world.level.block.DispenserBlock.FACING, direction);
+            DispenserBlockEntity dispenserBlockEntity = new DispenserBlockEntity(machinePos, dispenserState);
+            dispenserBlockEntity.setItem(0, stack);
             BlockSource blockSource = new BlockSource(
-                    serverLevel, machinePos, dispenserState, null);
+                    serverLevel, machinePos, dispenserState, dispenserBlockEntity);
 
             // If a catch slot is configured, record which item entities already exist
             // so we only capture newly spawned ones after the dispense call
-            java.util.Set<ItemEntity> preExistingEntities = null;
-            if (catchSlot >= 0) {
-                preExistingEntities = serverLevel.getEntitiesOfClass(
+            java.util.Set<ItemEntity> preExistingEntities = catchSlot >= 0
+                    ? serverLevel.getEntitiesOfClass(
                         ItemEntity.class,
                         new net.minecraft.world.phys.AABB(
                                 machinePos.getX() - 1.5, machinePos.getY() - 1.5, machinePos.getZ() - 1.5,
                                 machinePos.getX() + 2.5, machinePos.getY() + 2.5, machinePos.getZ() + 2.5
                         )
-                ).stream().collect(java.util.stream.Collectors.toSet());
-            }
+                ).stream().collect(java.util.stream.Collectors.toSet())
+                    : java.util.Set.of();
 
             // Let vanilla handle the dispense logic
             ItemStack remaining = behavior.dispense(blockSource, stack);
+            dispenserBlockEntity.setItem(0, remaining);
 
             // Update the inventory slot with the remaining stack
             itemHandler.setStackInSlot(invSlot, remaining);
 
-            // If a catch slot is configured, capture any newly spawned item entities
-            // and discard them from the world — CATCH mode never lets entities persist.
-            if (catchSlot >= 0 && preExistingEntities != null) {
+            // Return container remainders stored by vanilla to the machine inventory.
+            DefaultDispenseItemBehavior fallbackBehavior = new DefaultDispenseItemBehavior();
+            for (int dispenserSlot = 1; dispenserSlot < dispenserBlockEntity.getContainerSize(); dispenserSlot++) {
+                ItemStack remainder = dispenserBlockEntity.getItem(dispenserSlot).copy();
+                for (int inventorySlot = 0; inventorySlot < itemHandler.getSlots() && !remainder.isEmpty(); inventorySlot++) {
+                    remainder = itemHandler.insertItem(inventorySlot, remainder, false);
+                }
+                while (!remainder.isEmpty()) {
+                    remainder = fallbackBehavior.dispense(blockSource, remainder);
+                }
+            }
+
+            // If a catch slot is configured, route newly spawned item entities when the linked
+            // filters allow them and the inventory can accept them. Remainders stay in the world.
+            if (catchSlot >= 0) {
                 java.util.List<ItemEntity> nearbyItems = serverLevel.getEntitiesOfClass(
                         ItemEntity.class,
                         new net.minecraft.world.phys.AABB(
@@ -744,10 +794,14 @@ public class EjectionModuleItem extends LogisticsModuleItem {
 
                     ItemStack caught = itemEntity.getItem();
                     if (!caught.isEmpty()) {
-                        insertIntoCatchSlot(itemHandler, catchSlot, caught);
+                        ItemStack remainder = insertIntoCatchSlot(blockEntity, itemHandler, caught,
+                                ejectionModuleSlot, ioModuleSlot, catchSlot);
+                        if (remainder.isEmpty()) {
+                            itemEntity.discard();
+                        } else {
+                            itemEntity.setItem(remainder);
+                        }
                     }
-                    // Always discard the entity from the world — CATCH mode suppresses all item drops
-                    itemEntity.discard();
                 }
             }
         } catch (ReflectiveOperationException e) {
@@ -757,64 +811,76 @@ public class EjectionModuleItem extends LogisticsModuleItem {
 
     /**
      * Drops one item from the inventory slot.
-     * If a catchSlot is configured, the item is routed directly to the catch slot
+     * If a catchSlot is configured and accepts the item, it is routed directly there
      * instead of spawning as an entity drop.
      *
      * @param catchSlot The inventory slot index to receive returned items, or -1 to drop as entity
      */
-    private void dropItem(Level level, BlockPos machinePos, ItemStackHandler itemHandler, int invSlot, Direction direction, int catchSlot) {
+    private void dropItem(Level level, BlockPos machinePos, MachineFrameworkBlockEntity blockEntity,
+                          int ejectionModuleSlot, int ioModuleSlot, ItemStackHandler itemHandler,
+                          int invSlot, Direction direction, int catchSlot) {
         ItemStack stack = itemHandler.getStackInSlot(invSlot);
         if (stack.isEmpty()) return;
 
         // If a catch slot is configured, try to route the item directly
         if (catchSlot >= 0) {
-            ItemStack existing = itemHandler.getStackInSlot(catchSlot);
-            boolean canInsert = existing.isEmpty()
-                    || (net.minecraft.world.item.ItemStack.isSameItemSameComponents(existing, stack)
-                    && existing.getCount() < existing.getMaxStackSize());
-
-            if (canInsert) {
-                // Split one item from the source stack and insert into catch slot
-                ItemStack toTransfer = stack.split(1);
-                if (!toTransfer.isEmpty()) {
-                    if (existing.isEmpty()) {
-                        itemHandler.setStackInSlot(catchSlot, toTransfer);
-                    } else {
-                        existing.grow(toTransfer.getCount());
-                        itemHandler.setStackInSlot(catchSlot, existing);
-                    }
-                }
+            ItemStack oneItem = stack.copy();
+            oneItem.setCount(1);
+            if (insertIntoCatchSlot(blockEntity, itemHandler, oneItem,
+                    ejectionModuleSlot, ioModuleSlot, catchSlot).isEmpty()) {
+                stack.shrink(1);
+                itemHandler.setStackInSlot(invSlot, stack);
                 level.playSound(null, machinePos, SoundEvents.DISPENSER_DISPENSE, net.minecraft.sounds.SoundSource.BLOCKS, 0.5F, 1.0F);
                 return;
             }
-            // Catch slot is full or has a different item — fall through to entity drop
+            // Catch slot rejects or cannot fit the item — fall through to entity drop.
         }
 
         // No catch slot configured or catch slot can't accept — spawn as entity drop
         ItemStack toDrop = stack.split(1);
+        itemHandler.setStackInSlot(invSlot, stack);
         spawnItemEntity(level, machinePos, toDrop, direction);
         level.playSound(null, machinePos, SoundEvents.DISPENSER_DISPENSE, net.minecraft.sounds.SoundSource.BLOCKS, 0.5F, 1.0F);
     }
 
     /**
      * Inserts a caught item entity's stack into the catch slot.
-     * The entity is always discarded from the world after this call — CATCH mode suppresses all item drops.
-     * If the catch slot can't accept the item (full or different type), the item is lost.
+     * Items rejected by an adjacent filter or that do not fit remain as an entity remainder.
      */
-    private void insertIntoCatchSlot(ItemStackHandler itemHandler, int catchSlot, ItemStack caught) {
-        ItemStack existing = itemHandler.getStackInSlot(catchSlot);
-        if (existing.isEmpty()) {
-            itemHandler.setStackInSlot(catchSlot, caught.split(caught.getCount()));
-        } else if (net.minecraft.world.item.ItemStack.isSameItemSameComponents(existing, caught)) {
-            int space = existing.getMaxStackSize() - existing.getCount();
-            int transfer = Math.min(caught.getCount(), space);
-            if (transfer > 0) {
-                existing.grow(transfer);
-                itemHandler.setStackInSlot(catchSlot, existing);
-            }
-            // If there's remaining items that couldn't fit, they are lost (entity will be discarded)
+    private ItemStack insertIntoCatchSlot(MachineFrameworkBlockEntity blockEntity,
+                                          ItemStackHandler itemHandler, ItemStack caught,
+                                          int ejectionModuleSlot, int ioModuleSlot, int catchSlot) {
+        if (caught.isEmpty() || FilterModuleItem.isItemBlockedByFilters(
+                blockEntity, caught, ejectionModuleSlot, ioModuleSlot, catchSlot)) {
+            return caught;
         }
-        // Different item type — item is lost (entity will be discarded)
+
+        ItemStack existing = itemHandler.getStackInSlot(catchSlot);
+        int slotLimit = Math.min(itemHandler.getSlotLimit(catchSlot), caught.getMaxStackSize());
+        int availableSpace;
+        if (existing.isEmpty()) {
+            availableSpace = slotLimit;
+        } else if (net.minecraft.world.item.ItemStack.isSameItemSameComponents(existing, caught)) {
+            availableSpace = Math.max(0, Math.min(slotLimit, existing.getMaxStackSize()) - existing.getCount());
+        } else {
+            return caught;
+        }
+
+        int transfer = Math.min(caught.getCount(), availableSpace);
+        if (transfer <= 0) return caught;
+
+        ItemStack inserted = caught.copy();
+        inserted.setCount(transfer);
+        if (existing.isEmpty()) {
+            itemHandler.setStackInSlot(catchSlot, inserted);
+        } else {
+            existing.grow(transfer);
+            itemHandler.setStackInSlot(catchSlot, existing);
+        }
+
+        ItemStack remainder = caught.copy();
+        remainder.shrink(transfer);
+        return remainder;
     }
 
     /**
@@ -822,18 +888,17 @@ public class EjectionModuleItem extends LogisticsModuleItem {
      */
     private void spawnItemEntity(Level level, BlockPos machinePos, ItemStack stack, Direction direction) {
         if (stack.isEmpty()) return;
-        BlockPos targetPos = machinePos.relative(direction);
-        double x = targetPos.getX() + 0.5;
-        double y = targetPos.getY() + 0.5;
-        double z = targetPos.getZ() + 0.5;
+        double x = machinePos.getX() + 0.5 + direction.getStepX() * 0.5;
+        double y = machinePos.getY() + 0.5 + direction.getStepY() * 0.5;
+        double z = machinePos.getZ() + 0.5 + direction.getStepZ() * 0.5;
 
-        double speed = 0.4;
+        double speed = level.random.nextDouble() * 0.1 + 0.2;
+        double accuracy = 0.0172275 * 6;
         ItemEntity itemEntity = new ItemEntity(level, x, y, z, stack);
         itemEntity.setDeltaMovement(
-                direction.getStepX() * speed,
-                0.2, // slight upward velocity
-                direction.getStepZ() * speed
-        );
+                level.random.triangle(direction.getStepX() * speed, accuracy),
+                level.random.triangle(0.2, accuracy),
+                level.random.triangle(direction.getStepZ() * speed, accuracy));
         itemEntity.setPickUpDelay(10);
         level.addFreshEntity(itemEntity);
     }

@@ -36,6 +36,15 @@ public interface IModuleMenuProvider {
     void addModuleSlots(Inventory playerInventory, ItemStack moduleStack, BlockPos blockPos, Consumer<Slot> slotAdder);
 
     /**
+     * Adds module slots with the module's machine-grid index when available.
+     * Existing providers remain compatible through the original overload.
+     */
+    default void addModuleSlots(Inventory playerInventory, ItemStack moduleStack, BlockPos blockPos,
+                                Consumer<Slot> slotAdder, int moduleSlotIndex) {
+        addModuleSlots(playerInventory, moduleStack, blockPos, slotAdder);
+    }
+
+    /**
      * Persists module-specific state from the menu when it closes.
      * <p>
      * Providers that save changes immediately can keep the default no-op implementation.

@@ -29,11 +29,11 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Read-only GUI screen for viewing the Machine Framework's state.
+ * GUI screen for viewing and interacting with the Machine Framework's modules and inventory.
  * <p>
- * Renders the 27-slot module grid with module overlays and inventory slots
- * in read-only mode. Shows the machine's owner, public/private status, and
- * module tooltips. Players cannot interact with slots — this is inspection only.
+ * Renders the 27-slot module grid with module overlays, player inventory slots, machine access
+ * controls, and module tooltips. Overlay controls capture clicks in their bounds; uncovered slots
+ * remain interactive when their slot handlers allow it.
  */
 public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> {
     /** GUI texture — uses the vanilla shulker box texture as the base. */
@@ -95,12 +95,12 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
 
     @Override
     protected void renderSlot(@NotNull GuiGraphics graphics, @NotNull Slot slot) {
-        if (isSlotInActiveOverlay(slot.index)) {
+        if (slot.index < 27 && isSlotInActiveOverlay(slot.index)) {
             return;
         }
 
-        // Check if the module wants to hide its slot item (e.g., Jukebox Module hides the disc)
-        boolean hideItem = false;
+        // Keep player inventory items from rendering over any active module overlay controls.
+        boolean hideItem = isPlayerSlotUnderActiveOverlay(slot);
         if (slot.index < 27) {
             MachineFrameworkBlockEntity blockEntity = this.menu.getBlockEntity();
             if (blockEntity != null) {
@@ -136,17 +136,17 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
         super.init();
 
         // Add the public/private lock toggle button in the top-right area of the GUI
-        int btnX = this.leftPos + this.imageWidth - 16;
+        int btnX = this.leftPos + this.imageWidth - 19;
         int btnY = this.topPos + 4;
 
-        MachineFrameworkBlockEntity blockEntity = this.menu.getBlockEntity();
-        boolean isPublic = blockEntity != null && blockEntity.isPublic();
+        boolean isPublic = this.menu.isPublicForDisplay();
 
         lockToggleButton = Button.builder(
                 Component.literal(isPublic ? "\uD83D\uDD13" : "\uD83D\uDD12"),  // Open padlock (public) / Closed padlock (private)
                 btn -> onLockToggle()
         ).bounds(btnX, btnY, 12, 12)
          .build();
+        lockToggleButton.active = this.menu.canChangeAccessForDisplay();
         this.addRenderableWidget(lockToggleButton);
 
         // If text input panel was active, re-create the widgets after screen resize/reinit
@@ -163,36 +163,37 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
 
         PacketDistributor.sendToServer(new ServerboundToggleMachinePublicPacket(menu.getBlockPos()));
 
-        // Optimistically toggle the client-side value and update the button immediately
-        MachineFrameworkBlockEntity blockEntity = this.menu.getBlockEntity();
-        if (blockEntity != null) {
-            blockEntity.togglePublic();
-            boolean isPublic = blockEntity.isPublic();
-            lockToggleButton.setMessage(Component.literal(isPublic ? "\uD83D\uDD13" : "\uD83D\uDD12"));
-        }
     }
 
     @Override
     public void render(@NotNull GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+        if (lockToggleButton != null) {
+            lockToggleButton.setMessage(Component.literal(menu.isPublicForDisplay() ? "\uD83D\uDD13" : "\uD83D\uDD12"));
+            lockToggleButton.active = menu.canChangeAccessForDisplay();
+        }
         this.renderBackground(guiGraphics, mouseX, mouseY, partialTick);
         super.render(guiGraphics, mouseX, mouseY, partialTick);
-        if (!isMouseOverActiveOverlay(mouseX, mouseY)) {
-            this.renderTooltip(guiGraphics, mouseX, mouseY);
-        }
         java.util.List<Component> overlayTooltip = java.util.List.of();
 
         // Render tooltip for the lock toggle button
         if (lockToggleButton != null && lockToggleButton.isMouseOver(mouseX, mouseY)) {
             MachineFrameworkBlockEntity blockEntity = this.menu.getBlockEntity();
             if (blockEntity != null) {
-                boolean isPublic = blockEntity.isPublic();
+                boolean isPublic = menu.isPublicForDisplay();
                 guiGraphics.renderComponentTooltip(this.font, java.util.List.of(
-                        Component.literal("Machine access").withStyle(ChatFormatting.AQUA),
+                        Component.translatable("tooltip.praeteritum_futurum.machine_access.title")
+                                .withStyle(ChatFormatting.AQUA),
+                        Component.translatable("tooltip.praeteritum_futurum.machine_owner",
+                                blockEntity.getOwnerName().isBlank()
+                                        ? Component.translatable("tooltip.praeteritum_futurum.unknown_owner")
+                                        : Component.literal(blockEntity.getOwnerName()))
+                                .withStyle(ChatFormatting.GRAY),
                         Component.translatable(isPublic
                                 ? "tooltip.praeteritum_futurum.machine_public"
                                 : "tooltip.praeteritum_futurum.machine_private")
                                 .withStyle(isPublic ? ChatFormatting.GREEN : ChatFormatting.RED),
-                        Component.literal("Click to change who may access this machine").withStyle(ChatFormatting.GOLD)
+                        Component.translatable("tooltip.praeteritum_futurum.machine_access.change_permission")
+                                .withStyle(ChatFormatting.GOLD)
                 ), mouseX, mouseY);
             }
         }
@@ -209,6 +210,7 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
                 if (moduleStack.getItem() instanceof BaseModuleItem baseModule) {
                     // Set overlay slot index so border-aware rendering and adjacent-module detection work
                     baseModule.setOverlaySlotIndex(configuringSlotIndex);
+                    renderPlayerInventoryItemsOverActiveOverlay(guiGraphics);
                     baseModule.renderCustomOverlay(guiGraphics, renderX, renderY, moduleStack, blockEntity, this.font);
                     baseModule.renderRedstoneControlButton(guiGraphics, renderX, renderY, moduleStack,
                             blockEntity, configuringSlotIndex);
@@ -222,23 +224,105 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
             }
         }
 
+        // Draw ordinary item tooltips after overlay redraws so inventory items cannot paint over them.
+        if (!isMouseOverActiveOverlay(mouseX, mouseY)) {
+            this.renderTooltip(guiGraphics, mouseX, mouseY);
+        }
+
         // Render the inline text input panel overlay ON TOP of everything else
         if (textInputField != null && textInputSlotIndex >= 0 && textInputSlotIndex < 27) {
             renderTextInputPanel(guiGraphics);
             if (textInputClearButton != null && textInputClearButton.isMouseOver(mouseX, mouseY)) {
                 guiGraphics.renderComponentTooltip(this.font, java.util.List.of(
-                        Component.literal("Clear name").withStyle(ChatFormatting.AQUA),
-                        Component.literal("Remove the current custom name.").withStyle(ChatFormatting.GRAY)
+                        Component.translatable("screen.praeteritum_futurum.text_input.clear_name")
+                                .withStyle(ChatFormatting.AQUA),
+                        Component.translatable("screen.praeteritum_futurum.text_input.clear_name.description")
+                                .withStyle(ChatFormatting.GRAY)
                 ), mouseX, mouseY);
             } else if (textInputSaveButton != null && textInputSaveButton.isMouseOver(mouseX, mouseY)) {
                 guiGraphics.renderComponentTooltip(this.font, java.util.List.of(
-                        Component.literal("Save name").withStyle(ChatFormatting.AQUA),
-                        Component.literal("Apply this name to the anvil module.").withStyle(ChatFormatting.GRAY)
+                        Component.translatable("screen.praeteritum_futurum.text_input.save_name")
+                                .withStyle(ChatFormatting.AQUA),
+                        Component.translatable("screen.praeteritum_futurum.text_input.save_name.description")
+                                .withStyle(ChatFormatting.GRAY)
                 ), mouseX, mouseY);
             }
         } else if (!overlayTooltip.isEmpty()) {
             guiGraphics.renderComponentTooltip(this.font, overlayTooltip, mouseX, mouseY);
         }
+    }
+
+    private void renderPlayerInventoryItemsOverActiveOverlay(GuiGraphics graphics) {
+        if (configuringSlotIndex < 0 || configuringSlotIndex >= 27) return;
+
+        Slot overlaySlot = this.menu.slots.get(configuringSlotIndex);
+        MachineFrameworkBlockEntity blockEntity = this.menu.getBlockEntity();
+        if (blockEntity == null) return;
+
+        ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(overlaySlot.index);
+        if (!(moduleStack.getItem() instanceof BaseModuleItem baseModule)) return;
+
+        int overlayX = overlaySlot.x + this.leftPos;
+        int overlayY = overlaySlot.y + this.topPos;
+        for (int slotIndex = 27; slotIndex < this.menu.slots.size(); slotIndex++) {
+            Slot inventorySlot = this.menu.slots.get(slotIndex);
+            ItemStack itemStack = inventorySlot.getItem();
+            if (itemStack.isEmpty()) continue;
+
+            int slotX = inventorySlot.x + this.leftPos;
+            int slotY = inventorySlot.y + this.topPos;
+            if (baseModule.doesOverlayCoverSlot(overlayX, overlayY, slotX, slotY)) {
+                renderPlayerInventoryItemBehindOverlay(graphics, itemStack, slotX, slotY,
+                        overlayX, overlayY, baseModule);
+            }
+        }
+    }
+
+    /** Redraws an overlapped inventory item only in pixels not covered by the active overlay. */
+    private void renderPlayerInventoryItemBehindOverlay(GuiGraphics graphics, ItemStack itemStack,
+                                                        int slotX, int slotY, int overlayX, int overlayY,
+                                                        BaseModuleItem baseModule) {
+        for (int y = slotY; y < slotY + 16; y++) {
+            int visibleRunStart = -1;
+            for (int x = slotX; x <= slotX + 16; x++) {
+                boolean visible = x < slotX + 16
+                        && !baseModule.isPointInOverlay(x + 0.5, y + 0.5, overlayX, overlayY);
+                if (visible && visibleRunStart < 0) {
+                    visibleRunStart = x;
+                } else if (!visible && visibleRunStart >= 0) {
+                    renderPlayerInventoryItemInClip(graphics, itemStack, slotX, slotY,
+                            visibleRunStart, y, x, y + 1);
+                    visibleRunStart = -1;
+                }
+            }
+        }
+    }
+
+    private void renderPlayerInventoryItem(GuiGraphics graphics, ItemStack itemStack, int x, int y) {
+        graphics.renderItem(itemStack, x, y);
+        graphics.renderItemDecorations(this.font, itemStack, x, y);
+    }
+
+    private void renderPlayerInventoryItemInClip(GuiGraphics graphics, ItemStack itemStack, int itemX, int itemY,
+                                                 int clipLeft, int clipTop, int clipRight, int clipBottom) {
+        if (clipLeft >= clipRight || clipTop >= clipBottom) return;
+
+        graphics.enableScissor(clipLeft, clipTop, clipRight, clipBottom);
+        renderPlayerInventoryItem(graphics, itemStack, itemX, itemY);
+        graphics.disableScissor();
+    }
+
+    private boolean isPlayerSlotUnderActiveOverlay(Slot targetSlot) {
+        if (targetSlot.index < 27 || configuringSlotIndex < 0 || configuringSlotIndex >= 27) return false;
+
+        Slot overlaySlot = this.menu.slots.get(configuringSlotIndex);
+        MachineFrameworkBlockEntity blockEntity = this.menu.getBlockEntity();
+        if (blockEntity == null) return false;
+
+        ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(overlaySlot.index);
+        if (!(moduleStack.getItem() instanceof BaseModuleItem baseModule)) return false;
+
+        return baseModule.doesOverlayCoverSlot(overlaySlot.x, overlaySlot.y, targetSlot.x, targetSlot.y);
     }
 
     private boolean isMouseOverActiveOverlay(double mouseX, double mouseY) {
@@ -587,6 +671,7 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        boolean handled;
         if (configuringSlotIndex >= 0 && configuringSlotIndex < 27 && lastClickWasOverlay) {
             Slot slot = this.menu.slots.get(configuringSlotIndex);
             MachineFrameworkBlockEntity blockEntity = this.menu.getBlockEntity();
@@ -602,23 +687,33 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
                 }
             }
             lastClickWasOverlay = false;
-            return true; // Consumes the mouse release so vanilla never processes a slot click or drop!
+            handled = true; // Consumes the mouse release so vanilla never processes a slot click or drop!
+        } else {
+            lastClickWasOverlay = false;
+            handled = super.mouseReleased(mouseX, mouseY, button);
         }
 
-        lastClickWasOverlay = false;
-        return super.mouseReleased(mouseX, mouseY, button);
+        if (lockToggleButton != null && this.getFocused() == lockToggleButton) {
+            this.clearFocus();
+        }
+        return handled;
     }
 
     @SuppressWarnings("DataFlowIssue")//that of nullable warning for "slot" is annoying and nothing to worry about
     @Override
     protected void slotClicked(@Nullable Slot slot, int slotId, int mouseButton, @NotNull ClickType type) {
-        if (type == ClickType.QUICK_CRAFT) {
-            super.slotClicked(slot, slotId, mouseButton, type);
+        // Block all slot interactions when text input panel is active
+        if (textInputField != null) {
             return;
         }
 
-        // Block all slot interactions when text input panel is active
-        if (textInputField != null) {
+        // Keep drag interactions out of slots occupied by the active overlay controls.
+        if (type == ClickType.QUICK_CRAFT) {
+            if (configuringSlotIndex >= 0 && slot != null && slot.index < 27
+                    && isSlotInActiveOverlay(slot.index)) {
+                return;
+            }
+            super.slotClicked(slot, slotId, mouseButton, type);
             return;
         }
 
@@ -638,19 +733,15 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
             return;
         }
 
-        // Prevent container interaction and duplicate sounds when clicking buttons on the active config slot
-        boolean centerSlotInteractionAllowed = false;
+        // Keep the active module slot reserved unless the module exposes an interactive inventory slot.
         if (configuringSlotIndex >= 0 && slot != null && slot.index == configuringSlotIndex) {
-            // Allow center slot interaction for modules that need it (e.g., Jukebox Module disc slot)
             MachineFrameworkBlockEntity blockEntity = menu.getBlockEntity();
-            if (blockEntity != null) {
-                ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(slot.index);
-                if (moduleStack.getItem() instanceof BaseModuleItem baseModule && baseModule.allowsCenterSlotInteraction()) {
-                    centerSlotInteractionAllowed = true;
-                } else {
-                    return;
-                }
-            } else {
+            if (blockEntity == null) {
+                return;
+            }
+            ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(slot.index);
+            if (!(moduleStack.getItem() instanceof BaseModuleItem baseModule)
+                    || !baseModule.allowsCenterSlotInteraction()) {
                 return;
             }
         }
@@ -669,10 +760,7 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
                             // regardless of whether the overlay was already open.
                             if (baseModule.hasInteractableInventorySlot() && this.minecraft != null && this.minecraft.player != null) {
                                 ItemStack carried = this.minecraft.player.containerMenu.getCarried();
-                                if (baseModule.isItemValidForSlot(carried, blockEntity, slot.index)) {
-                                    // Fall through to super.slotClicked() to place the item
-                                    // (skip the overlay-open logic below)
-                                } else {
+                                if (!baseModule.isItemValidForSlot(carried, blockEntity, slot.index)) {
                                     this.minecraft.player.playNotifySound(
                                             SoundEvents.UI_BUTTON_CLICK.value(),
                                             net.minecraft.sounds.SoundSource.PLAYERS,
@@ -717,11 +805,6 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
                     return;
                 }
             }
-        }
-
-        // If center slot interaction is allowed, skip the configuringSlotIndex guard
-        if (configuringSlotIndex >= 0 && !centerSlotInteractionAllowed) {
-            return;
         }
 
         configuringSlotIndex = -1;

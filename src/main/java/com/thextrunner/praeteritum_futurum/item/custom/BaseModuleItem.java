@@ -24,12 +24,20 @@ import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.items.IItemHandlerModifiable;
 import net.neoforged.neoforge.items.ItemStackHandler;
-import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
+/**
+ * Shared base for module items installed in the Machine Framework grid.
+ * <p>
+ * Provides common overlay and click handling, adjacent-module discovery, direction
+ * configuration hooks, stack data helpers, and optional redstone run control. Subclasses
+ * can override only the behaviors they need; processing and logistics modules build on
+ * this class to provide their own runtime conventions.
+ */
 public class BaseModuleItem extends Item implements IItemHandlerModule {
     public BaseModuleItem(Properties properties) {
         super(properties);
@@ -55,7 +63,10 @@ public class BaseModuleItem extends Item implements IItemHandlerModule {
         this.overlaySlotIndex = index;
     }
 
-    // Default overlay bounds cover the central slot. Subclasses expand this for their buttons.
+    /**
+     * Tests whether a point is inside this module's interactive overlay.
+     * The default bounds cover the center slot; subclasses should expand them for controls they render.
+     */
     public boolean isInsideOverlay(double mouseX, double mouseY, int slotX, int slotY) {
         return isWithinBounds(mouseX, mouseY, slotX, slotY, 16, 16);
     }
@@ -91,10 +102,18 @@ public class BaseModuleItem extends Item implements IItemHandlerModule {
         return false;
     }
 
+    /**
+     * Returns whether configuration is rendered inline over the machine grid.
+     * The default is {@code false}; such modules use a separate configuration menu.
+     */
     public boolean opensInlineOverlay() {
         return false; // Default modules open separate container menus via IConfigurableModule
     }
 
+    /**
+     * Handles a click on this module's inline overlay.
+     * Subclasses override this to apply client-side UI feedback and send the corresponding server update.
+     */
     @SuppressWarnings("unused")
     public void handleCustomClick(double mouseX, double mouseY, int slotX, int slotY, ItemStack stack, MachineFrameworkBlockEntity blockEntity, int slotIndex, Minecraft minecraft) {
         // Default implementation does nothing
@@ -110,19 +129,30 @@ public class BaseModuleItem extends Item implements IItemHandlerModule {
             return getRedstoneControlTooltip(stack);
         }
         if (isCloseButton(mouseX, mouseY, slotX, slotY)) {
-            return List.of(Component.literal("Close configuration").withStyle(ChatFormatting.RED));
+            return List.of(Component.translatable("tooltip.praeteritum_futurum.close_configuration")
+                    .withStyle(ChatFormatting.RED));
         }
         return List.of();
     }
 
-    protected static Component tooltipValue(String label, String value, int color) {
-        return Component.literal(label).withStyle(ChatFormatting.GRAY)
-                .append(Component.literal(value).withStyle(style ->
+    protected static Component tooltipValue(String labelKey, Component value, int color) {
+        return Component.translatable(labelKey).withStyle(ChatFormatting.GRAY)
+                .append(value.copy().withStyle(style ->
                         style.withColor(TextColor.fromRgb(color & 0xFFFFFF))));
     }
 
-    protected static Component tooltipHint(String text) {
-        return Component.literal(text).withStyle(ChatFormatting.GOLD);
+    protected static Component tooltipHint(String translationKey) {
+        return Component.translatable(translationKey).withStyle(ChatFormatting.GOLD);
+    }
+
+    protected static Component gridDirectionName(GridDirection direction) {
+        return Component.translatable("tooltip.praeteritum_futurum.direction.grid." +
+                direction.name().toLowerCase(Locale.ROOT));
+    }
+
+    protected static Component relativeSideName(RelativeSide side) {
+        return Component.translatable("tooltip.praeteritum_futurum.direction.side." +
+                side.name().toLowerCase(Locale.ROOT));
     }
 
     /**
@@ -178,16 +208,46 @@ public class BaseModuleItem extends Item implements IItemHandlerModule {
 
         Item icon = enabled ? Items.REDSTONE : Items.GUNPOWDER;
         graphics.renderItem(new ItemStack(icon), x, y);
+        renderRedstoneSignalIndicator(graphics, slotX, slotY, stack, blockEntity, slotIndex);
+    }
+
+    /** Returns whether the redstone status dot should be shown for this module stack. */
+    public boolean shouldRenderRedstoneSignalIndicator(ItemStack stack) {
+        return supportsRedstoneControl()
+                && getRedstoneControlMode(stack) != RedstoneControlMode.IGNORE;
+    }
+
+    /** Returns whether the redstone status indicator should appear active for this module. */
+    public boolean isRedstoneControlIndicatorActive(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
+                                                    int slotIndex) {
+        return getRedstoneControlSignal(blockEntity, slotIndex) > 0;
+    }
+
+    /** Renders a small status dot showing the module's current redstone status. */
+    public void renderRedstoneSignalIndicator(GuiGraphics graphics, int slotX, int slotY,
+                                              ItemStack stack, MachineFrameworkBlockEntity blockEntity,
+                                              int slotIndex) {
+        if (!shouldRenderRedstoneSignalIndicator(stack)) return;
+
+        boolean active = isRedstoneControlIndicatorActive(stack, blockEntity, slotIndex);
+        int x = slotX + 10;
+        int y = slotY + 1;
+        int outlineColor = 0xFF171717;
+        int indicatorColor = active ? 0xFF55EE55 : 0xFF555555;
+
+        graphics.fill(x + 2, y, x + 3, y + 1, outlineColor);
+        graphics.fill(x + 1, y + 1, x + 4, y + 2, outlineColor);
+        graphics.fill(x, y + 2, x + 5, y + 3, outlineColor);
+        graphics.fill(x + 1, y + 3, x + 4, y + 4, outlineColor);
+        graphics.fill(x + 2, y + 4, x + 3, y + 5, outlineColor);
+
+        graphics.fill(x + 2, y + 1, x + 3, y + 2, indicatorColor);
+        graphics.fill(x + 1, y + 2, x + 4, y + 3, indicatorColor);
+        graphics.fill(x + 2, y + 3, x + 3, y + 4, indicatorColor);
     }
 
     public List<Component> getRedstoneControlTooltip(ItemStack stack) {
         RedstoneControlMode mode = getRedstoneControlMode(stack);
-        String label = switch (mode) {
-            case IGNORE -> "Always run";
-            case HIGH -> "Run when powered";
-            case LOW -> "Run when unpowered";
-            case PULSE -> "Eject on pulse";
-        };
         ChatFormatting color = switch (mode) {
             case IGNORE -> ChatFormatting.YELLOW;
             case HIGH -> ChatFormatting.GREEN;
@@ -195,14 +255,15 @@ public class BaseModuleItem extends Item implements IItemHandlerModule {
             case PULSE -> ChatFormatting.LIGHT_PURPLE;
         };
         return List.of(
-                Component.literal("Redstone control").withStyle(ChatFormatting.AQUA),
-                Component.literal(label).withStyle(color),
-                Component.literal(mode == RedstoneControlMode.PULSE
-                                ? "Runs one ejection pass when the signal changes from off to on."
-                                : "Uses the strongest enabled I/O input or adjacent redstone-module border.")
+                Component.translatable("tooltip.praeteritum_futurum.redstone_control.title")
+                        .withStyle(ChatFormatting.AQUA),
+                Component.translatable("tooltip.praeteritum_futurum.redstone_control.mode." +
+                        mode.name().toLowerCase(Locale.ROOT)).withStyle(color),
+                Component.translatable(mode == RedstoneControlMode.PULSE
+                                ? "tooltip.praeteritum_futurum.redstone_control.pulse_description"
+                                : "tooltip.praeteritum_futurum.redstone_control.signal_description")
                         .withStyle(ChatFormatting.GRAY),
-                Component.literal("Click to cycle; Shift-click to cycle backward")
-                        .withStyle(ChatFormatting.GOLD)
+                tooltipHint("tooltip.praeteritum_futurum.cycle_hint")
         );
     }
 
@@ -237,8 +298,13 @@ public class BaseModuleItem extends Item implements IItemHandlerModule {
         return false;
     }
 
+    /** Renders the small overlay shown on this module's inventory slot. */
     public void renderModuleOverlay(GuiGraphics graphics, Slot slot, ItemStack stack, MachineFrameworkBlockEntity blockEntity) {}
 
+    /**
+     * Returns whether the configuring overlay covers the target inventory slot.
+     * The default hides the module's own slot and neighboring slots covered by its standard overlay.
+     */
     public boolean shouldHideSlot(int configuringSlotIndex, int targetSlotIndex) {
         int row = configuringSlotIndex / MachineFrameworkBlockEntity.GRID_WIDTH;
         int col = configuringSlotIndex % MachineFrameworkBlockEntity.GRID_WIDTH;
@@ -308,6 +374,11 @@ public class BaseModuleItem extends Item implements IItemHandlerModule {
         return false;
     }
 
+    /**
+     * Returns this module's exposed item handler for automation on a given side.
+     * The default exposes no handler; modules that implement {@link IItemHandlerModule}
+     * override this method to opt into IO transfers.
+     */
     @SuppressWarnings("unused")
     @Override
     public @Nullable IItemHandlerModifiable getItemHandlerForSide(
@@ -320,12 +391,14 @@ public class BaseModuleItem extends Item implements IItemHandlerModule {
         return null;
     }
 
+    /** Returns a copy of the module stack's saved CustomData, or {@code null} if none exists. */
     public CompoundTag getBlueprintData(ItemStack stack) {
         CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
         if (customData == null) return null;
         return customData.copyTag();
     }
 
+    /** Renders the module-specific controls and center-slot contents in its inline overlay. */
     public void renderCustomOverlay(GuiGraphics graphics, int slotX, int slotY, ItemStack stack, MachineFrameworkBlockEntity blockEntity, Font font) {}
 
     /**
@@ -411,6 +484,7 @@ public class BaseModuleItem extends Item implements IItemHandlerModule {
         return Math.clamp(strongestSignal, 0, 15);
     }
 
+    /** Returns the supported redstone policy saved on the stack, defaulting to {@link RedstoneControlMode#IGNORE}. */
     public RedstoneControlMode getRedstoneControlMode(ItemStack stack) {
         if (!supportsRedstoneControl() || stack.isEmpty()) return RedstoneControlMode.IGNORE;
         CompoundTag redstoneControl = getCustomTag(stack, "RedstoneControl");
@@ -418,6 +492,7 @@ public class BaseModuleItem extends Item implements IItemHandlerModule {
         return isRedstoneControlModeSupported(mode) ? mode : RedstoneControlMode.IGNORE;
     }
 
+    /** Stores {@code mode} when redstone control is supported and the mode is valid for this module. */
     public void setRedstoneControlMode(ItemStack stack, RedstoneControlMode mode) {
         if (!supportsRedstoneControl() || stack.isEmpty() || mode == null
                 || !isRedstoneControlModeSupported(mode)) return;
@@ -443,6 +518,7 @@ public class BaseModuleItem extends Item implements IItemHandlerModule {
         return false;
     }
 
+    /** Cycles through the policies returned by {@link #getSupportedRedstoneControlModes()}. */
     public void cycleRedstoneControlMode(ItemStack stack, boolean reverse) {
         if (!supportsRedstoneControl() || stack.isEmpty()) return;
         RedstoneControlMode[] modes = getSupportedRedstoneControlModes();
@@ -470,6 +546,7 @@ public class BaseModuleItem extends Item implements IItemHandlerModule {
         return getRedstoneControlMode(stack).allowsSignal(signalStrength);
     }
 
+    /** Called by the machine tick for this installed module; the base implementation does nothing. */
     public void tickModule(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity, int slotIndex, ItemStack stack) {
     }
 
@@ -570,10 +647,12 @@ public class BaseModuleItem extends Item implements IItemHandlerModule {
         // Default no-op — subclasses override to reset their direction modes
     }
 
+    /** Returns configured IO face modes when this module supplies them; empty by default. */
     public Map<RelativeSide, IoModuleItem.FaceMode> getFaceModes(ItemStack stack) {
         return Map.of();
     }
 
+    /** Opens the module's configuration menu when called by the server; default implementation is a no-op. */
     public void openConfiguration(ServerPlayer player, ItemStack moduleStack, int slotIndex, BlockPos blockPos) {}
 
     /**
@@ -741,6 +820,38 @@ public class BaseModuleItem extends Item implements IItemHandlerModule {
         if (hasAdjacentSlotStatic(slotIndex, GridDirection.RIGHT) && isInsideButton(mx, my, slotX + 16 + (offset - 8), centerY)) return GridDirection.RIGHT;
         if (hasAdjacentSlotStatic(slotIndex, GridDirection.DOWN) && isInsideButton(mx, my, centerX, slotY + 16 + (offset - 8))) return GridDirection.DOWN;
         return null;
+    }
+
+    /**
+     * Checks whether the mouse is over a direction button that can be drawn for the active module slot.
+     * When the slot index is unknown, all directions remain available for custom overlay callers.
+     */
+    protected boolean isDirectionButtonAt(double mouseX, double mouseY, int slotX, int slotY,
+                                          GridDirection direction) {
+        int slotIndex = getOverlaySlotIndex();
+        if (slotIndex >= 0 && !hasAdjacentSlot(slotIndex, direction)) return false;
+
+        int centerX = slotX + 8;
+        int centerY = slotY + 8;
+        int buttonX = switch (direction) {
+            case UP, DOWN -> centerX;
+            case LEFT -> slotX - 10;
+            case RIGHT -> slotX + 26;
+        };
+        int buttonY = switch (direction) {
+            case UP -> slotY - 10;
+            case DOWN -> slotY + 26;
+            case LEFT, RIGHT -> centerY;
+        };
+        return isInsideButton(mouseX, mouseY, buttonX, buttonY);
+    }
+
+    /** Checks whether the mouse is over any direction button that belongs to the active grid slot. */
+    protected boolean isAnyDirectionButtonAt(double mouseX, double mouseY, int slotX, int slotY) {
+        for (GridDirection direction : GridDirection.VALUES) {
+            if (isDirectionButtonAt(mouseX, mouseY, slotX, slotY, direction)) return true;
+        }
+        return false;
     }
 
     /**

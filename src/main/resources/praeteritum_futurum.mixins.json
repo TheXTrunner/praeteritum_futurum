@@ -5,6 +5,9 @@
   "target": "@env(DEFAULT)",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "PistonBaseBlockMixin",
+    "PistonBlockEntityMixin",
+    "SpawnerBlockEntityMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -18,31 +18,33 @@ Inventory Items → Machine Tick → Circuit Sync → Shared-Wall Settling → S
 
 The server sends a `ClientboundRedstoneCircuitStatePacket` after each redstone evaluation and configuration action. Packets include the machine position and module slot, and the screen ignores updates that do not match the circuit it has open.
 
+The screen supports a rebindable `Configure Redstone Component` key (Left Alt by default) and a compact, light-only button in the upper-right of the title row. Holding the key configures a component for that click only; clicks without a configuration action continue through normal inventory handling. The button's light shows when either the key or persistent Config Mode is active. Click it to toggle persistent Config Mode, and hover it for the key hint and current state.
+
 ## Grid Layout
 
 - **Dimensions:** 9 columns × 6 rows = 54 slots
 - **Slot indexing:** `y * GRID_WIDTH + x` (row-major order)
 - **External I/O:** Configured I/O faces gate world inputs and store output values. The circuit model computes signals; `MachineFrameworkBlock` exposes eligible outputs to the world as weak redstone power.
 - **Aggregate output channels:** `propagateSignals()` returns the maximum signal strength on each edge in `[top, bottom, left, right]` order. Repeater/comparator outputs contribute when facing outward; observer output contributes through the edge opposite its watched side. Their internal `signalStrength` remains 0.
-- **Border walls:** The 4 edges of the grid act as implicit walls. Torches, levers, and buttons at an edge can attach to it. World inputs are merged into one strongest-signal bus and supplied to all four edges, so the basic I/O module does not provide edge-specific world input.
-- **Inter-module communication:** Adjacent redstone modules share a metaphorical wall, aligned slot by slot. Each edge position is independent: a signal at row 2 on one module can only power row 2 on its neighbor (and columns align for top/bottom edges). Only power sent into the shared wall by a boundary component is delivered to the matching position; the four aggregate output channels remain separate from this routing. The face-wide I/O input bus is merged with each module's boundary inputs. All redstone modules in a machine are evaluated together in rounds using the same boundary snapshot, until outputs stabilize (up to 28 rounds), so a signal can travel across a chain in one redstone evaluation rather than one module per tick.
+- **Border walls:** The 4 edges of the grid act as implicit walls. Torches, levers, and buttons at an edge can attach to it. World input from an I/O Module is routed only to the circuit edge matching that I/O Module's grid side next to the Redstone Module.
+- **Inter-module communication:** Adjacent redstone modules share a metaphorical one-block wall, aligned slot by slot. Each edge position is independent: a signal at row 2 on one module can only power row 2 on its neighbor (and columns align for top/bottom edges). The wall follows vanilla weak/strong power behavior: weak power can be read by repeaters and comparators across it but does not power dust on the far side; strong power can power that dust. The four aggregate output channels remain separate from this routing. World input from an adjacent I/O Module is applied at the corresponding circuit boundary, not broadcast to every edge. All redstone modules in a machine are evaluated together in rounds using the same boundary snapshot, until outputs stabilize (up to 28 rounds), so a signal can travel across a chain in one redstone evaluation rather than one module per tick.
 
 ### I/O Module Bridge
 
-- **Input modes:** An effective face mode of `INPUT` or `OPEN` reads the neighboring world's redstone signal. `OUTPUT` and `DISABLED` do not feed a signal into the circuit. Minecraft's `SignalGetter.getSignal` reports the signal emitted from a position in the queried direction ([NeoForge 1.21.1 API](https://aldak.netlify.app/javadoc/1.21.1-21.1.x/net/minecraft/world/level/signalgetter)).
-- **Shared input bus:** The strongest enabled face signal is merged with `max` and supplied to all four redstone grid boundaries. This basic I/O module does not map a particular world face to a particular grid edge; that precision is a possible upgraded-module feature.
+- **Input modes:** A directly adjacent I/O Module reads neighboring-world signals on its configured `INPUT` or `OPEN` faces. `OUTPUT` and `DISABLED` do not feed the circuit. Strong/direct world power is supplied along the full circuit edge matching that I/O Module's grid side; like strong power crossing a shared module wall, it can power edge dust as well as components. Directional sources such as repeaters and comparators must point into the I/O face, and comparator strength remains analog. A powered button or lever attached to the machine's I/O face strongly powers that port at level 15. Weak outside redstone dust is excluded so the machine cannot sustain its own output through an `OPEN` face. Minecraft's `SignalGetter.getSignal` and `getDirectSignal` report weak and direct signal respectively ([NeoForge 1.21.1 API](https://aldak.netlify.app/javadoc/1.21.1-21.1.x/net/minecraft/world/level/signalgetter)).
+- **Edge routing:** An enabled I/O Module supplies its input only to the matching Redstone Module edge: `UP` to north/top, `DOWN` to south/bottom, `LEFT` to west/left, and `RIGHT` to east/right. Direct world signals are routed using the neighboring block's emitted signal toward the machine. The older shared-bus behavior that broadcast machine-wide input to all four edges was an implementation artifact, not intended routing.
 - **Processing-module controls:** The same strongest world input from `INPUT`/`OPEN` faces can directly control opted-in processing modules; a redstone module is not required for simple run-when-powered or run-when-unpowered behavior. Adjacent redstone-module border outputs are also eligible, and both sources combine by strongest signal.
-- **Output modes:** The strongest value among the four aggregate grid-edge outputs of every redstone module is stored for each I/O face configured as `OUTPUT` or `OPEN`. `INPUT` and `DISABLED` faces store 0. Face channels are `FRONT=0`, `BACK=1`, `LEFT=2`, `RIGHT=3`, `UP=4`, and `DOWN=5` in that I/O module's machine-data slot.
+- **Output routing:** Each Redstone Module sends only the strong boundary output facing a directly adjacent I/O Module to that I/O Module. A boundary wire may be lit inside the circuit, but it does not by itself power the outside; a directional repeater or comparator aimed toward the boundary deliberately sends its output through the I/O Module. The I/O Module may expose that routed signal on any world face configured as `OUTPUT` or `OPEN`; `INPUT` and `DISABLED` faces store 0. A face suppresses output when its incoming strong signal is equal to or stronger than the circuit edge output; stronger circuit output may leave through that face. This check is per face, so a directional boundary output can leave through sibling output-enabled faces that are not themselves receiving strong input. If multiple Redstone Modules are adjacent to the same I/O Module, matching strong edge outputs combine by strongest signal. Face channels are `FRONT=0`, `BACK=1`, `LEFT=2`, `RIGHT=3`, `UP=4`, and `DOWN=5` in that I/O module's machine-data slot.
 - **World outputs:** `OUTPUT` and `OPEN` faces expose that stored strength as a directional weak redstone signal from the machine block. The machine does not emit direct/strong power into the neighboring block. Changes to the output channels notify neighboring blocks so they can react.
-- **Feedback:** `OPEN` is intentionally bidirectional: it both reads the neighboring world's redstone signal and exposes the circuit output. The adapter does not wire a machine's output directly into its own input bus, but a world circuit connected back to an `OPEN` face can return the machine's emitted signal as input and create feedback. This is the current simple behavior, not a claim that it is the best design for every circuit; feedback may be useful for intentional constructions, while other setups may want isolation. We welcome feedback and use cases from players to guide a more considered approach in the future. Conflicting face modes from installed modules resolve through `getEffectiveFaceMode` (including `INPUT` plus `OUTPUT` resolving to `OPEN`).
+- **Feedback:** `OPEN` reads and emits on the world face. When the signal entering a face is equal to or stronger than the circuit-edge output, the machine does not echo that output through that face; a stronger circuit output can still leave through it. Boundary dust is weak and cannot itself emit through an I/O Module, preventing a lit border wire from silently propagating outside; use a directional repeater or comparator at the boundary when that route is intentional. Strong/direct world inputs can still power the matching circuit edge, including its dust, following the shared-wall rule. Use `INPUT` when a face must never emit. A Redstone Module only receives input from a directly adjacent I/O Module. Conflicting face modes from installed modules resolve through `getEffectiveFaceMode` for machine-wide I/O behavior (including `INPUT` plus `OUTPUT` resolving to `OPEN`).
 
 ### Module Redstone Control Hook
 
-- `BaseModuleItem` provides optional `IGNORE`, `HIGH`, and `LOW` redstone-control policies. Regular processing modules opt in; the Jukebox deliberately does not, because its playlist and playback behavior should remain governed by its own controls. The Ejection Module opts in with an additional `PULSE` policy. The basic Filter Module, I/O Module, Inventory Module, and Redstone Module do not opt in; redstone control for a future Advanced Filter is a separate feature.
-- The control signal is the strongest of (1) world redstone entering any effective I/O face configured as `INPUT` or `OPEN`, and (2) outputs from immediately adjacent redstone modules' borders facing the controlled module. `OUTPUT` and `DISABLED` faces do not provide control input. The basic I/O module merges enabled world faces into a shared input bus, and the individual circuit slot producing an adjacent module's border signal is intentionally irrelevant.
+- `BaseModuleItem` provides optional `IGNORE`, `HIGH`, and `LOW` redstone-control policies. Regular processing modules opt in; the Jukebox deliberately does not, because its playlist and playback behavior should remain governed by its own controls. The Ejection Module and Block Manipulator also expose `PULSE`. The basic Filter Module, I/O Module, Inventory Module, and Redstone Module do not opt in; redstone control for a future Advanced Filter is a separate feature.
+- The control signal is the strongest of (1) world redstone entering any effective I/O face configured as `INPUT` or `OPEN`, and (2) outputs from immediately adjacent redstone modules' borders facing the controlled module. `OUTPUT` and `DISABLED` faces do not provide control input. This machine-wide input behavior is separate from Redstone Module circuit routing: circuits read only their directly adjacent I/O Modules and route each input to the matching grid-side edge. The individual circuit slot producing an adjacent module's border signal remains irrelevant to the control signal.
 - `IGNORE` is the default and always permits normal module ticks; `HIGH` permits them only while powered; `LOW` permits them only while unpowered. A blocked tick pauses processing without clearing the module's saved progress. The setting is stored per module stack.
-- The Ejection Module additionally supports `PULSE`: each off-to-on signal edge queues one normal ejection pass, held power does not retrigger it, and a falling signal rearms it. Pending pulses wait for the next ejection cadence and are stored with the module stack.
-- In the machine configuration overlay, click the redstone-dust button in the bottom-right corner, opposite the close button, to cycle the policies available to that module; Shift-click cycles backward. Regular processing modules cycle `IGNORE → HIGH → LOW`, while the Ejection Module cycles `IGNORE → HIGH → LOW → PULSE`. The tooltip names the current behavior and signal sources. A world face configured as `OPEN` can receive a machine's own output if the external redstone wiring connects it back, so use `INPUT` when a one-way world-to-machine connection is desired.
+- The Ejection Module additionally supports `PULSE`: each off-to-on signal edge queues one normal ejection pass, held power does not retrigger it, and a falling signal rearms it. The Block Manipulator uses the same edge and queue behavior, but a pulse permits one pass across its configured IO faces, which can perform more than one operation. Pending pulses wait until a pass can run and are stored with the module stack; each queue is capped at 64.
+- In the machine configuration overlay, click the redstone-dust button in the bottom-right corner, opposite the close button, to cycle the policies available to that module; Shift-click cycles backward. Regular processing modules cycle `IGNORE → HIGH → LOW`; the Ejection Module and Block Manipulator cycle `IGNORE → HIGH → LOW → PULSE`. The tooltip names the current behavior and signal sources. A world face configured as `OPEN` can receive a machine's own output if the external redstone wiring connects it back, so use `INPUT` when a one-way world-to-machine connection is desired.
 - `supportsRedstoneControl()` remains the opt-in hook for other module types. The control affects a module's normal processing tick only; separately scheduled systems such as I/O transfers are not globally paused. Jukebox playback and playlist handling are not gated by redstone control.
 
 ## Components
@@ -129,6 +131,13 @@ The server sends a `ClientboundRedstoneCircuitStatePacket` after each redstone e
 - **Configuration:** In Config Mode, left-click opens a small editor with a discrete 0-15 slider and `-` / `+` step buttons. The grid tile shows the configured number in a colored square.
 - **Persistence:** The selected strength is saved with the circuit and included in synchronized screen state.
 
+### Block Detector (experimental)
+- **Behavior:** A selected block item configures the target. During circuit evaluation, the detector checks world blocks adjacent to the `INPUT` or `OPEN` faces of an I/O Module directly beside the Redstone Module on the detector's circuit edge. Along one edge, it automatically uses the only adjacent I/O Module. At a corner with two adjacent I/O Modules, a new detector stays inactive until one edge is selected; only that I/O route is checked.
+- **Routing:** The detector powers the circuit inward from its slot. At a corner, its signal can enter through both inward-adjacent circuit slots regardless of which side it senses. It does not directly output through either outer edge. Route the signal through the circuit to a boundary repeater or comparator aimed toward the desired output I/O Module; a border wire alone does not publish signal through the I/O Module. Leaving the other edge without a directional boundary output keeps that route quiet. An individual world face set to `INPUT` never emits, while sibling `OUTPUT` or `OPEN` faces on the same I/O Module may emit a deliberate circuit output. If an `OPEN` face is also sensing, weak outside dust cannot directly power a boundary wire, but a repeater or comparator aimed into the port can deliberately feed back. An I/O Module elsewhere in the machine is not considered.
+- **Configuration:** While Config Mode is active or the configure key is held, left-click with a block item to set the target; left-click with an empty cursor to clear it. Right-click anywhere on the detector to switch its sensing side when two adjacent I/O Modules are available. The tooltip identifies the selected side. The tile shows the target block icon and a green match dot. It matches block type only; block state and block-entity data are ignored.
+- **Evaluation:** Circuit evaluation follows the configured redstone evaluation cadence, or runs more frequently when the machine has a timed component. World-neighbor changes and detector configuration changes also trigger immediate recomputation. Detector match state is transient; the selected target persists.
+- **Scope:** This is a prototype to evaluate whether putting a detector inside the Redstone Module is understandable. It does not inspect unloaded chunks or scan beyond directly adjacent world blocks.
+
 ### Redstone Block
 - **Behavior:** Constant power source that always outputs signal strength 15
 - **Signal:** 15
@@ -148,7 +157,7 @@ Circuits without repeaters, comparators, attached torches, or observers evaluate
 
 1. **Save previous signal strengths** - needed for repeater lock freeze logic
 2. **Reset all signals to 0** - signal strength is a computed value, not persisted
-3. **Inject external input signals** - configured I/O `INPUT`/`OPEN` faces contribute their strongest world signal to each grid boundary; aligned neighboring redstone modules also contribute their shared-wall inputs
+3. **Inject external input signals** - each Redstone Module reads only directly adjacent I/O Modules. Strong/direct signals on enabled `INPUT`/`OPEN` world faces are routed along the full circuit edge matching that module-grid side (`UP`→north/top, `DOWN`→south/bottom, `LEFT`→west/left, `RIGHT`→east/right), so they can power boundary dust as well as components. Directional repeaters and comparators must face into the I/O port, comparator strength remains analog, and powered buttons or levers attached to the machine face provide strong input. Weak outside redstone dust is excluded. A boundary wire powered by an input does not itself become an output through the I/O Module; only the strong boundary-output channel is published. Aligned neighboring Redstone Modules also contribute their shared-wall inputs, with weak and strong shared-wall behavior unchanged. The per-edge routing also corrects an old shared-bus implementation artifact that broadcast one machine-wide input to all four edges.
 4. **Process repeater lock transitions** - server-side only; freezes/unfreezes locked repeaters
 5. **Run 16 propagation passes** - one source-initialization pass plus 15 signal-strength steps
 6. **Update shared-wall outputs** - repeat propagation rounds until neighboring module outputs stabilize (maximum 28 rounds)
@@ -182,18 +191,19 @@ Each shared-wall settling round runs 16 internal propagation passes per module. 
 
 ## Configuration UI
 
-The redstone config screen provides two modes of interaction:
+The redstone config screen supports ordinary inventory interaction, a held configure key, and persistent Config Mode:
 
-### Normal Mode
-- Standard inventory behavior - pick up, place, swap, and drag items
-- No component configuration is possible
-- Items follow normal Minecraft inventory rules
+### Held Configure Key
+- The rebindable `Configure Redstone Component` key defaults to Left Alt.
+- While held, a click configures an actionable component without changing the persistent mode.
+- Clicks that do not map to a configuration action continue through normal inventory handling.
 
 ### Config Mode
-- Toggle via the "Config Mode" button in the screen
-- All item interaction on grid slots is blocked
-- **Left-click (button 0):** Toggle lever ON/OFF, toggle comparator mode (compare ↔ subtract), cycle repeater delay (1→2→3→4→1), press a button, or open the Signal Source strength editor
-- **Right-click (button 1):** Rotate repeater/comparator facing and observer watched direction; cycle torch, lever, or button attachment
+- Toggle it with the light-only button in the upper-right of the title row. Its light indicates when Config Mode or the held key is active; hovering shows the current state and key hint.
+- Grid clicks are reserved for configuration, so components cannot be moved while this mode is active. Clicks with no matching action are consumed.
+- **Left-click (button 0):** Toggle a lever or comparator mode, cycle repeater delay, press a button, open the Signal Source editor, or set/clear a Block Detector target. A held block item sets the detector target; an empty cursor clears it.
+- **Right-click (button 1):** Rotate repeaters, comparators, or observers; cycle torch, lever, or button attachment; switch a corner Block Detector's sensing I/O side when two are available.
+- The held key and persistent mode use the same component actions. The key is one-click configuration; Config Mode remains active until toggled off.
 - Click sound provides feedback for configuration actions
 
 ### Visual Indicators
@@ -252,12 +262,14 @@ Configuration actions are sent via `ServerboundRedstoneConfigPacket`:
 - `ACTION_PRESS_BUTTON` - Press a button until its material-specific pulse expires
 - `ACTION_CYCLE_BUTTON_ATTACHMENT` - Cycle button support direction
 - `ACTION_SET_SIGNAL_SOURCE_STRENGTH` - Set the Signal Source output to a validated strength from 0 to 15
+- `ACTION_SET_BLOCK_DETECTOR_TARGET` - Set the target block registry ID or clear the target
+- `ACTION_CYCLE_BLOCK_DETECTOR_SENSING_SIDE` - Switch between adjacent I/O sensing sides at a corner
 
 The server processes the action, updates the circuit, and sends back a `ClientboundRedstoneCircuitStatePacket` with the new state.
 
 ## Persistence
 
-Circuit data is serialized to NBT and stored in the module's `CustomData` component. Computed slot signal strengths are not persisted; they are recomputed on the next tick. Latched comparator output and its pending scheduled time are persisted, while its desired target is recalculated from inputs. Per-position shared-wall output strengths are persisted so adjacent modules can read the last computed boundary state. Each slot stores:
+Circuit data is serialized to NBT and stored in the module's `CustomData` component. Computed slot signal strengths and the Block Detector's current match are not persisted; they are recomputed during circuit evaluation. The detector's selected target block and sensing side are persisted. Latched comparator output and its pending scheduled time are persisted, while its desired target is recalculated from inputs. Per-position weak and strong shared-wall output strengths are persisted so adjacent modules can read the last computed boundary state. Each slot stores:
 - `Index` - slot position (0-53)
 - `Type` - component type ID
 - `Rotation` - component rotation (0-3)
@@ -285,7 +297,10 @@ Circuit data is serialized to NBT and stored in the module's `CustomData` compon
 - `ObserverScheduledGameTime` - due time for its next pulse transition, or -1
 - `ObserverLastObservedRotation` / `ObserverObservedStateSignature` - watched direction and last stable observed state
 - `SignalSourceStrength` - configured analog output strength (0-15)
+- `BlockDetectorTarget` - configured target block registry ID, omitted when unset
+- `BlockDetectorSensingSide` - selected adjacent I/O edge for a corner detector
 - `BoundaryWallOutputs` - per-position output strengths for the top, bottom, left, and right shared walls
+- `BoundaryStrongWallOutputs` - per-position strong output strengths used for shared-wall and I/O routing
 
 ## Behavior References
 
@@ -304,12 +319,16 @@ These sources describe the vanilla behaviors used as reference points. The grid-
 Run the registered server-side GameTests from the project root with `.\gradlew.bat runGameTestServer`. The suite is registered in `PraeteritumFuturumMod.registerGameTests()` and currently includes:
 
 - `RedstoneCircuitGameTests` for component logic, signal strength, timing, persistence, and circuit edge outputs
+- `RedstoneMachineClockGameTests` and `RedstoneMachineIntegrationGameTests` for clocks, module coordination, I/O routing, and machine redstone behavior
+- `RedstoneBoundaryInputSmokeTest` for directional world input and I/O port isolation
+- `RedstoneBlockDetectorGameTests` and `RedstoneModuleControlGameTests` for detector configuration/routing and module-control behavior
+- `RedstonePistonGameTests` for redstone-driven piston interactions and moving-machine state
 - `MachineFrameworkBlockEntityGameTests` for module coordination, shared-wall links, and machine redstone behavior
 - `ProcessingModuleGameTests` and `EjectionModuleGameTests` for module control policies and ejection pulse behavior
 - `BlueprintItemGameTests` for required materials, paste behavior, and runtime-state clearing
 - `ModuleMenuProviderGameTests` for saving Filter and Redstone menu contents
 
-These tests verify server-side logic and data handling. They do not replace the client playtest scenarios in [REDSTONE-TESTS.md](REDSTONE-TESTS.md), which cover artwork, screen interactions, and multi-client synchronization.
+These tests verify server-side logic and data handling. They do not replace the manual validation scenarios in [REDSTONE-TESTS.md](REDSTONE-TESTS.md), which cover artwork, screen interactions, and multi-client synchronization.
 
 ## Differences from Vanilla Minecraft
 
@@ -317,7 +336,7 @@ The redstone system is a 2D simplification of vanilla Minecraft redstone with so
 
 1. **Standing torches, levers, and buttons** - Standing torches are a creative addition; the grid's floor-perched lever/button modes simplify attachment behavior.
 2. **2D connectivity** - Dust connection shapes and same-level four-direction links are modeled, but vanilla vertical/stair-step dust, varying block conductivity, and the optional dot toggle are not. `WALL` is one abstract block type, not every vanilla block's exact behavior.
-3. **Border walls** - The 4 grid edges act as implicit walls that torches, levers, and buttons can attach to. The basic I/O world input is a shared bus, not four separate edge-specific inputs.
+3. **Border walls** - The 4 grid edges act as implicit walls that torches, levers, and buttons can attach to. Redstone Module world inputs are routed through directly adjacent I/O Modules to the matching grid edge. Processing-module controls separately use the strongest enabled world input as a machine-wide signal.
 4. **Inter-module communication** - Adjacent redstone modules communicate through slot-aligned shared borders and settle together. Feedback is bounded rather than processed using vanilla update order.
 5. **Conductivity simplifications** - The grid skips `WALL` cells when torches and several weak sources emit. `WALL` transmission and source behavior are explicit grid rules, not a complete model of every vanilla block's conductivity.
 6. **Component timing and attachment** - Repeater delays, comparator updates, attached-torch transitions, button release, and observer pulses use the world's scheduled block-tick phase. Observers detect a stable grid-cell state signature after shared-module settling rather than Minecraft's full neighbor/shape-update graph. Buttons model horizontal support attachment and strong power to their support; the grid's floor-perched state is a 2D simplification and ceiling placement is not represented. A two-tick repeater-clock GameTest matches the vanilla circuit's per-game-tick output timeline; exact lamp response, per-block tick priorities for complex simultaneous events, and all update-order nuances still need broader validation.

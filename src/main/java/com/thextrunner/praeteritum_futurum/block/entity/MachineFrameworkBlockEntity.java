@@ -2,6 +2,7 @@ package com.thextrunner.praeteritum_futurum.block.entity;
 
 import com.thextrunner.praeteritum_futurum.Config;
 import com.thextrunner.praeteritum_futurum.ModTags;
+import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.block.RelativeSide;
 import com.thextrunner.praeteritum_futurum.block.custom.MachineFrameworkBlock;
@@ -23,6 +24,11 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.ButtonBlock;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LeverBlock;
+import net.minecraft.world.level.block.RedStoneWireBlock;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -41,8 +47,13 @@ import org.slf4j.Logger;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -99,8 +110,14 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
     /** UUID of the player who placed this machine framework. Empty string = unknown (old machines). */
     private String ownerUUID = "";
 
-    /** When false, only the owner (or ops) can apply blueprints to this machine. Default: true (public). */
+    /** Display-only name of the owner; access checks always use {@link #ownerUUID}. */
+    private String ownerName = "";
+
+    /** Whether the machine permits public interaction and Blueprint use. Default: true. */
     private boolean isPublic = true;
+
+    /** Whether the machine contents have been captured by a dropped block item. */
+    private boolean contentsStoredInItem;
 
     /**
      * Maps module slot indices to cleanup runnables registered by modules.
@@ -116,6 +133,18 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
      * The block entity does not interpret these objects — they belong entirely to the module.
      */
     private final Map<Integer, Object> moduleObjects = new HashMap<>();
+
+    /** Shared server-side handlers for inventories stored inside module item stacks. */
+    private final Map<Integer, ModuleInventoryCache> moduleInventories = new HashMap<>();
+
+    /** Generation counters invalidate cached module inventories when a module is removed. */
+    private final int[] moduleInventoryGenerations = new int[GRID_SIZE];
+
+    /** Players currently viewing each module's configuration menu. */
+    private final Map<Integer, Set<UUID>> moduleConfigViewers = new HashMap<>();
+
+    private record ModuleInventoryCache(Item item, int generation, ItemStackHandler handler) {
+    }
 
     /**
      * Stores an arbitrary object owned by a module at the given slot index.
@@ -139,6 +168,89 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
      */
     public <T> T getModuleObject(int slotIndex, Class<T> objectType) {
         return objectType.cast(moduleObjects.get(slotIndex));
+    }
+
+    /**
+     * Returns the shared handler for an inventory stored in a module stack.
+     * Separate players' menus must use the same server-side handler so a slot cannot be
+     * transferred twice from independent snapshots.
+     */
+    public ItemStackHandler getOrCreateModuleInventoryHandler(int moduleSlot, ItemStack moduleStack, int slotCount,
+                                                               HolderLookup.Provider registries,
+                                                               Function<ItemStack, ItemStackHandler> loader,
+                                                               BiConsumer<ItemStack, ItemStackHandler> saver) {
+        if (moduleSlot < 0 || moduleSlot >= GRID_SIZE || slotCount < 0) {
+            return loader.apply(moduleStack);
+        }
+
+        ItemStack currentModule = moduleHandler.getStackInSlot(moduleSlot);
+        if (currentModule.isEmpty() || currentModule.getItem() != moduleStack.getItem()) {
+            return loader.apply(moduleStack);
+        }
+
+        int generation = moduleInventoryGenerations[moduleSlot];
+        ModuleInventoryCache cached = moduleInventories.get(moduleSlot);
+        if (cached != null && cached.item() == currentModule.getItem()
+                && cached.generation() == generation && cached.handler().getSlots() == slotCount) {
+            return cached.handler();
+        }
+
+        Item expectedItem = currentModule.getItem();
+        boolean[] initializing = {true};
+        ItemStackHandler handler = new ItemStackHandler(slotCount) {
+            @Override
+            protected void onContentsChanged(int slot) {
+                if (initializing[0] || level == null || level.isClientSide
+                        || moduleInventoryGenerations[moduleSlot] != generation) {
+                    return;
+                }
+
+                ItemStack liveModule = moduleHandler.getStackInSlot(moduleSlot);
+                if (liveModule.isEmpty() || liveModule.getItem() != expectedItem) return;
+                saver.accept(liveModule, this);
+                markModuleSlotChanged(moduleSlot);
+            }
+        };
+        handler.deserializeNBT(registries, loader.apply(currentModule).serializeNBT(registries));
+        initializing[0] = false;
+        moduleInventories.put(moduleSlot, new ModuleInventoryCache(expectedItem, generation, handler));
+        return handler;
+    }
+
+    public boolean addModuleConfigViewer(int slotIndex, Player player) {
+        if (slotIndex < 0 || slotIndex >= GRID_SIZE || player == null
+                || moduleHandler.getStackInSlot(slotIndex).isEmpty()) {
+            return false;
+        }
+        return moduleConfigViewers.computeIfAbsent(slotIndex, ignored -> new HashSet<>()).add(player.getUUID())
+                || moduleConfigViewers.get(slotIndex).contains(player.getUUID());
+    }
+
+    public void removeModuleConfigViewer(int slotIndex, Player player) {
+        if (player == null) return;
+        Set<UUID> viewers = moduleConfigViewers.get(slotIndex);
+        if (viewers == null) return;
+        viewers.remove(player.getUUID());
+        if (viewers.isEmpty()) moduleConfigViewers.remove(slotIndex);
+    }
+
+    public boolean hasModuleConfigViewer(int slotIndex, Player player) {
+        Set<UUID> viewers = moduleConfigViewers.get(slotIndex);
+        return player != null && viewers != null && viewers.contains(player.getUUID());
+    }
+
+    public boolean hasModuleConfigViewers(int slotIndex) {
+        Set<UUID> viewers = moduleConfigViewers.get(slotIndex);
+        return viewers != null && !viewers.isEmpty();
+    }
+
+    /** Marks module-stack changes for persistence and sends the current machine data to tracking clients. */
+    public void markModuleSlotChanged(int slotIndex) {
+        setChanged();
+        if (level != null && !level.isClientSide) {
+            BlockState state = getBlockState();
+            level.sendBlockUpdated(worldPosition, state, state, 3);
+        }
     }
 
     /**
@@ -178,8 +290,9 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
     }
 
     /**
-     * Gets the redstone signal emitted from this machine toward a world direction by configured I/O modules.
-     * I/O output is weak power only; the machine does not directly power the neighboring block.
+     * Gets the redstone signal emitted toward a world direction by configured I/O modules that are
+     * currently adjacent to a Redstone Module. I/O output is weak power only; the machine does not
+     * directly power the neighboring block.
      */
     public int getRedstoneOutputSignal(Direction worldDirection) {
         if (worldDirection == null) return 0;
@@ -197,7 +310,18 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
 
             IoModuleItem.FaceMode mode = ioModule.getFaceModes(stack)
                     .getOrDefault(side, IoModuleItem.FaceMode.DISABLED);
-            if (mode == IoModuleItem.FaceMode.OUTPUT || mode == IoModuleItem.FaceMode.OPEN) {
+            if (mode != IoModuleItem.FaceMode.OUTPUT && mode != IoModuleItem.FaceMode.OPEN) continue;
+
+            boolean connectedToRedstoneModule = false;
+            for (GridDirection direction : GridDirection.VALUES) {
+                int adjacentSlot = BaseModuleItem.getAdjacentSlotIndex(slot, direction);
+                if (adjacentSlot >= 0 && moduleHandler.getStackInSlot(adjacentSlot).getItem()
+                        instanceof RedstoneModuleItem) {
+                    connectedToRedstoneModule = true;
+                    break;
+                }
+            }
+            if (connectedToRedstoneModule) {
                 strongestSignal = Math.max(strongestSignal, getModuleData(slot, channel));
             }
         }
@@ -207,7 +331,8 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
 
     /**
      * Reads the strongest world redstone signal on faces configured as INPUT or OPEN.
-     * This is the shared input bus used by redstone circuits and opted-in module controls.
+     * This is the machine-wide input bus used by opted-in module controls. Redstone circuits
+     * use the slot-specific overload so inputs stay associated with their adjacent I/O modules.
      */
     public int getRedstoneInputSignal() {
         var level = getLevel();
@@ -224,11 +349,97 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
             if (mode != IoModuleItem.FaceMode.INPUT && mode != IoModuleItem.FaceMode.OPEN) continue;
 
             Direction worldDirection = side.toWorldDirection(machineFacing);
-            int signal = level.getSignal(worldPosition.relative(worldDirection), worldDirection);
+            BlockPos sourcePos = worldPosition.relative(worldDirection);
+            BlockState sourceState = level.getBlockState(sourcePos);
+            int signal = level.getSignal(sourcePos, getWorldInputSignalDirection(sourceState, worldDirection));
             strongestInput = Math.max(strongestInput, Math.clamp(signal, 0, 15));
         }
 
         return strongestInput;
+    }
+
+    /**
+     * Reads the strongest world redstone signal enabled by one specific I/O module.
+     * Unlike {@link #getRedstoneInputSignal()}, this does not merge face modes from other I/O modules.
+     *
+     * @param ioModuleSlot the module-grid slot containing the I/O module
+     * @return the strongest signal on that module's INPUT or OPEN faces
+     */
+    public int getRedstoneInputSignal(int ioModuleSlot) {
+        return getRedstoneInputSignal(ioModuleSlot, false);
+    }
+
+    /**
+     * Reads circuit input from one specific I/O module, preserving comparator strength while
+     * excluding weak outside dust so it cannot feed itself back through an I/O face configured as OPEN.
+     *
+     * @param ioModuleSlot the module-grid slot containing the I/O module
+     * @return the strongest circuit-input signal on that module's INPUT or OPEN faces
+     */
+    public int getStrongRedstoneInputSignal(int ioModuleSlot) {
+        return getRedstoneInputSignal(ioModuleSlot, true);
+    }
+
+    /**
+     * Reads strong circuit input from one specific world-facing side of an I/O Module.
+     *
+     * @param ioModuleSlot the module-grid slot containing the I/O module
+     * @param side the world-facing side to read, relative to the machine
+     * @return the signal on that side's INPUT or OPEN face
+     */
+    public int getStrongRedstoneInputSignal(int ioModuleSlot, RelativeSide side) {
+        return side == null ? 0 : getRedstoneInputSignal(ioModuleSlot, true, side);
+    }
+
+    private int getRedstoneInputSignal(int ioModuleSlot, boolean strongOnly) {
+        return getRedstoneInputSignal(ioModuleSlot, strongOnly, null);
+    }
+
+    private int getRedstoneInputSignal(int ioModuleSlot, boolean strongOnly, RelativeSide onlySide) {
+        var level = getLevel();
+        if (level == null || ioModuleSlot < 0 || ioModuleSlot >= moduleHandler.getSlots()) return 0;
+
+        ItemStack ioStack = moduleHandler.getStackInSlot(ioModuleSlot);
+        if (!(ioStack.getItem() instanceof IoModuleItem ioModule)) return 0;
+
+        BlockState state = getBlockState();
+        Direction machineFacing = state.hasProperty(MachineFrameworkBlock.FACING)
+                ? state.getValue(MachineFrameworkBlock.FACING)
+                : Direction.NORTH;
+        int strongestInput = 0;
+        for (Map.Entry<RelativeSide, IoModuleItem.FaceMode> entry : ioModule.getFaceModes(ioStack).entrySet()) {
+            if (onlySide != null && entry.getKey() != onlySide) continue;
+            IoModuleItem.FaceMode mode = entry.getValue();
+            if (mode != IoModuleItem.FaceMode.INPUT && mode != IoModuleItem.FaceMode.OPEN) continue;
+
+            Direction worldDirection = entry.getKey().toWorldDirection(machineFacing);
+            BlockPos neighborPos = worldPosition.relative(worldDirection);
+            BlockState neighborState = level.getBlockState(neighborPos);
+            int signal;
+            if (strongOnly && neighborState.getBlock() instanceof RedStoneWireBlock) {
+                signal = 0;
+            } else if (strongOnly && neighborState.is(Blocks.COMPARATOR)) {
+                signal = level.getSignal(neighborPos,
+                        getWorldInputSignalDirection(neighborState, worldDirection));
+            } else {
+                Direction signalDirection = getWorldInputSignalDirection(neighborState, worldDirection);
+                signal = strongOnly
+                        ? level.getDirectSignal(neighborPos, signalDirection)
+                        : level.getSignal(neighborPos, signalDirection);
+            }
+            strongestInput = Math.max(strongestInput, Math.clamp(signal, 0, 15));
+        }
+
+        return strongestInput;
+    }
+
+    private static Direction getWorldInputSignalDirection(BlockState sourceState, Direction worldDirection) {
+        // These directional sources emit toward the machine-facing side used by signal queries;
+        // buttons and levers strongly power the block they are attached to.
+        return sourceState.is(Blocks.REPEATER) || sourceState.is(Blocks.COMPARATOR) ||
+                sourceState.getBlock() instanceof ButtonBlock || sourceState.getBlock() instanceof LeverBlock
+                ? worldDirection
+                : worldDirection.getOpposite();
     }
 
     /**
@@ -244,13 +455,17 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
             if (moduleData[slot][channel] != value) {
                 moduleData[slot][channel] = value;
                 setChanged();
-                if (level != null && !level.isClientSide()) {
-                    BlockState state = getBlockState();
-                    level.sendBlockUpdated(worldPosition, state, state, 3);
-                    level.updateNeighborsAt(worldPosition, state.getBlock());
-                }
+                notifyRedstoneOutputNeighbors();
             }
         }
+    }
+
+    /** Notifies nearby redstone components after output data is restored without changing its value. */
+    public void notifyRedstoneOutputNeighbors() {
+        if (level == null || level.isClientSide()) return;
+        BlockState state = getBlockState();
+        level.sendBlockUpdated(worldPosition, state, state, 3);
+        level.updateNeighborsAt(worldPosition, state.getBlock());
     }
 
     /**
@@ -261,7 +476,14 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
     private final ItemStackHandler moduleHandler = new ItemStackHandler(GRID_SIZE) {
         @Override
         protected void onContentsChanged(int slot) {
-            setChanged();
+            ItemStack current = getStackInSlot(slot);
+            ModuleInventoryCache cached = moduleInventories.get(slot);
+            if (cached != null && (current.isEmpty() || current.getItem() != cached.item())) {
+                moduleInventories.remove(slot);
+                moduleInventoryGenerations[slot]++;
+            }
+            if (current.isEmpty()) moduleConfigViewers.remove(slot);
+            markModuleSlotChanged(slot);
         }
 
         @Override
@@ -361,12 +583,42 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         this.ownerUUID = uuid;
     }
 
+    /** Sets the display-only owner name. The UUID remains the authority for access checks. */
+    public void setOwnerName(String name) {
+        this.ownerName = name;
+    }
+
     /** Returns the owner UUID (may be empty for old machines). */
     public String getOwnerUUID() {
         return ownerUUID;
     }
 
-    /** Returns whether the machine is publicly accessible for blueprint operations. */
+    /** Returns the stored owner name, or an empty string when it is unknown. */
+    public String getOwnerName() {
+        return ownerName;
+    }
+
+    /** Returns whether the given player is the recorded owner of this machine. */
+    public boolean isOwnedBy(Player player) {
+        return player != null && !ownerUUID.isEmpty() && player.getUUID().toString().equals(ownerUUID);
+    }
+
+    /** Private machines can only be collected by their owner or a server operator using the Yool. */
+    public boolean canBePickedUpByYool(Player player) {
+        return isPublic || hasPrivateAccess(player);
+    }
+
+    /** Block Manipulators may collect only public Machine Frameworks. */
+    public boolean canBePickedUpByBlockManipulator() {
+        return isPublic;
+    }
+
+    /** Only the owner or a server operator may change the machine's public/private setting. */
+    public boolean canChangeAccess(Player player) {
+        return hasPrivateAccess(player);
+    }
+
+    /** Returns whether the machine is public for Blueprint operations and automated pickup. */
     public boolean isPublic() {
         return isPublic;
     }
@@ -381,17 +633,32 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
     }
 
     /**
+     * Returns whether the player may make changes to this machine through its menus.
+     * Public machines allow these changes from any player; private machines allow them only
+     * for the owner and server operators. Machine menus apply separate rules for operational item-slot transfers.
+     */
+    public boolean canEditConfiguration(Player player) {
+        return isPublic || hasPrivateAccess(player);
+    }
+
+    private boolean hasPrivateAccess(Player player) {
+        return isOwnedBy(player) || isServerOperator(player);
+    }
+
+    private boolean isServerOperator(Player player) {
+        return player != null && player.level() instanceof ServerLevel serverLevel
+                && serverLevel.getServer().getPlayerList().isOp(player.getGameProfile());
+    }
+
+    /**
      * Checks whether the given player is allowed to modify this machine with a blueprint.
-     * Returns true if the machine is public, the player is the owner, or the player is an operator.
+     * Returns true if the machine is public, or the player is its owner or a server operator.
      *
      * @param player The player attempting to modify the machine
      * @return True if the player has permission
      */
     public boolean canModify(Player player) {
-        if (isPublic) return true;
-        if (player.isCreative()) return true;
-        if (player.getUUID().toString().equals(ownerUUID)) return true;
-        return false;
+        return isPublic || hasPrivateAccess(player);
     }
 
     /** Returns the internal inventory item handler (27 slots). */
@@ -464,7 +731,7 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
 
     /**
      * Saves all machine state to NBT for persistence.
-     * Stores modules, inventory, module data channels, owner UUID, and public flag.
+     * Stores modules, inventory, module data channels, owner identity, and public flag.
      */
     @Override
     protected void saveAdditional(@NotNull CompoundTag tag, HolderLookup.@NotNull Provider registries) {
@@ -479,12 +746,13 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         tag.putIntArray("ModuleData", flatData);
 
         tag.putString("OwnerUUID", ownerUUID);
+        tag.putString("OwnerName", ownerName);
         tag.putBoolean("IsPublic", isPublic);
     }
 
     /**
      * Loads all machine state from NBT data.
-     * Restores modules, inventory, module data channels, owner UUID, and public flag.
+     * Restores modules, inventory, module data channels, owner identity, and public flag.
      */
     @Override
     public void loadAdditional(@NotNull CompoundTag tag, HolderLookup.@NotNull Provider registries) {
@@ -504,9 +772,24 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         if (tag.contains("OwnerUUID")) {
             ownerUUID = tag.getString("OwnerUUID");
         }
+        ownerName = tag.contains("OwnerName") ? tag.getString("OwnerName") : "";
         if (tag.contains("IsPublic")) {
             isPublic = tag.getBoolean("IsPublic");
         }
+    }
+
+    /**
+     * Marks this machine as being picked up into a block item, preventing its contents from also dropping loose.
+     */
+    public void markContentsStoredInItem() {
+        contentsStoredInItem = true;
+    }
+
+    /**
+     * Whether this machine's contents have already been captured by its dropped block item.
+     */
+    public boolean areContentsStoredInItem() {
+        return contentsStoredInItem;
     }
 
     /**
@@ -816,14 +1099,11 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
      * Helper method to transfer items between handlers while respecting filter restrictions.
      */
     private void transferItems(IItemHandler source, IItemHandler target, int ioModuleSlot, int targetSlotIndex) {
-        // Count items transferred for logging
-        int sourceBefore = countItems(source);
-        int targetBefore = countItems(target);
         for (int i = 0; i < source.getSlots(); i++) {
             ItemStack extracted = source.extractItem(i, 1, true);
 
             if (!extracted.isEmpty()) {
-                if (FilterModuleItem.isItemBlockedByFilters(this, ioModuleSlot, targetSlotIndex, extracted)) {
+                if (FilterModuleItem.isItemBlockedByFilters(this, extracted, ioModuleSlot, targetSlotIndex)) {
                     continue;
                 }
 

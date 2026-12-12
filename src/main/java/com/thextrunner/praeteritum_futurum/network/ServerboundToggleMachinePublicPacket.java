@@ -2,12 +2,16 @@ package com.thextrunner.praeteritum_futurum.network;
 
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
+import com.thextrunner.praeteritum_futurum.screen.BaseMachineContainerMenu;
+import com.thextrunner.praeteritum_futurum.screen.MachineConfigMenu;
+import com.thextrunner.praeteritum_futurum.screen.MachineInfoMenu;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.NotNull;
@@ -15,8 +19,8 @@ import org.jetbrains.annotations.NotNull;
 /**
  * Packet sent when the player toggles the public/private lock on a Machine Framework.
  * <p>
- * Flow: Player clicks the lock button in the machine screen → client sends this packet
- * → server toggles the isPublic flag on the block entity.
+ * Flow: Player clicks the lock button in either machine screen → client sends this packet
+ * → server toggles the isPublic flag and updates every open machine screen.
  */
 public record ServerboundToggleMachinePublicPacket(BlockPos blockPos) implements CustomPacketPayload {
     public static final Type<ServerboundToggleMachinePublicPacket> TYPE = new Type<>(
@@ -40,13 +44,29 @@ public record ServerboundToggleMachinePublicPacket(BlockPos blockPos) implements
      */
     public static void handle(ServerboundToggleMachinePublicPacket packet, IPayloadContext context) {
         context.enqueueWork(() -> {
-            ServerPlayer player = (ServerPlayer) context.player();
+            if (!(context.player() instanceof ServerPlayer player)
+                    || !(player.containerMenu instanceof BaseMachineContainerMenu menu)
+                    || (!(menu instanceof MachineInfoMenu) && !(menu instanceof MachineConfigMenu))
+                    || !menu.getBlockPos().equals(packet.blockPos())) {
+                return;
+            }
             if (player.distanceToSqr(packet.blockPos().getX() + 0.5, packet.blockPos().getY() + 0.5, packet.blockPos().getZ() + 0.5) > 64.0) {
                 PraeteritumFuturumMod.LOGGER.warn("Player {} tried to toggle machine public from too far away at {}", player.getName().getString(), packet.blockPos());
                 return;
             }
             if (player.level().getBlockEntity(packet.blockPos()) instanceof MachineFrameworkBlockEntity blockEntity) {
-                blockEntity.togglePublic();
+                if (blockEntity.canChangeAccess(player)) {
+                    blockEntity.togglePublic();
+                    if (player.level() instanceof ServerLevel serverLevel) {
+                        for (ServerPlayer viewer : serverLevel.players()) {
+                            if (viewer.containerMenu instanceof BaseMachineContainerMenu openMenu
+                                    && (openMenu instanceof MachineInfoMenu || openMenu instanceof MachineConfigMenu)
+                                    && openMenu.getBlockPos().equals(packet.blockPos())) {
+                                openMenu.broadcastChanges();
+                            }
+                        }
+                    }
+                }
             }
         });
     }

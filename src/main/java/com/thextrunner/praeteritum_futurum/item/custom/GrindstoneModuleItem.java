@@ -6,7 +6,6 @@ import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.ResourceLocation;
@@ -29,9 +28,9 @@ import java.util.Map;
 public class GrindstoneModuleItem extends ProcessingModuleItem {
 
     public enum SlotMode implements ProcessingMode {
-        DISABLED("D", 0xFF555555, "No items are transferred through this side.", Role.DISABLED),
-        INPUT("I", 0xFF3366CC, "Pull items from the adjacent inventory for processing.", Role.INPUT),
-        OUTPUT("O", 0xFFCC3333, "Send processed items to the adjacent inventory.", Role.OUTPUT);
+        DISABLED("D", 0xFF555555, "This slot is ignored", Role.DISABLED),
+        INPUT("I", 0xFF3366CC, "Pull items from the adjacent inventory for processing", Role.INPUT),
+        OUTPUT("O", 0xFFCC3333, "Send processed items to the adjacent inventory", Role.OUTPUT);
 
         private final String labelChar;
         private final int color;
@@ -111,7 +110,7 @@ public class GrindstoneModuleItem extends ProcessingModuleItem {
         if (filledItems.isEmpty()) return;
 
         // Check output slot is available before processing — prevents XP farming exploit
-        int outSlot = outputSlots.get(0);
+        int outSlot = outputSlots.getFirst();
         if (!itemHandler.getStackInSlot(outSlot).isEmpty()) return;
 
         // Determine processing mode based on collected items
@@ -136,11 +135,10 @@ public class GrindstoneModuleItem extends ProcessingModuleItem {
             }
         } else {
             // Disenchant mode: process only the first item
-            resultStack = disenchantItem(filledItems.get(0));
-            xpReward = calculateDisenchantXp(filledItems.get(0));
+            resultStack = disenchantItem(filledItems.getFirst());
+            xpReward = calculateDisenchantXp(filledItems.getFirst());
             // Only consume the first item in disenchant mode
             filledSlotIndices = filledSlotIndices.subList(0, 1);
-            filledItems = filledItems.subList(0, 1);
         }
 
         // Push result to output slot
@@ -162,7 +160,7 @@ public class GrindstoneModuleItem extends ProcessingModuleItem {
      * Removes all non-curse enchantments from the result, matching vanilla grindstone behavior.
      */
     private ItemStack repairItems(List<ItemStack> items) {
-        ItemStack first = items.get(0);
+        ItemStack first = items.getFirst();
         int maxDamage = first.getMaxDamage();
 
         // Sum up remaining durability from all items

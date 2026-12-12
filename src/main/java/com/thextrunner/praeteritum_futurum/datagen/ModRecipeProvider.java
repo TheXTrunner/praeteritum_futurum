@@ -203,6 +203,16 @@ public class ModRecipeProvider extends RecipeProvider implements IConditionBuild
                 .unlockedBy("has_refined_scrap", has(ModItems.REFINED_SCRAP.get()))
                 .save(recipeOutput);
 
+        // Block Manipulator: Piston and refined scrap
+        ShapedRecipeBuilder.shaped(RecipeCategory.MISC, ModItems.BLOCK_MANIPULATOR_MODULE.get())
+                .define('R', ModItems.REFINED_SCRAP.get())
+                .define('P', Items.PISTON)
+                .pattern(" R ")
+                .pattern("RPR")
+                .pattern(" R ")
+                .unlockedBy("has_refined_scrap", has(ModItems.REFINED_SCRAP.get()))
+                .save(recipeOutput);
+
         // Redstone Module: Comparator and refined scrap
         ShapedRecipeBuilder.shaped(RecipeCategory.MISC, ModItems.REDSTONE_MODULE.get())
                 .define('R', ModItems.REFINED_SCRAP.get())

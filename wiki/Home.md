@@ -8,6 +8,7 @@ A modular machine, logistics, and redstone mod for Minecraft on NeoForge. Build 
 - [[Exploration]] - Discover Ruined Outposts and salvage materials
 - [[First-Machine]] - Build your first machine step by step
 - [[Modules]] - Browse all available modules
+- [[Block-Manipulator]] - Configure block placement, breaking, and redstone control
 - [[Redstone]] - Build circuits and connect machine redstone signals
 - [[FAQ]] - Common questions and tips
 
@@ -17,7 +18,6 @@ Developer documentation is hosted in the [GitHub repository](https://github.com/
 
 - [Module API Guide](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/MODULE-API-GUIDE.md) - Create custom modules for your own mod
 - [Architecture](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/ARCHITECTURE.md) - Code structure and runtime flow
-- [Module Roadmap](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/MODULE-IDEAS.md) - Planned modules and future features
 - [Contributing](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/CONTRIBUTING.md) - Development setup and contribution guidelines
 
 ## Community

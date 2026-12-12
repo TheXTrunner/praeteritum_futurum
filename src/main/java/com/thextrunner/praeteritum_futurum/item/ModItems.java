@@ -235,6 +235,9 @@ public class ModItems {
     public static final DeferredItem<EjectionModuleItem> EJECTION_MODULE =
             ITEMS.registerItem("ejection_module", EjectionModuleItem::new);
 
+    public static final DeferredItem<BlockManipulatorModuleItem> BLOCK_MANIPULATOR_MODULE =
+            ITEMS.registerItem("block_manipulator_module", BlockManipulatorModuleItem::new);
+
     /**
      * Jukebox Module — plays music discs held in its own inventory slot.
      * The module slot holds a single disc; placing a disc starts playback,
@@ -255,6 +258,12 @@ public class ModItems {
     /** Configurable 0-15 source component used in the redstone grid. */
     public static final DeferredItem<Item> SIGNAL_SOURCE = ITEMS.registerSimpleItem(
             "signal_source",
+            new Item.Properties()
+    );
+
+    /** Experimental circuit component that detects a selected block through an adjacent I/O Module. */
+    public static final DeferredItem<Item> BLOCK_DETECTOR = ITEMS.registerSimpleItem(
+            "block_detector",
             new Item.Properties()
     );
 

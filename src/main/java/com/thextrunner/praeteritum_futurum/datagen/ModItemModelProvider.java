@@ -108,6 +108,10 @@ public class ModItemModelProvider extends ItemModelProvider {
                 mcLoc("item/generated"))
                 .texture("layer0", modLoc("item/ejection_module"));
 
+        withExistingParent(ModItems.BLOCK_MANIPULATOR_MODULE.getId().getPath(),
+                mcLoc("item/generated"))
+                .texture("layer0", modLoc("item/block_manipulator_module"));
+
         withExistingParent(ModItems.JUKEBOX_MODULE.getId().getPath(),
                 mcLoc("item/generated"))
                 .texture("layer0", modLoc("item/jukebox_module"));
@@ -117,5 +121,7 @@ public class ModItemModelProvider extends ItemModelProvider {
                 .texture("layer0", modLoc("item/redstone_module"));
 
         basicItem(ModItems.SIGNAL_SOURCE.get());
+        withExistingParent(ModItems.BLOCK_DETECTOR.getId().getPath(), mcLoc("item/generated"))
+                .texture("layer0", modLoc("item/block_detector"));
     }
 }

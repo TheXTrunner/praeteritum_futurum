@@ -19,19 +19,30 @@ This is a code-oriented map of the mod for contributors and module authors. It d
 |---|---|
 | `api.module` | Public interfaces used to configure modules and provide custom menus, screens, and text input. |
 | `block`, `block.entity` | Machine block, block entity type, relative-side mapping, machine inventory, module data, persistence, and ticking. |
-| `item`, `item.custom` | Item registration and module implementations, including the module base classes. |
+| `item`, `item.custom` | Item registration and module implementations, including the shared module base classes and Block Manipulator module item. |
+| `blockmanipulator` | Block Manipulator processing coordination, placement, breaking, scaffolding placement, and debug-log sampling. |
 | `inventory` | Item-handler adapters for module constraints, config slots, single slots, and read-only views. |
 | `client` | Client-only rendering: the machine framework block entity renderer and the overlay model loader for IO face overlays. |
 | `network` | Serverbound payloads for machine and module UI actions. `ModulePacketHandler` provides shared validation and dispatch logic. |
+| `mixin`, `accessor` | Piston hooks and the interface used to carry Machine Framework data through moving-piston block entities. The custom piston path supports only this mod's Machine Framework block entity. |
 | `screen` | Machine and module menus, screens, and menu-type registration. |
 | `redstone` | Internal redstone circuit model, component state, and render snapshots. These are implementation classes, not a custom-component extension API. |
 | `recipe` | Custom recipe types and serializers. |
 | `worldgen` | Config-driven structure placement and registration. |
 | `datagen` | Generated block states, models, tags, language entries, and recipes. |
+| `gametest` | Server-side regression tests and the piston test fixture; see the GameTest registration in `PraeteritumFuturumMod`. |
 | `event` | Gameplay event handlers, such as Yool interactions. |
 | `loot` | Loot table modifiers, such as the Husk sand drop modifier. |
 
-The central classes to start reading are `MachineFrameworkBlockEntity`, `BaseModuleItem`, `ProcessingModuleItem`, `LogisticsModuleItem`, `EjectionModuleItem`, `IoModuleItem`, and `RedstoneModuleItem`.
+The central classes to start reading are `MachineFrameworkBlockEntity`, `BaseModuleItem`, `ProcessingModuleItem`, `LogisticsModuleItem`, `EjectionModuleItem`, `BlockManipulatorModuleItem`, `IoModuleItem`, and `RedstoneModuleItem`.
+
+## Block Manipulator Runtime
+
+The Block Manipulator separates item configuration and scheduling from world operations. `BlockManipulatorModuleItem` stores the direction modes, selected IO state, and redstone pulse queue; its processing hook applies the configured block-module tick interval. `BlockManipulatorProcessingEngine` resolves the selected adjacent IO Module, builds the PLACE and BREAK inventory pools, and dispatches work to the placement and breaking engines.
+
+For each eligible processing pass, the processing engine evaluates the selected IO Module's six relative world faces. `INPUT` invokes breaking, `OUTPUT` invokes placement, and `OPEN` tries placement and then breaking. On an empty target, this ordering means a block placed by the first operation can be broken by the second operation in the same pass. Thus, a pulse authorizes one pass across the configured faces, not necessarily one block operation in total. The configured inventory modules supply or receive items; multiple Block Manipulators remain independent and may each process a shared IO Module during the same machine tick.
+
+Placement tries explicit handlers for blocks with known special rules before generic state-based placement. The scaffolding helper owns its stacking and extension rules. Breaking obtains Silk Touch loot for ordinary blocks, with deliberate pickup/data-preservation exceptions. Neither engine is a universal simulation of player placement or every block entity's inventory behavior. See the [Block Manipulator engine guide](BLOCK-MANIPULATOR-ENGINE.md) for dispatch details and testing expectations, and the [player-facing module guide](https://github.com/TheXTrunner/praeteritum_futurum/wiki/Block-Manipulator) for setup instructions.
 
 ## Grid vs. World Directions
 
@@ -99,6 +110,8 @@ Modules can render custom UI overlays directly on the machine configuration scre
 - **`hasConfigSlot()`** - for ghost config items stored in NBT (e.g., Stonecutter's target item).
 - **`hasInteractableInventorySlot()`** - opt-in hook for player-accessible inventory slots in the machine UI.
 - **`hidesSlotItemInMachineScreen()`** - returns `false` by default. When `true`, `MachineInfoScreen` hides the slot item so the module's overlay fully covers the slot without the item showing through (e.g., Jukebox Module hides the disc so the progress bar overlay is visible).
+
+**Overlay and inventory overlap:** Direction and other overlay controls can extend over player inventory slots. `MachineInfoScreen` draws the overlapped item only outside the active overlay's hit areas, so buttons remain visible while any uncovered part of the item stays rendered. `isPointInOverlay()` defines the covered area, including shared controls such as the redstone button; clicks in those areas go to the overlay, while uncovered slots remain available subject to their slot handlers.
 
 **UI drawing helpers:** To avoid duplicating rendering code, `BaseModuleItem` and `ProcessingModuleItem` provide protected helpers:
 - **`drawCloseButton()`** - standard 16-by-16 close button with raised border (in `BaseModuleItem`). Position is controlled by the `slotX`/`slotY` parameters passed - most modules use the standard top-left position, but IO Module passes offset coordinates to place it below the center slot.
@@ -191,18 +204,21 @@ The Ejection Module (`EjectionModuleItem`) ejects items from the machine to the 
 1. **Finds an adjacent IO module** - if none, does nothing. The IO module determines which world-facing directions to eject toward.
 2. **Reads the IO module's face config** - gets the `FaceMode` map (OUTPUT, OPEN, INPUT, DISABLED per face). Only `OUTPUT` and `OPEN` faces trigger ejection; `INPUT` faces are ignored.
 3. **Finds adjacent Inventory modules** - collects all adjacent inventory slots.
-4. **Finds the CATCH slot** (if configured) - a single inventory slot designated to receive items returned by dispenser behaviors.
+4. **Finds the CATCH slot** (if configured) - one inventory slot designated to receive eligible item entities created by DISPENSE behaviors or items routed directly from DROP.
 5. **For each OUTPUT/OPEN IO face:**
    - Finds all inventory slots configured for `DISPENSE` mode (up to 3 slots).
    - Finds all inventory slots configured for `DROP` mode (up to 3 slots).
-   - For each DISPENSE slot: delegates to vanilla `DispenseItemBehavior` via reflection. If a CATCH slot is configured, captures any newly spawned `ItemEntity` objects and inserts them into the catch slot. Entities are always discarded from the world after capture attempt - CATCH mode suppresses all item drops.
-   - For each DROP slot: if a CATCH slot is configured and can accept the item, routes it directly; otherwise spawns an `ItemEntity` at the machine's face.
+   - Before either action, checks filters adjacent to the Ejection Module, selected IO Module, and source Inventory Module. Any linked filter that rejects the item leaves it in the source inventory.
+   - For each DISPENSE slot: delegates to vanilla `DispenseItemBehavior` via reflection; items without a registered behavior fall back to a direct drop. If a CATCH slot is configured, newly spawned `ItemEntity` objects are routed there only when filters allow them and the inventory can accept them. Rejected or excess entities remain in the world.
+   - For each DROP slot: if a CATCH slot is configured and its linked filters allow the item, and it has room, routes it directly; otherwise spawns an `ItemEntity` at the machine's face.
 
-**Redstone control:** The module's bottom-right redstone button offers `IGNORE`, `HIGH`, `LOW`, and `PULSE` (default `IGNORE`). `HIGH` and `LOW` repeat the normal ejection pass at the configured transfer cadence while the strongest enabled redstone input is respectively on or off. `PULSE` queues one normal ejection pass for each off-to-on signal edge; the pulse remains queued until the next transfer cadence, and a falling signal rearms it. Pending pulses are stored on the module stack, with the queue capped at 64 entries.
+**Redstone control:** The module's bottom-right redstone button offers `IGNORE`, `HIGH`, `LOW`, and `PULSE` (default `IGNORE`). `HIGH` and `LOW` repeat the normal ejection pass at the configured transfer cadence while the strongest enabled redstone input is respectively on or off. `PULSE` queues one normal ejection pass for each off-to-on signal edge; the pulse remains queued until the next transfer cadence, and a falling signal rearms it. Pending pulses are stored on the module stack, with the queue capped at 64 entries. The Block Manipulator has the same four policies, but a pulse permits one action pass over its configured IO faces.
 
 **Entity capture mechanism:** Before calling vanilla dispense, the module records all pre-existing `ItemEntity` objects in a 4-by-4-by-4 AABB around the machine. After the dispense call, it scans again and captures only entities that didn't exist before. This prevents capturing unrelated item entities already near the machine.
 
-**Overflow voiding:** If the catch slot is full or contains a different item type, the caught item is lost rather than persisting as an entity drop. This is intentional: CATCH mode is opt-in, and the player is responsible for managing the catch slot. DROP mode without CATCH provides a safe fallback where items drop as entities in the world.
+**Catch routing:** A filter beside the catch Inventory Module controls eligible item entities entering that slot. DISPENSE-created entities that fail filters or do not fit remain in the world; DROP mode routes directly into CATCH only when the item passes the linked filters and fits, otherwise it becomes a world entity.
+
+**Dispenser container remainders:** Items returned by vanilla dispense behaviors, such as an empty bucket after placing fluid, are first returned to the machine's inventory. If the inventory cannot accept them, the remainder is dispensed into the world instead of being lost.
 
 **Vanilla behavior delegation:** Uses reflection to access `DispenserBlock.BEHAVIORS` (a `Map<Item, DispenseItemBehavior>`) and creates a `BlockSource` pointing at the machine's position with a fake `DispenserBlock` state facing the ejection direction. This means all current and future dispenser-compatible items work automatically without code changes.
 
@@ -227,11 +243,11 @@ The Redstone Module (`RedstoneModuleItem`) stores a 54-slot component inventory 
 - **Components** - `RedstoneComponent` includes wire, repeater, comparator, torch, lever, redstone block, wall, button, observer, and Signal Source. Scrap Block maps to the grid's abstract `WALL`; vanilla redstone items map to the other component types. `RedstoneSlotData` stores durable configuration and pending timing state.
 - **Circuit evaluation** - `RedstoneCircuit` handles signal propagation and component rules. Dust loses one signal strength when powering another dust slot. Repeaters latch directional output with 2, 4, 6, or 8 game-tick delays. Comparators compare or subtract side inputs and schedule output changes after two game ticks. Attached torches use delayed inversion and burnout state; observers watch a stable neighboring-slot signature and pulse; buttons schedule release according to their item material.
 - **Machine-level settling** - `RedstoneModuleItem.recomputeMachineCircuits()` loads all installed redstone circuits, supplies world and shared-wall inputs, and settles adjacent modules together. Shared-wall signals align by row or column and are evaluated in bounded rounds, up to 28. This removes dependence on module inventory order but does not reproduce vanilla's full block-update graph.
-- **I/O bridge** - Effective `INPUT` and `OPEN` faces contribute world signals. The strongest enabled face signal is merged and supplied to all four circuit boundaries; the basic I/O module does not map a world face to a particular grid edge. The strongest aggregate grid-edge output is stored for each `OUTPUT` or `OPEN` face and exposed by `MachineFrameworkBlock` as directional weak power. The six I/O channels are `FRONT`, `BACK`, `LEFT`, `RIGHT`, `UP`, and `DOWN`, numbered 0 through 5.
+- **I/O bridge** - Redstone circuits read configured world inputs only from I/O Modules directly adjacent to each Redstone Module. Enabled `INPUT`/`OPEN` faces pass strong/direct world signals to the matching circuit edge, including the analog strength of comparator outputs; like strong power crossing a shared module wall, it can power edge dust and components. Directional sources such as repeaters and comparators must point into the I/O face. Weak outside redstone dust is excluded. For output, only the strong boundary-output channel is published through `OUTPUT`/`OPEN` faces: a boundary wire can be lit inside the circuit but cannot by itself power the outside. A repeater, comparator, or other strong boundary output must deliberately point out through the matching edge. A face suppresses output when its incoming strong signal is equal to or stronger than the circuit edge output; a stronger circuit output may leave through that face. This check is per face, so other output-enabled faces can still emit when they are not themselves receiving strong input. Processing modules retain their separate machine-wide weak-input control. The strongest eligible edge output is stored for each `OUTPUT` or `OPEN` face and exposed by `MachineFrameworkBlock` as directional weak power. The six I/O channels are `FRONT`, `BACK`, `LEFT`, `RIGHT`, `UP`, and `DOWN`, numbered 0 through 5.
 - **Evaluation cadence** - Circuits without repeaters, comparators, attached torches, or observers use `Config.getRedstoneEvaluationTickRate()` (default 5, range 1 to 100). Those timed components cause evaluation every game tick. Scheduled transitions are processed from the machine block's scheduled tick; neighbor changes and configuration changes also trigger immediate reevaluation. Buttons release through scheduled events without forcing the base circuit cadence to one tick.
 - **Client state** - The server creates a `RedstoneCircuitState` snapshot and sends it with the machine position and module slot. The screen accepts a snapshot only when both identifiers match its open module, preventing other circuits in the same chunk from replacing the display.
 - **Configuration** - `RedstoneConfigScreen` has Normal Mode for inventory actions and Config Mode for component configuration. Left-click toggles levers and comparator modes, cycles repeater delay, presses buttons, or opens the Signal Source editor. Right-click rotates repeaters, comparators, and observers, or cycles torch, lever, and button attachments. The server validates configuration packet indices and action IDs.
-- **Integration boundary** - `BaseModuleItem` provides optional run policies for module ticks. The regular processing family opts in except for the Jukebox, and the Ejection Module adds rising-edge `PULSE`; the circuit engine itself remains internal rather than a public custom-component API.
+- **Integration boundary** - `BaseModuleItem` provides optional run policies for module ticks. The regular processing family opts in except for the Jukebox; the Ejection Module and Block Manipulator add rising-edge `PULSE` behavior. The circuit engine itself remains internal rather than a public custom-component API.
 
 For full details on the redstone system, see [REDSTONE-MODULE.md](REDSTONE-MODULE.md).
 
@@ -247,9 +263,13 @@ Each server tick processes installed modules. IO input and output attempts run a
 
 Machine state is serialized by `saveAdditional` and restored by `loadAdditional`. The saved data includes modules, internal inventory, module channels, owner UUID, and public/private access state. The block entity exposes its item handler through NeoForge's item-handler capability.
 
+### Private-machine access (work in progress)
+
+The public/private flag currently locks configuration, not normal machine use. On a private machine, only its owner or a server operator can change configuration, install/remove modules, or toggle the access flag. Creative mode alone does not grant an override. Visitors may open the UI and insert or extract items through operational storage and processing slots, but Redstone component grids, Filter rules, module placement, and non-slot settings remain protected. Processing and configured world-facing I/O continue while the machine is private. Yool pickup and Blueprint restrictions remain separate, and the Block Manipulator still will not collect private machines. The privacy feature is still being developed, and its interaction rules may evolve; feedback is welcome.
+
 ## Menus and Network Updates
 
-The machine configuration menu edits the module grid. Module-specific configuration can use the generic module menu or a module-provided menu/screen. Client UI actions send serverbound payloads registered in `PraeteritumFuturumMod`; packet handlers validate the player and target before applying changes. Block-entity state is synchronized back to clients through block-entity update data.
+The machine configuration menu edits the module grid. Module-specific configuration can use the generic module menu or a module-provided menu/screen. Client UI actions send serverbound payloads registered in `PraeteritumFuturumMod`; packet handlers validate the player, target, and private-machine permission before applying changes. Machine menus allow visitors to use operational item slots, while module-grid actions and generic module configuration slots remain protected. Block-entity state is synchronized back to clients through block-entity update data, while both machine menus synchronize the access flag and lock-button permission for already-open screens.
 
 **Shared packet handling:** Most serverbound packets use `ModulePacketHandler.handleAtBlock()` for distance validation, block entity retrieval, and `setChanged()` - see the [Module Packet Handler](#module-packet-handler) section.
 
@@ -265,4 +285,7 @@ Keep client-only classes and APIs in the client entry point or client packages s
 - Network payload registration: `PraeteritumFuturumMod.java`; payload implementations are in `network/`. Shared handling: `network/ModulePacketHandler.java`.
 - Client rendering: `client/MachineFrameworkRenderer.java` and `client/OverlayModelLoader.java`.
 - Redstone circuit system: `redstone/RedstoneCircuit.java`, `redstone/RedstoneComponent.java`, `item/custom/RedstoneModuleItem.java`.
+- Block Manipulator: `item/custom/BlockManipulatorModuleItem.java` and `blockmanipulator/`; see [BLOCK-MANIPULATOR-ENGINE.md](BLOCK-MANIPULATOR-ENGINE.md).
+- Piston integration: `mixin/PistonBaseBlockMixin.java`, `mixin/PistonBlockEntityMixin.java`, and `accessor/PistonBlockEntityPatch.java`; see [PISTON_TROUBLESHOOTING.md](PISTON_TROUBLESHOOTING.md) and [PISTON_TEST_SCENARIOS.md](PISTON_TEST_SCENARIOS.md).
+- GameTests: `gametest/` sources and `PraeteritumFuturumMod.java` registrations.
 - Config defaults and limits: `Config.java`.

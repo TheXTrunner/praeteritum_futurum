@@ -5,6 +5,36 @@ All notable changes to Praeteritum Futurum will be documented in this file.
 
 [Project README](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/README.md) | [Documentation index](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/README.md)
 
+## [0.3.0] - 2026-12-11
+
+### Added
+- **Block Manipulator engine** for automated block placement and Silk Touch-style breaking, with dedicated handling for supported special blocks and configurable inventory pools; collected spawners and trial spawners can be placed by Survival players with their data intact
+- **Block Manipulator redstone pulse control** for one-shot activation, regardless of whether the module is set to place or break blocks
+- **Experimental Block Detector component** for Redstone Modules, which detects configured block types through adjacent I/O Modules and sends its signal inward into the circuit without powering the I/O face it senses. Corner detectors can select one sensing side; this prototype is still in development and feedback is welcome
+- **Redstone component quick configuration** with a rebindable hold-to-configure key, defaulting to Left Alt, and persistent Config Mode
+- **Filter Module support for Ejection routes**, filtering source items and returned items routed into CATCH inventories
+- **Piston movement support for the Machine Framework only**, preserving machine data through pushes and sticky retractions while aborting unsupported mixed block-entity moves
+
+### Changed
+- **Yool machine pickup** now preserves a Machine Framework's modules, inventory, and settings when picked up while sneaking, restoring them on placement instead of dropping the machine empty
+- **Machine access tooltip** now displays the recorded owner's name
+- **Redstone Config Mode toggle** now uses a compact button inside the screen with a visible active indicator
+- **Processing Module redstone status indicators** now show when redstone control permits processing, rather than only whether the signal is powered.
+- **Ejection Module redstone status indicator** now shows when redstone control permits ejection, or when a `PULSE` ejection is queued, rather than only whether the signal is powered.
+- **Private-machine access (work in progress)** lets visitors use operational storage and processing slots, while only owners and server operators can change settings or install/remove modules. Redstone grids and Filter rules remain protected; processing and configured I/O continue. Yool pickup and Blueprint pasting use separate owner/operator checks, Block Manipulators collect only public machines, and pistons can still move private machines. This is a limited interaction lock, not complete world protection; the privacy feature is still being developed and feedback is welcome. See the [Modules guide](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/wiki/Modules.md#private-machines-work-in-progress).
+- **Player-facing tooltips and messages** across module configuration, machine information, blueprints, the Anomaly Compass, and the Redstone editor now use translation keys with English source translations, making them ready for additional languages
+
+### Fixed
+- **Redstone Module world-input routing** no longer broadcasts the machine-wide strongest input to every circuit edge. Each Redstone Module now reads only directly adjacent I/O Modules and routes their configured world inputs to the matching grid-side circuit edge; the former shared-bus behavior was an old implementation artifact.
+- **Redstone Module shared walls** now distinguish weak and strong power like a vanilla one-block wall, so weak dust power cannot propagate directly into neighboring dust.
+- **Redstone Module I/O input and feedback** routes strong/direct world signals through the matching edge of an adjacent I/O Module, where they can power edge dust just like strong power crossing between Redstone Modules. For output, boundary dust alone no longer propagates through the I/O Module; use a directional repeater, comparator, or other strong boundary output to deliberately send a signal outside. Powered buttons and levers attached to the I/O face still provide strong input, and the per-face echo guard remains in effect.
+- **Brewing Module fuel handling** now prevents brewing progress and ingredient consumption when the module has no fuel.
+- **Ejection Module dispenser remainders** such as empty buckets are returned to machine inventory, with overflow dispensed instead of lost.
+- **Ejection Module `DROP` items** now spawn from the center of the selected machine face and use vanilla-style randomized launch motion; please report if they consistently drop slower than normal droppers.
+- **Concurrent module configuration screens** now share per-module server inventory handlers and sync module-stack changes, preventing stale Redstone views from independently transferring the same components.
+- **Machine privacy lock state** now synchronizes to both open machine screens, so lock icons and permissions update without closing and reopening the screens. (multiplayer fix)
+- **Machine privacy lock buttons** have adjusted placement and no longer retain a stale focus highlight after a click.
+
 ## [0.2.2] - 2026-11-28
 
 ### Fixed

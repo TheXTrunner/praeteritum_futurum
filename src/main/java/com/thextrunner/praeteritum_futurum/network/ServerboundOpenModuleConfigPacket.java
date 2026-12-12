@@ -3,6 +3,7 @@ package com.thextrunner.praeteritum_futurum.network;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.api.module.IConfigurableModule;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
+import com.thextrunner.praeteritum_futurum.screen.GenericModuleConfigMenu;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -48,6 +49,11 @@ public record ServerboundOpenModuleConfigPacket(int slotIndex, BlockPos blockPos
                     return;
                 }
                 if (serverPlayer.level().getBlockEntity(packet.blockPos()) instanceof MachineFrameworkBlockEntity be) {
+                    if (packet.slotIndex() < 0 || packet.slotIndex() >= be.getModuleHandler().getSlots()) return;
+                    if (serverPlayer.containerMenu instanceof GenericModuleConfigMenu menu
+                            && menu.matchesModule(packet.blockPos(), packet.slotIndex())) {
+                        return;
+                    }
                     ItemStack moduleStack = be.getModuleHandler().getStackInSlot(packet.slotIndex);
                     if (moduleStack.getItem() instanceof IConfigurableModule configurable) {
                         configurable.openConfiguration(serverPlayer, moduleStack, packet.slotIndex, packet.blockPos());
