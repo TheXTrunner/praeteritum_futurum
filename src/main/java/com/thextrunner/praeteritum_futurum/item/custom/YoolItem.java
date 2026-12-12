@@ -46,11 +46,22 @@ public class YoolItem extends Item {
 
         // Breaks and drops the machine block when sneaking and right-clicking
         if (context.getPlayer() != null && context.getPlayer().isShiftKeyDown()) {
-            if (!level.isClientSide) {
-                BlockEntity blockEntity = level.getBlockEntity(pos);
-                if (blockEntity instanceof MachineFrameworkBlockEntity) {
+            BlockEntity blockEntity = level.getBlockEntity(pos);
+            if (blockEntity instanceof MachineFrameworkBlockEntity machine) {
+                if (!machine.canBePickedUpByYool(context.getPlayer())) {
+                    if (!level.isClientSide) {
+                        context.getPlayer().displayClientMessage(
+                                net.minecraft.network.chat.Component.translatable("message.praeteritum_futurum.machine_pickup_locked"),
+                                true);
+                    }
+                    return InteractionResult.FAIL;
+                }
+                if (!level.isClientSide) {
                     level.playSound(null, pos, SoundEvents.ITEM_FRAME_REMOVE_ITEM, SoundSource.BLOCKS, 1.0F, 1.0F);
-                    Block.popResource(level, pos, new ItemStack(ModBlocks.MACHINE_FRAMEWORK.get().asItem()));
+                    ItemStack machineItem = new ItemStack(ModBlocks.MACHINE_FRAMEWORK.get().asItem());
+                    machine.saveToItem(machineItem, level.registryAccess());
+                    machine.markContentsStoredInItem();
+                    Block.popResource(level, pos, machineItem);
                     level.removeBlock(pos, false);
                     return InteractionResult.SUCCESS;
                 }

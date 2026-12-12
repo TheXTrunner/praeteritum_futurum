@@ -1,8 +1,10 @@
-# Redstone Player Playtest Guide
+# Redstone Manual Validation Scenarios
 
-This guide is for players who want to check redstone behavior in game and report useful edge cases. The circuit is vanilla-inspired, not a complete replacement for every vanilla redstone rule. Each scenario gives a setup and expected result; use a test world or backup when checking destructive actions.
+This guide provides repeatable manual checks for contributors validating redstone behavior in a development or test world. It covers circuit behavior, screen interactions, artwork, and multiplayer synchronization; it complements the automated GameTests rather than serving as player documentation. The circuit is vanilla-inspired, not a complete replacement for every vanilla redstone rule. Each scenario gives a setup and expected result; use a test world or backup when checking destructive actions.
 
 For a feature overview and component controls, see the [Redstone Module Wiki page](https://github.com/TheXTrunner/praeteritum_futurum/wiki/Redstone).
+
+For UI scenarios, either hold the rebindable `Configure Redstone Component` key (Left Alt by default) for one-click configuration, or click the light-only button in the screen's upper-right title row to toggle persistent Config Mode. With only the key held, clicks without a component action still perform normal inventory interactions.
 
 ## Legend
 
@@ -582,17 +584,17 @@ T # .
 **Vanilla match:** Not applicable. Shared-wall tooltip data is a creative addition.
 
 ### Test 8.6: I/O Face Input Modes
-**Setup:** Install an I/O module and a redstone module with a torch attached to one grid border. For each of the six machine faces, place a redstone block next to the machine on that face and configure only the corresponding I/O face as `INPUT`; repeat with `OPEN`, `OUTPUT`, and `DISABLED`.
-**Expected:** `INPUT` and `OPEN` supply that adjacent world signal to the shared circuit input bus; the border torch turns off after its two-game-tick delay. `OUTPUT` and `DISABLED` do not feed the signal in, so the torch remains on. Repeat with all six relative faces to check machine-facing rotation.
-**Vanilla match:** Not applicable. The face-to-grid bus is a module integration feature. World inputs query the signal emitted toward the machine by the neighboring block.
+**Setup:** Install an I/O Module directly beside a Redstone Module, with a torch attached to the circuit edge matching the I/O Module's grid side. Put a powered repeater or comparator beside a horizontal world face and aim its output into the machine. Configure only that I/O face as `INPUT`; repeat with `OPEN`, `OUTPUT`, and `DISABLED`. Test the different machine-grid sides to verify the circuit edge mapping. For `UP` and `DOWN`, use a direct source such as a redstone block because repeaters and comparators are horizontal.
+**Expected:** `INPUT` and `OPEN` faces pass strong/direct world signals along the full matching circuit edge; the edge torch turns off after its two-game-tick delay, and boundary dust receives strong input just as it does from a strong shared-wall signal. Directional sources must output into the I/O face, and comparator strength remains analog. Weak outside dust is excluded. `OUTPUT` and `DISABLED` do not feed signals in. Check processing-module controls separately because those retain their machine-wide input behavior. An I/O Module that is not directly beside a Redstone Module must not feed that circuit.
+**Vanilla match:** Not applicable. The I/O-to-circuit edge routing and direct-power boundary rule are module integration features. World inputs query the neighboring block's emitted signal toward the machine.
 
 ### Test 8.7: I/O Face World Outputs
 **Setup:** Install a redstone module with a powered circuit edge and an I/O module. Place a redstone lamp next to the machine's FRONT face; configure FRONT as `OUTPUT`, then repeat with `OPEN`. Test the other five faces by moving the lamp and configuring only that face. Finally set a face to `INPUT` and `DISABLED`.
 **Expected:** `OUTPUT` and `OPEN` expose the strongest aggregate edge signal as weak power only on their configured world face; the adjacent lamp turns on. `INPUT` and `DISABLED` do not emit power. Turning the output off or disabling the face causes the lamp to turn off after its normal update. The automated GameTests `ioOutputSignalUsesConfiguredWorldFace` and `ioOutputUpdatesAdjacentRedstoneLamp` verify all six direction mappings and neighbor reactions.
 **Vanilla match:** Uses Minecraft's directional block signal API; the I/O face bridge itself is specific to this machine.
 
-### Test 8.8: Outside Lever Starts a One-Tick Repeater Clock
-**Setup:** Install an I/O module with one face set to `INPUT`, and place an outside lever adjacent to that face. In the redstone grid, build this loop (`W` = wire, `R→`/`R↓` = repeater facing right/down); set both repeaters to delay 1:
+### Test 8.8: Outside Repeater Starts a One-Tick Repeater Clock
+**Setup:** Install an I/O Module directly above the Redstone Module so it feeds the top circuit edge. Set one horizontal I/O face to `INPUT` and place a powered repeater facing into that face. In the redstone grid, build this loop (`W` = wire, `R→`/`R↓` = repeater facing right/down); set both repeaters to delay 1:
 ```
 . . . W . . . . .
 . W R→ W W W . . .
@@ -601,15 +603,15 @@ T # .
 . W W W W W . . .
 . . . . . . . . .
 ```
-Toggle the outside lever ON briefly, then OFF while watching both repeater states in the circuit screen.
-**Expected:** The external signal starts the loop, and the two repeaters continue alternating every 2 game ticks (a 4-game-tick period) after the outside lever is OFF. The automated GameTest `externalLeverStartsMinimumDelayRepeaterClock` covers the signal path and continued cycling.
+Turn the external repeater on briefly, then off while watching both repeater states in the circuit screen.
+**Expected:** The external repeater starts the loop, and the two repeaters continue alternating every 2 game ticks (a 4-game-tick period) after the external repeater is off. The automated GameTest `externalRepeaterStartsMinimumDelayRepeaterClock` covers the signal path and continued cycling.
 **Manual status:** Confirmed working in-game by the project owner.
 **Vanilla match:** The repeater clock timing is modeled; using machine I/O to inject the startup signal is specific to this system.
 
-### Test 8.9: Adjacent Machines Exchange Redstone
-**Setup:** Place two machines directly next to each other. In the source machine, put a powered circuit edge in the direction facing the receiver and configure that I/O face as `OUTPUT`. In the receiver, configure the face toward the source as `INPUT` and attach a torch to a grid border.
-**Expected:** The receiver's border torch turns off from the adjacent machine's output. Changing the source to `INPUT` or `DISABLED` stops emitting; changing the receiver face to `OUTPUT` or `DISABLED` stops reading. The automated GameTest `adjacentMachineOutputFeedsConfiguredInputFace` covers a front-to-back connection.
-**Vanilla match:** The weak world redstone signal is vanilla-facing behavior; machine-face configuration and the circuit bus are mod features.
+### Test 8.9: Machine Output Routed Through a Repeater
+**Setup:** Place two machines with one block between them. In the source machine, put a powered circuit edge facing the receiver and configure that I/O face as `OUTPUT`. Place a repeater in the gap facing toward the receiver. In the receiver, configure the face toward the repeater as `INPUT`, place that I/O Module directly beside the Redstone Module, and attach a torch to the matching circuit edge.
+**Expected:** The source machine's weak output powers the repeater, whose direct output turns off the receiver's matching border torch; a torch on another border remains on. This intentionally directional repeater bridge lets a signal cross the machine boundary without relaying weak dust into a circuit edge. The automated GameTest `machineOutputFeedsAnotherCircuitThroughRepeater` covers this route.
+**Vanilla match:** The repeater's input and direct output behavior is vanilla; machine-face configuration and I/O-to-circuit edge routing are mod features.
 
 ### Test 8.10: Fast Repeater Clock Through an Output Lamp
 **Setup:** Build the same two-repeater clock in vanilla and in the module, set both repeaters to the same delay, and connect each output to a lamp. Compare the repeater/output timing and lamp behavior separately for several cycles.
@@ -617,6 +619,11 @@ Toggle the outside lever ON briefly, then OFF while watching both repeater state
 **Automated status:** The two-tick repeater clock GameTest compares output signal timelines; automated lamp parity is not currently asserted because the test fixture did not produce an equivalent vanilla lamp connection.
 **Manual status:** The project owner tested the updated timing in game and reported that it worked much better. Exact lamp parity for this side-by-side setup has not been confirmed.
 **Vanilla match:** Lamp deactivation timing is vanilla behavior ([Minecraft Wiki: Redstone Lamp](https://minecraft.wiki/w/Redstone_Lamp)); the machine output connection is mod-specific.
+
+### Test 8.11: OPEN Output Does Not Power Its Own Boundary Dust
+**Setup:** Set an I/O Module face to `OPEN` beside a Redstone Module. Put a wire on the matching circuit edge and connect it to a powered internal source; connect redstone dust outside that machine face and route it to a second `OPEN` face connected to another circuit edge. Then aim a repeater or comparator output directly into an `OPEN` face.
+**Expected:** Strong/direct world power can enter the circuit through the port and power the whole matching edge, including boundary wire, just as strong power does across a shared module wall. A lit boundary wire alone does not emit through the I/O Module, so it cannot silently propagate to outside dust or sibling faces. A directional repeater or comparator aimed outward from the boundary can deliberately send a signal through the adjacent I/O Module. The per-face echo guard still prevents a face from emitting its own equal-or-stronger incoming signal, while sibling output-enabled faces can emit an intentional directional boundary output. The automated GameTests `openIoOutputCannotWeaklyPowerItsOwnBoundaryWire`, `strongIoInputPowersTheWholeCircuitWallIncludingItsDust`, `ioInputRequiresDirectionalComponentToRouteThroughSiblingFaces`, and `strongInputSuppressesOutputOnlyOnItsOwnOpenFace` cover these distinctions.
+**Vanilla match:** Directional source output is vanilla behavior; the I/O port and circuit-edge routing are mod-specific.
 
 ---
 
@@ -773,9 +780,9 @@ Please report failures, unexpected behavior, and useful edge cases on the [GitHu
 
 ## 13. Client and Multiplayer Checks
 
-These checks require a running Minecraft client. **Multiplayer synchronization has not yet been verified with multiple clients**; this is an unverified area, not a claim that a bug is known to exist. Please report either successful results or problems using the report format above.
+These checks require a running Minecraft client. Two-client testing previously reproduced stale Redstone views and item duplication or loss. Checks 13.1, 13.4–13.7, and 13.9–13.11 passed manually. For 13.8, redstone behavior, drop position, and the status indicator passed; the launch-distance comparison remains inconclusive. Checks 13.2, 13.3, and 13.12 passed manually after the private-access changes and lock-button UI polish. Please report either successful results or problems using the report format above.
 
-### Test 13.1: Config Mode Interaction and Visual State
+### Test 13.1: Config Mode Interaction and Visual State *(passed manually)*
 
 **Setup:** Use one redstone module with a lever, repeater, comparator, torch, button, observer, and Signal Source. Open its config screen.
 
@@ -788,18 +795,20 @@ These checks require a running Minecraft client. **Multiplayer synchronization h
 
 **Expected:** Configuration actions affect only the targeted component, do not move items, and show the resulting state. With Config Mode OFF, inventory behavior is restored.
 
-### Test 13.2: Two Clients Editing the Same Module *(not yet verified)*
+### Test 13.2: Two Clients Editing the Same Module *(passed manually after private-access changes and UI polish)*
 
 **Setup:** Two players join the same multiplayer world and open the same machine and redstone module on both clients. Keep both config screens open.
 
 **Steps:**
-1. On Client A, enable Config Mode and make a visible change, such as toggling a lever or rotating a repeater.
-2. Without closing or reopening the screen, check Client B for the updated component state, tooltip, and signal display.
-3. If possible, make a different change from Client B and verify Client A receives it as well.
+1. With Config Mode OFF, have Client A take a component from the grid while Client B keeps the same screen open. Check that the component disappears from B's view and that B cannot take a second copy from that slot.
+2. Have A place the held component in another empty grid slot. Check that B sees the new slot update without closing or reopening the screen.
+3. Compare the item counts in both players' cursors/inventories and the module grid to confirm the component was neither duplicated nor lost.
+4. On Client A, enable Config Mode and make a visible change, such as toggling a lever or rotating a repeater. Check Client B's component state, tooltip, and signal display.
+5. If possible, make a different inventory or configuration change from Client B and verify Client A receives it as well. Close and reopen both screens and check which state the server retained.
 
-**Expected:** Both open views of that module converge on the latest server state without requiring a reopen. Record whether updates are immediate or delayed and whether either client can overwrite or miss a change.
+**Expected:** Both open views reflect the same server-backed inventory and component configuration without requiring a reopen. A component can be transferred only once, and closing either menu must not restore stale contents. Record any delay, overwrite, duplication, loss, or discrepancy between the screens and the server's final state.
 
-### Test 13.3: Separate Modules and Machines Do Not Cross-Update *(not yet verified)*
+### Test 13.3: Separate Modules and Machines Do Not Cross-Update *(passed manually after private-access changes and UI polish)*
 
 **Setup:** Put at least two redstone modules in one machine and, if possible, a second machine nearby in the same chunk. Open different module screens from the two clients (or use separate screens where available).
 
@@ -807,13 +816,13 @@ These checks require a running Minecraft client. **Multiplayer synchronization h
 
 **Expected:** Each screen displays only the circuit identified by its machine and module slot. Updates from another module or machine must not blank, replace, or alter the displayed component state.
 
-### Test 13.4: State After Closing and Reopening
+### Test 13.4: State After Closing and Reopening *(passed manually)*
 
 **Setup:** Configure a lever, repeater, comparator, and torch in one module, then close and reopen its screen. For an additional persistence check, save and reload the test world.
 
 **Expected:** Component configuration and displayed states remain associated with the correct module after reopening and world reload. Note any state that resets or appears on a different module.
 
-### Test 13.5: Signal Source Editor and Readout
+### Test 13.5: Signal Source Editor and Readout *(passed manually)*
 
 **Setup:** Place a Signal Source beside dust and a comparator input path, then open the redstone config screen.
 
@@ -821,7 +830,7 @@ These checks require a running Minecraft client. **Multiplayer synchronization h
 
 **Expected:** The popup shows the exact 0-15 value; each step button changes it by one, the slider snaps to integer strengths, and the square tile updates to the selected number. The selected signal affects the circuit and persists when the editor or screen is reopened. No item can be picked up while configuring.
 
-### Test 13.6: Processing Module Redstone Control
+### Test 13.6: Processing Module Redstone Control *(passed manually)*
 
 **Setup:** Place a regular processing module (not the Jukebox) beside a redstone module and open its machine configuration overlay. Make the adjacent redstone module's border facing the processing module switch between signal 0 and a nonzero signal.
 
@@ -836,7 +845,7 @@ These checks require a running Minecraft client. **Multiplayer synchronization h
 
 The Jukebox and basic Filter Module do not expose this control. Redstone control for an Advanced Filter is reserved for a future module variant.
 
-### Test 13.7: Direct I/O Redstone Control
+### Test 13.7: Direct I/O Redstone Control *(passed manually)*
 
 **Setup:** Place a processing module with redstone control set to `HIGH`, and an I/O module configured with one world-facing side set to `INPUT`. Place a lever next to that machine face. No redstone module is needed for this test.
 
@@ -848,19 +857,22 @@ The Jukebox and basic Filter Module do not expose this control. Redstone control
 
 **Expected:** `INPUT` and `OPEN` provide direct world-to-module control; `OUTPUT` and `DISABLED` do not. This path uses the strongest signal across enabled I/O faces and does not require a redstone module. `OPEN` remains bidirectional, so external wiring can intentionally or unintentionally return the machine's own output as input.
 
-### Test 13.8: Ejection Module Redstone Control
+### Test 13.8: Ejection Module Redstone Control *(redstone behavior, position, and indicator passed manually; launch comparison inconclusive)*
 
 **Setup:** Place an Ejection Module beside an I/O Module and one or more Inventory Modules. Configure at least one inventory direction as `DROP`, set an I/O face to `OUTPUT` or `OPEN`, and provide a world signal through an enabled `INPUT` or `OPEN` I/O face.
 
 **Steps:**
 1. Hover the Ejection Module's bottom-right redstone button and confirm the tooltip explains the selected policy.
 2. Cycle `IGNORE → HIGH → LOW → PULSE`; Shift-click to move backward. Close and reopen the machine screen to verify the setting persists.
-3. In `IGNORE`, verify normal ejection continues regardless of input. In `HIGH`, verify it repeats only while powered; in `LOW`, verify it repeats only while unpowered.
-4. In `PULSE`, briefly switch the input from off to on, then back off before the next ejection attempt. Verify one ejection still occurs, holding the signal on does not repeat, and a later off-to-on transition triggers one more pass.
+3. In `HIGH` and `LOW`, verify the status dot is green only when the policy permits ejection. In `PULSE`, verify it lights while an ejection pass is queued, including after the input has returned to off.
+4. In `IGNORE`, verify normal ejection continues regardless of input. In `HIGH`, verify it repeats only while powered; in `LOW`, verify it repeats only while unpowered. Confirm `DROP` items begin at the center of the selected machine face and travel outward with vanilla-style randomized motion.
+5. In `PULSE`, briefly switch the input from off to on, then back off before the next ejection attempt. Verify one ejection still occurs, holding the signal on does not repeat, and a later off-to-on transition triggers one more pass.
 
-**Expected:** Ejection control defaults to `IGNORE`; `HIGH` and `LOW` repeat at the normal ejection cadence. `PULSE` triggers one normal ejection pass per rising edge and queues a brief pulse until the next cadence. No pulse is generated merely by holding a signal high.
+**Expected:** Ejection control defaults to `IGNORE`; `HIGH` and `LOW` repeat at the normal ejection cadence. The status dot reflects whether an ejection pass is currently permitted or queued. `PULSE` triggers one normal ejection pass per rising edge and queues a brief pulse until the next cadence. No pulse is generated merely by holding a signal high. `DROP` items spawn from the machine-face midpoint with vanilla-style randomized launch motion, while `DISPENSE` continues to use registered vanilla dispenser behaviors.
 
-### Test 13.9: Blueprint Redstone Component Costs and Restore
+**Manual note:** The launch-distance comparison with a vanilla Dropper was inconclusive because the randomized motion varies per item. Report if `DROP` items consistently seem weaker than a vanilla Dropper in comparable clear space.
+
+### Test 13.9: Blueprint Redstone Component Costs and Restore *(passed manually)*
 
 **Setup:** In a test world, configure a machine with multiple modules, including a Redstone Module containing several component types. Give one component a non-default setting, such as a repeater delay, comparator mode, torch attachment, or Signal Source value.
 
@@ -873,7 +885,7 @@ The Jukebox and basic Filter Module do not expose this control. Redstone control
 
 **Expected:** A failed Survival paste leaves both the target and inventory unchanged. A successful Survival paste consumes the required modules and embedded component items, restores the circuit layout and durable settings, and does not carry over in-progress runtime state. The same Blueprint can be reused when the required materials are provided again. Creative pasting is free. Cleaning a Blueprint removes its saved circuit data.
 
-### Test 13.10: Data Cleaning Returns Redstone Components
+### Test 13.10: Data Cleaning Returns Redstone Components *(passed manually)*
 
 **Setup:** Configure a Redstone Module with several different component items and place it alone in a crafting grid. Keep enough inventory space for the first attempt.
 
@@ -883,6 +895,30 @@ The Jukebox and basic Filter Module do not expose this control. Redstone control
 3. Repeat with a full inventory and check that components which do not fit are dropped near the player instead of disappearing.
 
 **Expected:** The Redstone Module is cleaned, and none of its embedded components are lost. Components go into available inventory slots first; only overflow is dropped nearby.
+
+### Test 13.11: Block Manipulator Pulse Control *(passed manually)*
+
+**Setup:** Place a Block Manipulator beside one IO Module and at least one Inventory Module. Select the IO Module, configure two world-facing sides as `OUTPUT`, set the adjacent inventory mode to `PLACE`, and put enough ordinary block items in the inventory for both targets. Set redstone control to `PULSE` and ensure both targets are valid and empty.
+
+**Steps:**
+1. Power the control signal long enough for the machine to sample it, then turn it off before the next Block Manipulator operation attempt.
+2. Wait for the next operation cadence and verify both enabled `OUTPUT` faces place a block during that single pass.
+3. Keep the signal off and confirm no further placement occurs. Power it again, wait for the next pass, and confirm both faces process again.
+
+**Expected:** A rising edge queues one pass and a held signal does not retrigger it. One pass may operate on multiple enabled IO faces; it is not a one-block-per-pulse global limit. The setting is stored on the module stack.
+
+### Test 13.12: Work-in-Progress Private-Machine Access and Lock Sync *(passed manually after the access-policy changes and lock-button UI polish)*
+
+**Setup:** Use the isolated multiplayer test server with two Survival players. Client A owns a machine with at least one Redstone Module and one module with ordinary item slots. Keep the machine screen open on both clients. If possible, use a server operator on Client B for the override check.
+
+**Steps:**
+1. Keep both machine screens open. Have A use the lock button while B watches. Repeat with one client on the normal machine info screen and the other on the Yool/module-placement screen; both lock icons and tooltips should update without closing either screen.
+2. De-op B for the visitor checks while leaving both players in Survival. With the machine private, B opens the machine and processing-module screens, then inserts and extracts items through operational storage/processing slots. Confirm those transfers work. In the Redstone and Filter screens, try to insert or remove components/rules; those configuration slots should remain read-only.
+3. B tries non-slot configuration actions, such as rotating a Redstone component, changing a module direction or I/O face, changing redstone-control policy, and toggling public/private. B also tries to install and remove a module with the Yool. Confirm none of these actions changes server state.
+4. Confirm A, as owner, can still transfer items, configure modules, install/remove modules, and toggle privacy. Then op B and confirm the same actions are allowed for B while still in Survival.
+5. Leave the machine private and verify its normal processing and configured world-facing I/O continue.
+
+**Expected:** Private visitors can use operational item slots for processing but cannot edit configuration, change Redstone/Filter rules, install/remove modules, or toggle privacy. Owners and server operators can change configuration; Creative mode alone grants no override. Processing and configured I/O continue. Both lock icons update on open screens without a reopen. This describes the current work-in-progress behavior; its interaction rules may evolve, and feedback is welcome.
 
 ## References
 

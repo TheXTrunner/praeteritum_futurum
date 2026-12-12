@@ -10,7 +10,6 @@ import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEnt
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
@@ -36,9 +35,9 @@ import java.util.Map;
 public class AnvilModuleItem extends ProcessingModuleItem implements IConfigurableModule, ITextInputModule {
 
     public enum SlotMode implements ProcessingMode {
-        DISABLED("D", 0xFF555555, "No items are transferred through this side.", Role.DISABLED),
-        INPUT("I", 0xFF3366CC, "Pull items from the adjacent inventory for processing.", Role.INPUT),
-        OUTPUT("O", 0xFFCC3333, "Send processed items to the adjacent inventory.", Role.OUTPUT);
+        DISABLED("D", 0xFF555555, "This slot is ignored", Role.DISABLED),
+        INPUT("I", 0xFF3366CC, "Pull items from the adjacent inventory for processing", Role.INPUT),
+        OUTPUT("O", 0xFFCC3333, "Send processed items to the adjacent inventory", Role.OUTPUT);
 
         private final String labelChar;
         private final int color;
@@ -137,10 +136,13 @@ public class AnvilModuleItem extends ProcessingModuleItem implements IConfigurab
         if (mouseX >= slotX && mouseX < slotX + 16 && mouseY >= slotY && mouseY < slotY + 16) {
             String name = getExistingText(stack);
             return List.of(
-                    Component.literal("Anvil custom name").withStyle(ChatFormatting.AQUA),
-                    tooltipValue("Current: ", name.isEmpty() ? "Not set" : name,
+                    Component.translatable("tooltip.praeteritum_futurum.anvil_custom_name")
+                            .withStyle(ChatFormatting.AQUA),
+                    tooltipValue("tooltip.praeteritum_futurum.label.current",
+                            name.isEmpty() ? Component.translatable("tooltip.praeteritum_futurum.not_set")
+                                    : Component.literal(name),
                             name.isEmpty() ? 0xFF888888 : 0xFF88AAFF),
-                    tooltipHint("Click the center button to edit the name")
+                    tooltipHint("tooltip.praeteritum_futurum.edit_anvil_name")
             );
         }
         return super.getCustomOverlayTooltip(mouseX, mouseY, slotX, slotY, stack, blockEntity, slotIndex);
@@ -228,7 +230,7 @@ public class AnvilModuleItem extends ProcessingModuleItem implements IConfigurab
         List<Integer> inputSlots = resolved.inputs();
         List<Integer> outputSlots = resolved.outputs();
 
-        if (inputSlots.size() < 1 || outputSlots.isEmpty()) return;
+        if (inputSlots.isEmpty() || outputSlots.isEmpty()) return;
 
         ItemStackHandler itemHandler = blockEntity.getInventoryHandler();
 
@@ -320,7 +322,7 @@ public class AnvilModuleItem extends ProcessingModuleItem implements IConfigurab
 
         // Case 2: Same item type — combine enchantments or repair
         if (mainItem.is(secondItem.getItem())) {
-            return combineItems(level, mainItem, secondItem);
+            return combineItems(mainItem, secondItem);
         }
 
         // Case 3: Repair material — repair the main item
@@ -354,7 +356,7 @@ public class AnvilModuleItem extends ProcessingModuleItem implements IConfigurab
         // Check if the book has any enchantments applicable to the item
         boolean hasApplicable = false;
         for (Map.Entry<Holder<Enchantment>, Integer> entry : bookEnchantments) {
-            if (isEnchantmentApplicable(entry.getKey(), item, level)) {
+            if (isEnchantmentApplicable(entry.getKey(), item)) {
                 hasApplicable = true;
                 break;
             }
@@ -373,7 +375,7 @@ public class AnvilModuleItem extends ProcessingModuleItem implements IConfigurab
             int bookLevel = entry.getValue();
 
             // Skip enchantments not applicable to this item
-            if (!isEnchantmentApplicable(enchantHolder, result, level)) continue;
+            if (!isEnchantmentApplicable(enchantHolder, result)) continue;
 
             // Check if this enchantment already exists on the item
             int currentLevel = 0;
@@ -418,7 +420,7 @@ public class AnvilModuleItem extends ProcessingModuleItem implements IConfigurab
      * Checks if an enchantment can be applied to an item.
      * Returns true for curse enchantments and enchantments that support the item.
      */
-    private boolean isEnchantmentApplicable(Holder<Enchantment> enchantHolder, ItemStack item, Level level) {
+    private boolean isEnchantmentApplicable(Holder<Enchantment> enchantHolder, ItemStack item) {
         Enchantment enchantment = enchantHolder.value();
 
         // Curses can always be applied (they come from the source)
@@ -436,8 +438,7 @@ public class AnvilModuleItem extends ProcessingModuleItem implements IConfigurab
      * Matches vanilla anvil behavior: same enchantments upgrade, different enchantments combine,
      * and incompatible enchantments on the target are removed.
      */
-    @Nullable
-    private ItemStack combineItems(Level level, ItemStack first, ItemStack second) {
+    private ItemStack combineItems(ItemStack first, ItemStack second) {
         ItemStack result = first.copy();
 
         ItemEnchantments firstEnchantments = first.get(DataComponents.ENCHANTMENTS);
@@ -454,7 +455,7 @@ public class AnvilModuleItem extends ProcessingModuleItem implements IConfigurab
                     int secondLevel = entry.getValue();
 
                     // Skip enchantments not applicable to this item
-                    if (!isEnchantmentApplicable(enchantHolder, result, level)) continue;
+                    if (!isEnchantmentApplicable(enchantHolder, result)) continue;
 
                     // Check if this enchantment already exists on the first item
                     int firstLevel = 0;
@@ -552,10 +553,6 @@ public class AnvilModuleItem extends ProcessingModuleItem implements IConfigurab
         }
 
         // Same item type (e.g., pickaxe + pickaxe)
-        if (material.is(item.getItem())) {
-            return true;
-        }
-
-        return false;
+        return material.is(item.getItem());
     }
 }

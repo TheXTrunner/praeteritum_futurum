@@ -2,25 +2,22 @@ package com.thextrunner.praeteritum_futurum.item.custom;
 
 import com.thextrunner.praeteritum_futurum.Config;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
-import com.thextrunner.praeteritum_futurum.redstone.RedstoneCircuit;
-import com.thextrunner.praeteritum_futurum.item.ModItems;
-import com.thextrunner.praeteritum_futurum.redstone.RedstoneCircuitState;
-import com.thextrunner.praeteritum_futurum.redstone.RedstoneComponent;
-import com.thextrunner.praeteritum_futurum.redstone.RedstoneSlotData;
-import com.thextrunner.praeteritum_futurum.api.module.IConfigurableModule;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleMenuProvider;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.RelativeSide;
 import com.thextrunner.praeteritum_futurum.block.custom.MachineFrameworkBlock;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.network.ClientboundRedstoneCircuitStatePacket;
-import com.thextrunner.praeteritum_futurum.screen.RedstoneConfigMenu;
+import com.thextrunner.praeteritum_futurum.redstone.RedstoneCircuit;
+import com.thextrunner.praeteritum_futurum.redstone.RedstoneCircuitState;
+import com.thextrunner.praeteritum_futurum.redstone.RedstoneComponent;
+import com.thextrunner.praeteritum_futurum.redstone.RedstoneSlotData;
 import com.thextrunner.praeteritum_futurum.screen.GenericModuleConfigMenu;
 import com.thextrunner.praeteritum_futurum.screen.ModMenuTypes;
+import com.thextrunner.praeteritum_futurum.screen.RedstoneConfigMenu;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.ChunkPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -36,17 +33,18 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.ticks.TickPriority;
-import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.items.SlotItemHandler;
+import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.NotNull;
-
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -72,7 +70,7 @@ import java.util.function.Consumer;
  * </ul>
  * <p>
  * Players place redstone components (dust, repeater, comparator, torch, lever, button, observer,
- * redstone block, scrap-block walls, and the custom signal source) into the 54-slot grid. The
+ * redstone block, scrap-block walls, signal source, and block detector) into the 54-slot grid. The
  * module stores these items in NBT (like a real chest) and evaluates
  * the circuit at a configurable interval when it has no timed components. Circuits containing
  * repeaters, comparators, attached torches, or observers are evaluated every game tick, and
@@ -100,6 +98,8 @@ import java.util.function.Consumer;
 public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMenuProvider {
     public static final int GRID_SIZE = RedstoneCircuit.GRID_SIZE; // 54 slots
 
+    // Shared-wall signals advance one module-grid edge per round; allow one round per slot and
+    // one extra round to observe stability. Feedback can still prevent the outputs from settling.
     private static final int MAX_BOUNDARY_SETTLE_ROUNDS = MachineFrameworkBlockEntity.GRID_SIZE + 1;
 
     public RedstoneModuleItem(Properties properties) {
@@ -136,8 +136,20 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
 
     @Override
     public void addModuleSlots(Inventory playerInventory, ItemStack moduleStack, BlockPos blockPos, Consumer<Slot> slotAdder) {
-        // Load the item inventory from NBT (like a real chest)
-        ItemStackHandler inventory = getRedstoneInventory(moduleStack, playerInventory.player.registryAccess());
+        addModuleSlots(playerInventory, moduleStack, blockPos, slotAdder, -1);
+    }
+
+    @Override
+    public void addModuleSlots(Inventory playerInventory, ItemStack moduleStack, BlockPos blockPos,
+                               Consumer<Slot> slotAdder, int moduleSlotIndex) {
+        HolderLookup.Provider registries = playerInventory.player.registryAccess();
+        MachineFrameworkBlockEntity blockEntity = playerInventory.player.level().getBlockEntity(blockPos)
+                instanceof MachineFrameworkBlockEntity machine ? machine : null;
+        ItemStackHandler inventory = blockEntity != null && moduleSlotIndex >= 0
+                ? blockEntity.getOrCreateModuleInventoryHandler(moduleSlotIndex, moduleStack, GRID_SIZE, registries,
+                        stack -> getRedstoneInventory(stack, registries),
+                        (stack, handler) -> saveRedstoneInventory(stack, handler, registries))
+                : getRedstoneInventory(moduleStack, registries);
 
         // Add slots in a 9×6 grid layout (matching double chest: 9 columns × 6 rows)
         for (int row = 0; row < RedstoneCircuit.GRID_HEIGHT; row++) {
@@ -177,25 +189,14 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
     @Override
     public void handleMenuClick(GenericModuleConfigMenu menu, int slotId, int button, ClickType clickType, Player player) {
         // All clicks use vanilla slot handling (place, remove, swap, quick-craft drag, etc.).
-        // Component configuration (toggle lever/mode, rotate, cycle delay/attachment) is handled
-        // exclusively in Config Mode via ServerboundRedstoneConfigPacket sent from the client screen.
+        // Component configuration (toggle, rotate, cycle, or edit) is handled by the client screen
+        // in Config Mode or while the configure key is held.
         menu.superClicked(slotId, button, clickType, player);
 
-        // On the server, sync the RedstoneInventory NBT from the current menu slots
-        // so the server tick (which reads from NBT) sees the latest grid layout.
-        // This ensures the server and client always agree on what's in the grid.
+        // The shared handler persists inventory changes immediately; recompute after each server click.
         if (!player.level().isClientSide()) {
-            ItemStackHandler inventory = getRedstoneInventory(menu.getModuleStack(), player.registryAccess());
-            for (int i = 0; i < GRID_SIZE; i++) {
-                if (i < menu.slots.size()) {
-                    inventory.setStackInSlot(i, menu.slots.get(i).getItem());
-                }
-            }
-            saveRedstoneInventory(menu.getModuleStack(), inventory, player.registryAccess());
-
-            // Persist the updated stack to the machine block entity
             if (player.level().getBlockEntity(menu.getBlockPos()) instanceof MachineFrameworkBlockEntity blockEntity) {
-                blockEntity.getModuleHandler().setStackInSlot(menu.getSlotIndexInMachine(), menu.getModuleStack());
+                blockEntity.markModuleSlotChanged(menu.getSlotIndexInMachine());
             }
             // Immediately propagate and send updated state to the client
             propagateAndSendState(player.level(), menu.getBlockPos());
@@ -261,19 +262,19 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
         int moduleCount = blockEntity.getModuleHandler().getSlots();
         RedstoneCircuit[] circuits = new RedstoneCircuit[moduleCount];
         ItemStack[] moduleStacks = new ItemStack[moduleCount];
-        int[] machineWorldInputs = gatherWorldInputSignals(blockEntity);
-        int[][] worldInputs = new int[moduleCount][];
+        int[][] worldCircuitInputs = new int[moduleCount][];
 
         for (int slot = 0; slot < moduleCount; slot++) {
             ItemStack stack = blockEntity.getModuleHandler().getStackInSlot(slot);
             if (stack.getItem() instanceof RedstoneModuleItem redstoneModule) {
                 circuits[slot] = redstoneModule.syncCircuitFromInventory(stack, level.registryAccess());
                 moduleStacks[slot] = stack;
-                worldInputs[slot] = machineWorldInputs;
+                worldCircuitInputs[slot] = gatherWorldCircuitInputs(blockEntity, slot);
+                updateBlockDetectorStates(level, pos, blockEntity, slot, circuits[slot]);
             }
         }
 
-        int[][] aggregateOutputs = settleMachineCircuits(circuits, worldInputs);
+        int[][] aggregateOutputs = settleMachineCircuits(circuits, worldCircuitInputs);
         for (RedstoneCircuit circuit : circuits) {
             if (circuit != null) circuit.updateObserverInputs(gameTime);
         }
@@ -319,7 +320,7 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
                     }
                 }
                 if (outputChanged) {
-                    aggregateOutputs = settleMachineCircuits(circuits, worldInputs);
+                    aggregateOutputs = settleMachineCircuits(circuits, worldCircuitInputs);
                     for (RedstoneCircuit circuit : circuits) {
                         if (circuit != null) {
                             circuit.updateObserverInputs(gameTime);
@@ -360,7 +361,7 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
             }
         }
 
-        publishIoModuleSignals(blockEntity, aggregateOutputs);
+        publishIoModuleSignals(blockEntity, circuits);
 
         boolean hasPendingTick = false;
         for (RedstoneCircuit circuit : circuits) {
@@ -415,53 +416,184 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
         return hasTurnOffTransition ? TickPriority.VERY_HIGH : TickPriority.HIGH;
     }
 
-    private static int[][] settleMachineCircuits(RedstoneCircuit[] circuits, int[][] worldInputs) {
+    /**
+     * Recalculates each circuit from the previous round's shared-wall outputs, then compares the
+     * weak and strong outputs for stability. If feedback keeps them changing through the safety
+     * limit, returns the outputs from the final bounded pass.
+     */
+    private static int[][] settleMachineCircuits(RedstoneCircuit[] circuits, int[][] worldCircuitInputs) {
         int[][][] boundaryOutputs = readBoundaryWallOutputs(circuits);
+        int[][][] boundaryStrongOutputs = readBoundaryStrongWallOutputs(circuits);
         int[][] aggregateOutputs = new int[circuits.length][];
         for (int round = 0; round < MAX_BOUNDARY_SETTLE_ROUNDS; round++) {
             for (int slot = 0; slot < circuits.length; slot++) {
                 RedstoneCircuit circuit = circuits[slot];
                 if (circuit == null) continue;
                 int[][] boundaryInputs = gatherSharedWallInputs(slot, boundaryOutputs);
-                aggregateOutputs[slot] = circuit.propagateSignals(worldInputs[slot], boundaryInputs, round == 0);
+                int[][] boundaryStrongInputs = gatherSharedWallInputs(slot, boundaryStrongOutputs);
+                aggregateOutputs[slot] = circuit.propagateSignals(
+                        worldCircuitInputs[slot], boundaryInputs, boundaryStrongInputs, round == 0);
             }
 
             int[][][] nextBoundaryOutputs = readBoundaryWallOutputs(circuits);
-            boolean settled = Objects.deepEquals(boundaryOutputs, nextBoundaryOutputs);
+            int[][][] nextBoundaryStrongOutputs = readBoundaryStrongWallOutputs(circuits);
+            boolean settled = Objects.deepEquals(boundaryOutputs, nextBoundaryOutputs) &&
+                    Objects.deepEquals(boundaryStrongOutputs, nextBoundaryStrongOutputs);
             boundaryOutputs = nextBoundaryOutputs;
+            boundaryStrongOutputs = nextBoundaryStrongOutputs;
             if (settled) break;
         }
         return aggregateOutputs;
     }
 
-    private static int[] gatherWorldInputSignals(MachineFrameworkBlockEntity blockEntity) {
-        int strongestInput = blockEntity.getRedstoneInputSignal();
-        // The basic I/O module is a shared bus: the strongest enabled face input is
-        // available to every circuit edge. Edge-specific routing can be added later.
-        return new int[]{strongestInput, strongestInput, strongestInput, strongestInput};
+    private static int[] gatherWorldCircuitInputs(MachineFrameworkBlockEntity blockEntity, int redstoneModuleSlot) {
+        int[] inputs = new int[4];
+        for (GridDirection direction : GridDirection.VALUES) {
+            int ioModuleSlot = BaseModuleItem.getAdjacentSlotIndex(redstoneModuleSlot, direction);
+            if (ioModuleSlot < 0) continue;
+
+            ItemStack ioStack = blockEntity.getModuleHandler().getStackInSlot(ioModuleSlot);
+            if (!(ioStack.getItem() instanceof IoModuleItem)) continue;
+
+            Direction circuitEdge = switch (direction) {
+                case UP -> Direction.NORTH;
+                case DOWN -> Direction.SOUTH;
+                case LEFT -> Direction.WEST;
+                case RIGHT -> Direction.EAST;
+            };
+            int edgeIndex = RedstoneCircuit.getBoundarySideIndex(circuitEdge);
+            int signal = blockEntity.getStrongRedstoneInputSignal(ioModuleSlot);
+            inputs[edgeIndex] = Math.max(inputs[edgeIndex], signal);
+        }
+        return inputs;
     }
 
+    private static void updateBlockDetectorStates(Level level, BlockPos machinePos,
+                                                  MachineFrameworkBlockEntity blockEntity,
+                                                  int redstoneModuleSlot, RedstoneCircuit circuit) {
+        var machineState = blockEntity.getBlockState();
+        Direction machineFacing = machineState.hasProperty(MachineFrameworkBlock.FACING)
+                ? machineState.getValue(MachineFrameworkBlock.FACING)
+                : Direction.NORTH;
+
+        for (int detectorSlot = 0; detectorSlot < RedstoneCircuit.GRID_SIZE; detectorSlot++) {
+            RedstoneSlotData detector = circuit.getSlotData(detectorSlot);
+            if (detector == null || detector.type != RedstoneComponent.BLOCK_DETECTOR) continue;
+
+            ResourceLocation targetId = ResourceLocation.tryParse(detector.blockDetectorTarget);
+            Block targetBlock = targetId == null
+                    ? Blocks.AIR
+                    : BuiltInRegistries.BLOCK.getOptional(targetId).orElse(Blocks.AIR);
+            boolean powered = false;
+            if (targetBlock != Blocks.AIR) {
+                List<Direction> adjacentIoEdges = new ArrayList<>(2);
+                for (Direction circuitEdge : RedstoneCircuit.getBlockDetectorBoundaryDirections(detectorSlot)) {
+                    int ioSlot = BaseModuleItem.getAdjacentSlotIndex(redstoneModuleSlot,
+                            getGridDirectionForCircuitEdge(circuitEdge));
+                    if (ioSlot < 0) continue;
+                    ItemStack ioStack = blockEntity.getModuleHandler().getStackInSlot(ioSlot);
+                    if (ioStack.getItem() instanceof IoModuleItem) {
+                        adjacentIoEdges.add(circuitEdge);
+                    }
+                }
+
+                List<Direction> sensingEdges = new ArrayList<>(2);
+                if (adjacentIoEdges.size() == 1 ||
+                        detector.blockDetectorSensingSide == RedstoneCircuit.BLOCK_DETECTOR_SIDE_LEGACY_AUTO) {
+                    sensingEdges.addAll(adjacentIoEdges);
+                } else if (detector.blockDetectorSensingSide >= 0) {
+                    Direction selectedEdge = RedstoneCircuit.getBlockDetectorSideDirection(
+                            detector.blockDetectorSensingSide);
+                    if (adjacentIoEdges.contains(selectedEdge)) {
+                        sensingEdges.add(selectedEdge);
+                    }
+                }
+
+                for (Direction circuitEdge : sensingEdges) {
+                    int ioSlot = BaseModuleItem.getAdjacentSlotIndex(redstoneModuleSlot,
+                            getGridDirectionForCircuitEdge(circuitEdge));
+                    ItemStack ioStack = blockEntity.getModuleHandler().getStackInSlot(ioSlot);
+                    if (!(ioStack.getItem() instanceof IoModuleItem ioModule)) continue;
+
+                    for (Map.Entry<RelativeSide, IoModuleItem.FaceMode> face : ioModule.getFaceModes(ioStack).entrySet()) {
+                        if (face.getValue() != IoModuleItem.FaceMode.INPUT &&
+                                face.getValue() != IoModuleItem.FaceMode.OPEN) continue;
+                        BlockPos observedPos = machinePos.relative(face.getKey().toWorldDirection(machineFacing));
+                        if (level.hasChunkAt(observedPos) && level.getBlockState(observedPos).is(targetBlock)) {
+                            powered = true;
+                            break;
+                        }
+                    }
+                    if (powered) break;
+                }
+            }
+            circuit.setBlockDetectorPowered(detectorSlot, powered);
+        }
+    }
+
+    private static GridDirection getGridDirectionForCircuitEdge(Direction circuitEdge) {
+        return switch (circuitEdge) {
+            case NORTH -> GridDirection.UP;
+            case EAST -> GridDirection.RIGHT;
+            case SOUTH -> GridDirection.DOWN;
+            case WEST -> GridDirection.LEFT;
+            default -> throw new IllegalArgumentException("Not a horizontal circuit edge: " + circuitEdge);
+        };
+    }
+
+    /**
+     * Publishes strong boundary outputs to adjacent IO faces in OUTPUT or OPEN mode. A face's
+     * output is suppressed when its own strong input is at least as strong, and all face channels
+     * are rewritten so outputs that disappeared are cleared.
+     */
     private static void publishIoModuleSignals(MachineFrameworkBlockEntity blockEntity,
-                                               int[][] aggregateOutputs) {
-        int strongestOutput = 0;
-        for (int[] moduleOutputs : aggregateOutputs) {
-            if (moduleOutputs == null) continue;
-            for (int output : moduleOutputs) {
-                strongestOutput = Math.max(strongestOutput, output);
+                                               RedstoneCircuit[] circuits) {
+        int moduleCount = blockEntity.getModuleHandler().getSlots();
+        int[][] ioOutputs = new int[moduleCount][RelativeSide.values().length];
+
+        for (int redstoneSlot = 0; redstoneSlot < moduleCount; redstoneSlot++) {
+            RedstoneCircuit circuit = circuits[redstoneSlot];
+            if (circuit == null) continue;
+
+            for (GridDirection direction : GridDirection.VALUES) {
+                int ioSlot = BaseModuleItem.getAdjacentSlotIndex(redstoneSlot, direction);
+                if (ioSlot < 0 || !(blockEntity.getModuleHandler().getStackInSlot(ioSlot).getItem()
+                        instanceof IoModuleItem ioModule)) {
+                    continue;
+                }
+
+                Direction circuitEdge = switch (direction) {
+                    case UP -> Direction.NORTH;
+                    case DOWN -> Direction.SOUTH;
+                    case LEFT -> Direction.WEST;
+                    case RIGHT -> Direction.EAST;
+                };
+                int edgeSignal = 0;
+                for (int position = 0; position < RedstoneCircuit.getBoundaryEdgeLength(circuitEdge); position++) {
+                    edgeSignal = Math.max(edgeSignal, circuit.getBoundaryStrongWallOutput(circuitEdge, position));
+                }
+                if (edgeSignal <= 0) continue;
+
+                ItemStack ioStack = blockEntity.getModuleHandler().getStackInSlot(ioSlot);
+                Map<RelativeSide, IoModuleItem.FaceMode> faceModes = ioModule.getFaceModes(ioStack);
+                for (RelativeSide side : RelativeSide.values()) {
+                    IoModuleItem.FaceMode mode = faceModes.getOrDefault(side, IoModuleItem.FaceMode.DISABLED);
+                    if (mode != IoModuleItem.FaceMode.OUTPUT && mode != IoModuleItem.FaceMode.OPEN) continue;
+                    // Suppress an output no stronger than this face's own input, without blocking
+                    // sibling faces or stronger circuit output through this same face.
+                    if (edgeSignal <= blockEntity.getStrongRedstoneInputSignal(ioSlot, side)) continue;
+
+                    int channel = IoModuleItem.getRedstoneSignalChannel(side);
+                    ioOutputs[ioSlot][channel] = Math.max(ioOutputs[ioSlot][channel], edgeSignal);
+                }
             }
         }
 
-        for (int slot = 0; slot < blockEntity.getModuleHandler().getSlots(); slot++) {
-            ItemStack stack = blockEntity.getModuleHandler().getStackInSlot(slot);
-            if (!(stack.getItem() instanceof IoModuleItem ioModule)) continue;
-
-            Map<RelativeSide, IoModuleItem.FaceMode> faceModes = ioModule.getFaceModes(stack);
+        for (int slot = 0; slot < moduleCount; slot++) {
+            if (!(blockEntity.getModuleHandler().getStackInSlot(slot).getItem() instanceof IoModuleItem)) continue;
             for (RelativeSide side : RelativeSide.values()) {
-                IoModuleItem.FaceMode mode = faceModes.getOrDefault(side, IoModuleItem.FaceMode.DISABLED);
-                int signal = mode == IoModuleItem.FaceMode.OUTPUT || mode == IoModuleItem.FaceMode.OPEN
-                        ? strongestOutput
-                        : 0;
-                blockEntity.setModuleData(slot, IoModuleItem.getRedstoneSignalChannel(side), signal);
+                int channel = IoModuleItem.getRedstoneSignalChannel(side);
+                blockEntity.setModuleData(slot, channel, ioOutputs[slot][channel]);
             }
         }
     }
@@ -496,6 +628,14 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
     }
 
     private static int[][][] readBoundaryWallOutputs(RedstoneCircuit[] circuits) {
+        return readBoundaryWallOutputs(circuits, false);
+    }
+
+    private static int[][][] readBoundaryStrongWallOutputs(RedstoneCircuit[] circuits) {
+        return readBoundaryWallOutputs(circuits, true);
+    }
+
+    private static int[][][] readBoundaryWallOutputs(RedstoneCircuit[] circuits, boolean strongOnly) {
         int[][][] outputs = new int[circuits.length][][];
         Direction[] directions = {Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST};
         for (int slot = 0; slot < circuits.length; slot++) {
@@ -508,7 +648,9 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
                 int edgeLength = RedstoneCircuit.getBoundaryEdgeLength(direction);
                 outputs[slot][side] = new int[edgeLength];
                 for (int position = 0; position < edgeLength; position++) {
-                    outputs[slot][side][position] = circuit.getBoundaryWallOutput(direction, position);
+                    outputs[slot][side][position] = strongOnly
+                            ? circuit.getBoundaryStrongWallOutput(direction, position)
+                            : circuit.getBoundaryWallOutput(direction, position);
                 }
             }
         }
@@ -666,6 +808,7 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
                  "bamboo_button", "crimson_button", "warped_button" -> RedstoneComponent.BUTTON;
             case "observer" -> RedstoneComponent.OBSERVER;
             case "signal_source" -> RedstoneComponent.SIGNAL_SOURCE;
+            case "block_detector" -> RedstoneComponent.BLOCK_DETECTOR;
             case "redstone_block" -> RedstoneComponent.REDSTONE_BLOCK;
             case "scrap_block" -> RedstoneComponent.WALL;
             default -> null;
@@ -681,25 +824,6 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
         };
     }
 
-    /**
-     * Creates a vanilla item stack for a redstone component.
-     */
-    private ItemStack getComponentItemStack(RedstoneComponent component) {
-        Item item = switch (component) {
-            case WIRE -> Items.REDSTONE;
-            case REPEATER -> Items.REPEATER;
-            case COMPARATOR -> Items.COMPARATOR;
-            case TORCH -> Items.REDSTONE_TORCH;
-            case LEVER -> Items.LEVER;
-            case REDSTONE_BLOCK -> Items.REDSTONE_BLOCK;
-            case WALL -> ModItems.SCRAP_BLOCK_ITEM.get();
-            case BUTTON -> Items.STONE_BUTTON;
-            case OBSERVER -> Items.OBSERVER;
-            case SIGNAL_SOURCE -> ModItems.SIGNAL_SOURCE.get();
-        };
-        return new ItemStack(item);
-    }
-
     @Override
     public void appendHoverText(@NotNull ItemStack stack, @NotNull TooltipContext context, @NotNull List<Component> tooltipComponents, @NotNull TooltipFlag tooltipFlag) {
         if (context.registries() != null) {
@@ -709,9 +833,9 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
                 if (!inventory.getStackInSlot(i).isEmpty()) componentCount++;
             }
 
-            tooltipComponents.add(Component.literal("Circuit: ").withStyle(ChatFormatting.GRAY)
-                    .append(Component.literal(componentCount + " / " + GRID_SIZE + " slots").withStyle(
-                            componentCount > 0 ? ChatFormatting.GREEN : ChatFormatting.RED)));
+            tooltipComponents.add(Component.translatable("tooltip.praeteritum_futurum.redstone.circuit_slots",
+                    componentCount, GRID_SIZE).withStyle(
+                    componentCount > 0 ? ChatFormatting.GREEN : ChatFormatting.RED));
         }
         super.appendHoverText(stack, context, tooltipComponents, tooltipFlag);
     }

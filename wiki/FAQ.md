@@ -33,21 +33,25 @@ Each direction button (U/D/L/R) cycles through modes: DISABLED, INPUT, OUTPUT...
 
 ### How do blueprints work?
 
-Blueprints are crafted from paper and refined scrap. Shift-right-click a machine to copy its configuration, then right-click an empty machine you can modify to paste it. In Survival, pasting consumes the required clean modules and every component item stored inside copied Redstone Modules. Hold Shift while hovering over the Blueprint in your inventory to see missing materials. Creative pasting is free. Circuit layouts and durable settings are copied, but active pulses and pending timing transitions are cleared.
+Blueprints are crafted from paper and refined scrap. Shift-right-click a machine to copy its configuration, then right-click an empty machine you can modify to paste it. In Survival, pasting consumes the required **clean** modules and every component item stored inside copied Redstone Modules. Hold Shift while hovering over the Blueprint in your inventory to see missing materials. Creative pasting is free. Circuit layouts and durable settings are copied, but active pulses and pending timing transitions are cleared.
 
 Place a configured module or Blueprint alone in any crafting grid to clear its saved data. Cleaning a Redstone Module returns its components to your inventory and drops any overflow nearby.
 
 ### What is the Public/Private toggle?
 
-The Public/Private toggle prevents other players from using or modifying your machine on multiplayer. Set it to Private for anti-grief protection.
+The Public/Private setting is a work in progress. Visitors can open a private machine and use its operational storage and processing slots, but only its owner or a server operator can change configuration, install or remove modules, or toggle the setting. Processing and configured I/O continue while private. This is not complete world protection: Yool pickup and Blueprint pasting have separate owner/operator checks, Block Manipulators collect only public machines, and pistons can still move private machines. The privacy feature is still being developed, so its interaction rules may evolve. See [[Modules]] for details and share feedback through the linked GitHub Issues page.
+
+### Can pistons move the Machine Framework?
+
+Yes. The Machine Framework is the only block entity this mod adds piston-movement support for. Its modules, stored items, and configuration are preserved during supported pushes and sticky retractions. If a required position is unavailable, or a move would also move another block entity, the move is aborted before it begins. Other blocks keep their own piston behavior.
 
 ### How do IO modules work?
 
-I/O Modules connect your machine to external chests and hoppers. Place an I/O Module next to an Inventory Module, then configure its faces to point at the external block. Items transfer automatically at the configured tick rate. The same face settings control redstone: INPUT reads world power, OUTPUT exposes the machine's circuit output as weak power, OPEN does both, and DISABLED does neither. See [[Redstone]] for the shared input bus and circuit details.
+I/O Modules connect your machine to external chests and hoppers. Place an I/O Module next to an Inventory Module, then configure its faces to point at the external block. Items transfer automatically at the configured tick rate. The same face settings control redstone: INPUT reads world power, OUTPUT exposes the machine's circuit output as weak power, OPEN does both, and DISABLED does neither. See [[Redstone]] for circuit input routing and other details.
 
 ### How do I use the Redstone Module?
 
-Place redstone components in its 9-by-6 grid, then turn on Config Mode to configure them without moving the items. The [Redstone guide](Redstone) explains controls, component timing, module control, I/O behavior, and known limits.
+Place redstone components in its 9-by-6 grid, then hold the rebindable Configure Redstone Component key (Left Alt by default) while clicking to configure them without moving the items. You can also click the small status-light button in the upper-right of the title row to keep Config Mode on. The [Redstone guide](Redstone) explains controls, component timing, module control, I/O behavior, and known limits.
 
 ## Modules
 
@@ -57,11 +61,11 @@ See [[Modules]] for a complete list of all processing, logistics, and special mo
 
 ### Can I create custom modules?
 
-Yes. The mod has a public API for third-party modders. See the [Module API Guide](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/MODULE-API-GUIDE.md) for instructions.
+Yes. The mod has an experimental, unsettled API for third-party modders, with no backward-compatibility guarantee yet. See the [Module API Guide](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/MODULE-API-GUIDE.md) for details.
 
 ### What modules are planned?
 
-Check the [Module Roadmap](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/MODULE-IDEAS.md) for upcoming modules and future features.
+There is no fixed public release roadmap. Check [GitHub Issues](https://github.com/TheXTrunner/praeteritum_futurum/issues) for proposed features and current work.
 
 ## Exploration
 
@@ -77,15 +81,7 @@ Salvage blocks spawn in Ruined Outposts. Mine them with a pickaxe to get Salvage
 
 ### Can I change how the mod works?
 
-Yes, the mod has several config options:
-
-- **Yool rotation toggle** - enable or disable Yool wrench rotation behavior
-- **IO transfer tick rate** - adjust how frequently IO modules transfer items
-- **Anvil max repair cost** - override the "Too Expensive" limit for the Anvil module (0 = no limit)
-- **Debug logging** - enable verbose console logging for troubleshooting
-- **Structure spawn rate** - control how often Ruined Outposts appear, note that this setting only works on world creation, not in already created worlds.
-
-Find the config file in your `config/` folder after first launch.
+Yes. Mod settings are stored in `config/praeteritum_futurum-common.toml` after the first launch. The file groups settings for machine behavior, loot, and world generation, with descriptions beside the options. Note that the Ruined Outpost spawn-rate setting only affects newly created worlds.
 
 ## Tips
 

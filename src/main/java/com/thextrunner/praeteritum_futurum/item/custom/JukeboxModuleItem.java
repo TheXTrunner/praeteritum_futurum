@@ -57,7 +57,7 @@ import java.util.*;
  * <p>
  * QUEUE mode: plays discs in strict playlist order, looping when finished.
  * SHUFFLE mode: plays discs in random order, no repeats until all are played, then reshuffles.
- * DISABLED: no auto-load; the module only plays discs manually placed in its slot.
+ * DISABLED: no autoload; the module only plays discs manually placed in its slot.
  * <p>
  * The module acts as an innate filter: only music discs can be inserted.
  * Music disc detection uses the {@code c:music_discs} Common Tags tag
@@ -240,11 +240,6 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
         putConfigTag(stack, cfg);
     }
 
-    /** Resets both direction and mode (called when playlist should restart). */
-    private void resetPlaylist(ItemStack stack) {
-        // Mode change resets playlist position — handled in processModule via channel 2
-    }
-
     @Nullable
     private CompoundTag getConfigTag(ItemStack stack) {
         CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
@@ -280,11 +275,6 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
     /* ==================================================================== */
 
     @Override
-    public boolean opensInlineOverlay() {
-        return true;
-    }
-
-    @Override
     public boolean shouldHideSlot(int configuringSlotIndex, int targetSlotIndex) {
         // Don't hide the center slot — the disc is a real item that should be interactable
         int row = configuringSlotIndex / MachineFrameworkBlockEntity.GRID_WIDTH;
@@ -306,12 +296,8 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
     @Override
     public boolean isInsideOverlay(double mx, double my, int slotX, int slotY) {
         // Direction buttons + close button — NOT the center slot (disc is a real item)
-        boolean up    = isWithinBounds(mx, my, slotX, slotY - 18, 16, 16);
-        boolean down  = isWithinBounds(mx, my, slotX, slotY + 18, 16, 16);
-        boolean left  = isWithinBounds(mx, my, slotX - 18, slotY, 16, 16);
-        boolean right = isWithinBounds(mx, my, slotX + 18, slotY, 16, 16);
         boolean close = isWithinBounds(mx, my, slotX - 18, slotY - 18, 16, 16);
-        return up || down || left || right || close;
+        return isAnyDirectionButtonAt(mx, my, slotX, slotY) || close;
     }
 
 
@@ -455,7 +441,8 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
                                                    ItemStack stack, MachineFrameworkBlockEntity blockEntity,
                                                    int slotIndex) {
         if (isCloseButton(mouseX, mouseY, slotX, slotY)) {
-            return List.of(Component.literal("Close configuration").withStyle(ChatFormatting.RED));
+            return List.of(Component.translatable("tooltip.praeteritum_futurum.close_configuration")
+                    .withStyle(ChatFormatting.RED));
         }
 
         GridDirection direction = getClickedDirection(slotX, slotY, mouseX, mouseY, slotIndex);
@@ -464,29 +451,31 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
         boolean compatible = isAdjacentModuleAllowed(getAdjacentModuleType(blockEntity, slotIndex, direction));
         if (!compatible) {
             return List.of(
-                    Component.literal(direction.name() + " connection").withStyle(ChatFormatting.AQUA),
-                    Component.literal("Requires an adjacent I/O module").withStyle(ChatFormatting.RED)
+                    Component.translatable("tooltip.praeteritum_futurum.grid_direction_connection",
+                            gridDirectionName(direction)).withStyle(ChatFormatting.AQUA),
+                    Component.translatable("tooltip.praeteritum_futurum.requires_adjacent_io_module")
+                            .withStyle(ChatFormatting.RED)
             );
         }
 
         GridDirection configuredDirection = getConfigDirection(stack);
         boolean selected = configuredDirection == direction;
         JukeboxMode mode = selected ? getMode(stack) : JukeboxMode.DISABLED;
-        String description = switch (mode) {
-            case DISABLED -> "Automatic playlist loading is off; manually inserted discs can still play.";
-            case QUEUE -> "Play discs in playlist order, then loop back to the start.";
-            case SHUFFLE -> "Play every playlist disc in a shuffled order before reshuffling.";
-        };
+        String modeKey = "module.praeteritum_futurum.jukebox_module.mode." +
+                mode.name().toLowerCase(java.util.Locale.ROOT);
 
         List<Component> lines = new ArrayList<>();
-        lines.add(Component.literal(direction.name() + " I/O connection").withStyle(ChatFormatting.AQUA));
-        lines.add(tooltipValue("Selection: ", selected ? "Selected" : "Not selected",
+        lines.add(Component.translatable("tooltip.praeteritum_futurum.grid_direction_io_connection",
+                gridDirectionName(direction)).withStyle(ChatFormatting.AQUA));
+        lines.add(tooltipValue("tooltip.praeteritum_futurum.label.selection",
+                Component.translatable(selected ? "tooltip.praeteritum_futurum.selected"
+                        : "tooltip.praeteritum_futurum.not_selected"),
                 selected ? 0xFF33CC66 : 0xFF888888));
-        lines.add(tooltipValue("Playlist mode: ", mode.name(), mode.getColor()));
-        lines.add(Component.literal(description).withStyle(ChatFormatting.GRAY));
-        lines.add(tooltipHint(selected
-                ? "Click to cycle mode; Shift-click to cycle backward"
-                : "Click to select this connection"));
+        lines.add(tooltipValue("tooltip.praeteritum_futurum.label.playlist_mode",
+                Component.translatable(modeKey), mode.getColor()));
+        lines.add(Component.translatable(modeKey + ".description").withStyle(ChatFormatting.GRAY));
+        lines.add(tooltipHint(selected ? "tooltip.praeteritum_futurum.jukebox.cycle_mode_hint"
+                : "tooltip.praeteritum_futurum.jukebox.select_connection_hint"));
         return lines;
     }
 
@@ -711,7 +700,7 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
                     // slot in the inventory, and calling loadNextDisc on the same tick would
                     // immediately re-extract it (since loadNextDisc scans from the current
                     // playlist position, which may point to the slot we just filled).
-                    // Instead, let the next tick's CASE 2 (no disc in slot) auto-load handle
+                    // Instead, let the next tick's CASE 2 (no disc in slot) autoload handle
                     // finding the next disc naturally, with a fresh playlist build.
                     inv.setStackInSlot(slotIndex, ItemStack.EMPTY);
                     be.setModuleData(slotIndex, 4, 0); // clear stalled
@@ -799,7 +788,7 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
                                 PraeteritumFuturumMod.LOGGER.info(LOG_PREFIX + " SONG FINISH: only disc in inventory, REPLAY");
                             }
                             // Keep playlistPos at 0 — the disc is back in the inventory,
-                            // so the next tick's CASE 2 (no disc in slot) will auto-load it again
+                            // so the next tick's CASE 2 (no disc in slot) will autoload it again
                             be.setModuleData(slotIndex, 2, 0);
                             be.setModuleData(slotIndex, 3, 1);
                         } else {
@@ -841,7 +830,7 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
 
             if (!canAutoLoad) return;
 
-            // Auto-load next disc
+            // Autoload next disc
             int playlistPos = be.getModuleData(slotIndex, 2);
             List<PlaylistPosition> playlist = buildPlaylist(level, pos, be, slotIndex, moduleStack);
             if (playlist.isEmpty()) return;
@@ -933,7 +922,6 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
     /**
      * Finds and loads the next disc from the playlist.
      * QUEUE: sequential from startPos. SHUFFLE: random order, no repeats until all played.
-     *
      * Shuffle state is stored in moduleData channels:
      * - Channel 2: current playlist position (for QUEUE) or current shuffle index (for SHUFFLE)
      * - Channel 3: playlist size

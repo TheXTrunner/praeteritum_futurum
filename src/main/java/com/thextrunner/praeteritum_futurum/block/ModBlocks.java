@@ -71,6 +71,7 @@ public class ModBlocks {
                             BlockBehaviour.Properties.of()
                                     .mapColor(MapColor.METAL)
                                     .destroyTime(3.5f)
+                                    .isRedstoneConductor((state, level, pos) -> false)
                                     .requiresCorrectToolForDrops()
                     )
             );

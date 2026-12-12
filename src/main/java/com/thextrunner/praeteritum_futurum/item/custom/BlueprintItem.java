@@ -1,6 +1,7 @@
 package com.thextrunner.praeteritum_futurum.item.custom;
 
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
@@ -122,26 +123,30 @@ public class BlueprintItem extends Item {
         }
 
         if (moduleCount == 0) {
-            player.displayClientMessage(Component.literal("§cCannot copy: Targeted machine framework is empty!"), true);
+            player.displayClientMessage(Component.translatable("message.praeteritum_futurum.blueprint.empty_machine")
+                    .withStyle(ChatFormatting.RED), true);
             return;
         }
 
         CustomData.update(DataComponents.CUSTOM_DATA, blueprint, tag -> tag.put(BLUEPRINT_LAYOUT_KEY, slotList));
 
         player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.UI_CARTOGRAPHY_TABLE_TAKE_RESULT, SoundSource.PLAYERS, 0.8F, 1.2F);
-        player.displayClientMessage(Component.literal("§aBlueprint copied! Recorded " + moduleCount + " modules."), true);
+        player.displayClientMessage(Component.translatable("message.praeteritum_futurum.blueprint.copied", moduleCount)
+                .withStyle(ChatFormatting.GREEN), true);
     }
 
     private void pasteBlueprintToMachine(MachineFrameworkBlockEntity machine, ItemStack blueprint, Player player) {
         // Check ownership — only the owner (or ops) can paste blueprints on a private machine
         if (!machine.canModify(player)) {
-            player.displayClientMessage(Component.literal("§cThis machine is locked! Only the owner can apply blueprints."), true);
+            player.displayClientMessage(Component.translatable("message.praeteritum_futurum.blueprint.machine_locked")
+                    .withStyle(ChatFormatting.RED), true);
             return;
         }
 
         CustomData customData = blueprint.get(DataComponents.CUSTOM_DATA);
         if (customData == null || !customData.copyTag().contains(BLUEPRINT_LAYOUT_KEY, Tag.TAG_LIST)) {
-            player.displayClientMessage(Component.literal("§cBlueprint is blank! Shift + Right-Click a configured machine first."), true);
+            player.displayClientMessage(Component.translatable("message.praeteritum_futurum.blueprint.blank")
+                    .withStyle(ChatFormatting.RED), true);
             return;
         }
 
@@ -154,7 +159,8 @@ public class BlueprintItem extends Item {
         }
 
         if (hasModulesInstalled) {
-            player.displayClientMessage(Component.literal("§cTarget Machine Framework must be empty to apply a blueprint!"), true);
+            player.displayClientMessage(Component.translatable("message.praeteritum_futurum.blueprint.target_not_empty")
+                    .withStyle(ChatFormatting.RED), true);
             return;
         }
 
@@ -163,7 +169,8 @@ public class BlueprintItem extends Item {
 
         MaterialRequirements requirements = getMaterialRequirements(slotList, player.registryAccess());
         if (requirements == null) {
-            player.displayClientMessage(Component.literal("§cBlueprint data is invalid and cannot be applied."), true);
+            player.displayClientMessage(Component.translatable("message.praeteritum_futurum.blueprint.invalid")
+                    .withStyle(ChatFormatting.RED), true);
             return;
         }
 
@@ -171,7 +178,9 @@ public class BlueprintItem extends Item {
             Map<Item, Integer> missing = getMissingMaterials(requirements,
                     countItemsInInventory(player), countCleanModulesInInventory(player));
             if (!missing.isEmpty()) {
-                player.displayClientMessage(Component.literal("§cMissing materials: " + formatMaterials(missing)), true);
+                player.displayClientMessage(Component.translatable("message.praeteritum_futurum.blueprint.missing_materials")
+                        .append(Component.literal(" ")).append(formatMaterials(missing))
+                        .withStyle(ChatFormatting.RED), true);
                 return;
             }
         }
@@ -212,7 +221,8 @@ public class BlueprintItem extends Item {
         }
 
         player.level().playSound(null, machine.getBlockPos(), SoundEvents.ITEM_FRAME_ADD_ITEM, SoundSource.BLOCKS, 0.8F, 1.1F);
-        player.displayClientMessage(Component.literal("§aBlueprint applied successfully!"), true);
+        player.displayClientMessage(Component.translatable("message.praeteritum_futurum.blueprint.applied")
+                .withStyle(ChatFormatting.GREEN), true);
     }
 
     public static MaterialRequirements getMaterialRequirements(ListTag slotList, HolderLookup.Provider registries) {
@@ -313,11 +323,18 @@ public class BlueprintItem extends Item {
         return customData == null || customData.copyTag().isEmpty();
     }
 
-    private static String formatMaterials(Map<Item, Integer> materials) {
-        return materials.entrySet().stream()
-                .map(entry -> entry.getValue() + "x " + new ItemStack(entry.getKey()).getHoverName().getString())
-                .sorted()
-                .collect(java.util.stream.Collectors.joining(", "));
+    private static Component formatMaterials(Map<Item, Integer> materials) {
+        var formatted = Component.empty();
+        boolean first = true;
+        for (Map.Entry<Item, Integer> entry : materials.entrySet().stream()
+                .sorted(java.util.Comparator.comparing(entry -> entry.getKey().getDescriptionId()))
+                .toList()) {
+            if (!first) formatted.append(", ");
+            formatted.append(Component.translatable("message.praeteritum_futurum.blueprint.material_entry",
+                    entry.getValue(), new ItemStack(entry.getKey()).getHoverName()));
+            first = false;
+        }
+        return formatted;
     }
 
     @Override
@@ -329,22 +346,28 @@ public class BlueprintItem extends Item {
                     ? null : getMaterialRequirements(slotList, context.registries());
 
             if (requirements == null) {
-                tooltipComponents.add(Component.literal("§cInvalid blueprint data"));
+                tooltipComponents.add(Component.translatable("tooltip.praeteritum_futurum.blueprint.invalid_data")
+                        .withStyle(ChatFormatting.RED));
             } else {
                 int moduleCount = requirements.modules().values().stream().mapToInt(Integer::intValue).sum();
                 int componentCount = requirements.components().values().stream().mapToInt(Integer::intValue).sum();
-                tooltipComponents.add(Component.literal("§7Stores " + moduleCount + " modules and "
-                        + componentCount + " redstone components."));
-                tooltipComponents.add(Component.literal("§8Hold Shift to see missing materials."));
-                tooltipComponents.add(Component.literal("§8Right-click a machine to apply."));
+                tooltipComponents.add(Component.translatable("tooltip.praeteritum_futurum.blueprint.summary",
+                        moduleCount, componentCount).withStyle(ChatFormatting.GRAY));
+                tooltipComponents.add(Component.translatable("tooltip.praeteritum_futurum.blueprint.shift_missing")
+                        .withStyle(ChatFormatting.DARK_GRAY));
+                tooltipComponents.add(Component.translatable("tooltip.praeteritum_futurum.blueprint.right_click_apply")
+                        .withStyle(ChatFormatting.DARK_GRAY));
             }
             if (FMLEnvironment.dist == Dist.CLIENT) {
                 BlueprintTooltipHelper.appendMissingMaterials(requirements, tooltipComponents);
             }
-            tooltipComponents.add(Component.literal("§8Use in crafting table to reset."));
+            tooltipComponents.add(Component.translatable("tooltip.praeteritum_futurum.blueprint.reset_recipe")
+                    .withStyle(ChatFormatting.DARK_GRAY));
         } else {
-            tooltipComponents.add(Component.literal("§7Status: §cEmpty"));
-            tooltipComponents.add(Component.literal("§8Shift + Right-Click a machine to copy."));
+            tooltipComponents.add(Component.translatable("tooltip.praeteritum_futurum.blueprint.empty_status")
+                    .withStyle(ChatFormatting.GRAY));
+            tooltipComponents.add(Component.translatable("tooltip.praeteritum_futurum.blueprint.shift_copy")
+                    .withStyle(ChatFormatting.DARK_GRAY));
         }
 
         super.appendHoverText(stack, context, tooltipComponents, tooltipFlag);

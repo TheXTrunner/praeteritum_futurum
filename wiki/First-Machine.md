@@ -89,7 +89,7 @@ The Machine Framework has 27 slots arranged like a chest inventory (9x3). You ca
 
 To connect your machine to external chests or hoppers, use **I/O Modules**. They transfer items between the machine's internal inventory and the outside world. Their face modes also control redstone input and output.
 
-Place an I/O Module in the grid next to an Inventory Module. When you configure it, you will see 6 buttons representing the machine's faces: Up, Down, Left, Right, Front, and Back. For item transfer, set the face beside a chest to INPUT to pull items from it, or OUTPUT to push items into it. For redstone, INPUT reads world power, OUTPUT exposes circuit power as weak redstone, OPEN allows both directions, and DISABLED blocks transfer. The [Redstone guide](Redstone) explains how world input is shared across the circuit grid.
+Place an I/O Module in the grid next to an Inventory Module. When you configure it, you will see 6 buttons representing the machine's faces: Up, Down, Left, Right, Front, and Back. For item transfer, set the face beside a chest to INPUT to pull items from it, or OUTPUT to push items into it. For redstone, INPUT reads world power, OUTPUT exposes circuit power as weak redstone, OPEN allows both directions, and DISABLED blocks transfer. The [Redstone guide](Redstone) explains how an I/O Module directly beside a Redstone Module routes world input to the matching circuit edge, while the machine-wide strongest input controls modules.
 
 ## Next Steps
 
@@ -105,5 +105,5 @@ Once you're comfortable with this basic setup, try:
 
 - Start simple. A single processing module with the inventory modules it needs is enough to learn the basics.
 - Use the blueprint system to save configurations you like. In Survival, applying a Blueprint consumes the required clean modules and any Redstone components stored in its copied circuits. Hold Shift over the Blueprint to see missing materials.
-- The Public/Private toggle prevents other players from modifying your machine on multiplayer.
+- Private access is a work-in-progress feature: visitors can use operational item slots but cannot change configuration. Owners and server operators can configure private machines; its interaction rules may evolve, so see [[Modules]] for current details and how to share feedback.
 - If something isn't working, check that your module directions are set correctly and point to the right slots.

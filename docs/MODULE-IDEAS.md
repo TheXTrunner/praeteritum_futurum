@@ -1,44 +1,12 @@
-# Module Roadmap
+# Module Ideas
 
-This page tracks proposed module work. The Redstone Module and its current circuit behavior are implemented; see [REDSTONE-MODULE.md](REDSTONE-MODULE.md) for the developer reference. The circuit model is internal, and custom redstone component registration is not currently an add-on API.
-
----
-
-## Implemented on Dev (New Engine System)
-
-These features are implemented on the dev branch and form a separate engine system for block manipulation and piston movement. Work on this system is paused temporarily but ongoing.
-
-### Block Manipulator Module
-
-**Summary:** Places and breaks blocks in the world with smart orientation and NBT data preservation.
-
-**Implemented mechanics:**
-- Per-direction mode configuration: DISABLED, PLACE, or BREAK
-- Smart block placement with automatic orientation detection
-- NBT data preservation when breaking and placing blocks
-- Integration with IO module for block input/output routing
-- Support for double-height blocks
-- Excludes redstone components from placement
-
-**Notes:** Part of the new engine system. Future documentation on this feature underway.
-
-### Piston Module
-
-**GitHub Issue:** [#8](https://github.com/TheXTrunner/praeteritum_futurum/issues/8)
-
-**Summary:** Lets the machine push or pull blocks in the world.
-
-**Implemented mechanics:**
-- Highly configurable push/pull behavior.
-- Block entities can be pushed.
-
-**Notes:** Part of the new engine system. High complexity but now possible.
+This is a public pool of module concepts and open design questions, not a committed roadmap or promise that every idea will ship. The sections distinguish ideas by planning horizon: pre-1.0.0 concepts could be explored before the first stable release, while post-1.0.0 ideas are deferred until afterward. Ideas may change; check [GitHub Issues](https://github.com/TheXTrunner/praeteritum_futurum/issues) for proposals being actively tracked and the changelog for implemented features. The Redstone Module and its current circuit behavior are implemented; see [REDSTONE-MODULE.md](REDSTONE-MODULE.md) for the developer reference. The circuit model is internal, and custom redstone component registration is not currently an add-on API.
 
 ---
 
-## Vanilla Modules (Upcoming, pre 1.0.0)
+## Pre-1.0.0: Vanilla Module Ideas
 
-These modules automate existing vanilla Minecraft mechanics and are planned for upcoming builds.
+These are pre-1.0.0 candidates that automate existing vanilla Minecraft mechanics. This is a planning group, not a committed release sequence; item order does not imply priority.
 
 ### Trader Module
 
@@ -64,6 +32,58 @@ These modules automate existing vanilla Minecraft mechanics and are planned for 
 - May include filtering for inputs and outputs.
 - Will likely require a custom UI.
 
+### Enchanting Module
+
+**GitHub Issue:** [#54](https://github.com/TheXTrunner/praeteritum_futurum/issues/54)
+
+**Summary:** Automates enchanting-table enchantments, complementing the implemented Anvil Module's item combining and repair.
+
+**Proposed mechanics:**
+- Apply enchantments using vanilla Java Edition enchanting rules rather than duplicating anvil operations.
+- Explore using vanilla enchanting offers and allowing the player to choose an offer through module configuration.
+- Use the vanilla enchanting table mechanics as the reference: offers depend on enchantment power and the enchanting seed, and enchanting normally costs lapis lazuli and player experience levels.
+
+**Open design questions:**
+- How can vanilla offer generation and enchantment selection work without an enchanting-table menu or a player's experience seed?
+- Should the machine require nearby bookshelves, use another power source, or provide a fixed enchantment level?
+- What resource should pay the experience cost, and could experience collected by the Grinder Module be used?
+- Should the module enchant books as well as equipment, and how should it select among the available offers?
+
+**Reference:** [Minecraft Wiki: Enchanting table mechanics](https://minecraft.wiki/w/Enchanting_table_mechanics).
+
+### Livestock Care Module
+
+**GitHub Issue:** [#55](https://github.com/TheXTrunner/praeteritum_futurum/issues/55)
+
+**Summary:** Feeds nearby animals to breed or maintain livestock, potentially supplying animals for the Grinder Module.
+
+**Proposed mechanics:**
+- Accept animal food through the machine's inventory and feed eligible animals using their vanilla breeding behavior.
+- Let players configure which animal types to feed and optionally limit the population or feeding rate.
+- Complement the Ejection Module, which already handles shearing and milk collection; focus this concept on feeding and breeding instead.
+
+**Open design questions:**
+- Should this be a dedicated module or an additional behavior for the Ejection Module?
+- How should the machine identify eligible animals, choose food, and manage pairs, breeding cooldowns, and population limits?
+- Should it support only livestock, or any breedable animal with a valid food item?
+- How should it coordinate with a Grinder Module without causing unwanted animal deaths or uncontrolled population growth?
+
+### Forester Module
+
+**GitHub Issue:** [#56](https://github.com/TheXTrunner/praeteritum_futurum/issues/56)
+
+**Summary:** Automates tree farming by managing sapling planting, tree growth, harvesting, and replanting in a configured area.
+
+**Proposed mechanics:**
+- Focus on the tree growth and harvesting cycle, distinct from crop setups that can already be assembled with the Ejection Module and Block Manipulator.
+- Explore using the Block Manipulator for tree harvesting, with the Forester handling the wider planting and replanting workflow.
+
+**Open design questions:**
+- How should the module detect when a tree is ready to harvest and define the area it manages?
+- How should it handle different tree species, sapling requirements, and tree shapes?
+- Should leaf, saplings, and other tree drops be handled by the module or left to existing item collection systems?
+- What prevents the module from damaging nearby blocks or harvesting trees outside its configured area?
+
 
 ### More Logistic Modules
 
@@ -74,9 +94,12 @@ These modules automate existing vanilla Minecraft mechanics and are planned for 
 **Proposed mechanics:**
 - Expand automation by utilizing the grid itself as a logistic chain.
 - Liquid handling and piping.
-- Advanced filtering beyond the current Filter module.
+- The basic Filter Module currently allows or denies item types and ignores item components and block-entity data. Advanced filters can add richer matching rules, such as tags or selected data components; the exact rule set remains to be decided.
+- Advanced IO modules can select which inventory module or redstone activation module receives a push, instead of pushing in all four directions.
 
 #### Entity Inventory Detection
+
+**GitHub Issue:** [#57](https://github.com/TheXTrunner/praeteritum_futurum/issues/57)
 
 **Summary:** Allow IO modules to detect and interact with entity inventories (e.g., minecarts with chests, hoppers on minecarts) in addition to block inventories.
 
@@ -130,9 +153,9 @@ These modules automate existing vanilla Minecraft mechanics and are planned for 
 
 **Notes:** Will hook into the Redstone Module's circuit system (🔴) for programmable melody sequences. Note blocks are a vanilla Minecraft mechanic.
 
-## Non-Vanilla Modules (Post 1.0.0)
+## Post-1.0.0: Non-Vanilla Module Ideas
 
-These modules require new items, non-vanilla mechanics, or custom design beyond what vanilla Minecraft provides.
+These concepts are deferred until after 1.0.0 because they require new items, non-vanilla mechanics, or custom design beyond what vanilla Minecraft provides. Their order does not imply priority.
 
 ### Fletching Module
 
@@ -152,19 +175,22 @@ These modules require new items, non-vanilla mechanics, or custom design beyond 
 
 ### Smithing Table
 
-**Summary:** Deferred, niche use case.
+**Summary:** An exploration-driven equipment upgrade concept that gives the Smithing Table a role beyond automating its occasional vanilla uses.
 
-**Reason:** Players only use the Smithing Table a couple of times per playthrough (diamond to netherite upgrade, occasional armor trims). Not worth automating unless given additional uses.
+**Proposed mechanics:**
+- Discover upgrade patterns or templates and suitable materials at distinct ruins or anomaly sites.
+- Apply recovered patterns and materials to compatible equipment at a Smithing Table.
+- Focus upgrades on modest, specific exploration utility rather than a straight power tier or effects that duplicate enchantments.
+- Offer different upgrade paths so discoveries give players meaningful equipment choices.
 
-**Ideas for extended use:**
-- Custom upgrade materials beyond netherite
-- Modular armor enhancement system
-- Tool/weapon upgrade paths (e.g., adding enchantment-like properties through materials)
-- Future new armor tiers or materials?
+**Open design questions:**
+- Should upgrades use custom smithing templates and materials, or build on existing vanilla ingredients?
+- What exploration-focused effects fit the system without replacing enchantments or creating simple power creep?
+- How should site discoveries map to upgrade options, and should upgrades be permanent or reversible?
 
 ### RC Module (Remote Signal) 🔴
 
-**Summary:** A module that enables remote signal activation without physical connections.
+**Summary:** A player-configurable module for pairing machines and transmitting redstone signals between them without physical connections. This is a player-facing feature idea for after 1.0.0, not hidden infrastructure for the existing circuit.
 
 **Proposed mechanics:**
 - Two RC modules can be paired to transmit signals across distance without wire.
@@ -173,6 +199,30 @@ These modules require new items, non-vanilla mechanics, or custom design beyond 
 - Configurable range limit for balance.
 
 **Notes:** Will hook into the Redstone Module's circuit system (🔴) for signal transmission logic. Pairing and frequency channel state will need to be stored per-module.
+
+### Self-Destruct Module
+
+**Summary:** Immediately detonates its Machine Framework when triggered, making the machine act like instant TNT.
+
+**Proposed mechanics:**
+- Requires a Redstone Module circuit to send a signal directly to the Self-Destruct Module; any signal strength detonates it, while an IO module input alone cannot trigger it.
+- Detonates without a fuse, with the power of a normal TNT explosion. The blast destroys the Machine Framework's contents, including installed modules and stored items, without dropping them.
+
+### Multi-head Piston Module
+
+**GitHub Issue:** [#8](https://github.com/TheXTrunner/praeteritum_futurum/issues/8)
+
+**Summary:** Lets a Machine Framework extend and retract piston heads independently of multiple faces, complementing the existing vanilla piston push/pull support for machines.
+
+**Proposed mechanics:**
+- Configure which machine faces have piston heads, with each head controlled by that face's IO or redstone input.
+- Use vanilla piston movement rules where appropriate, while allowing multiple heads to move separate structures during the same activation.
+- Plan all activated heads against the same starting world state before moving blocks.
+
+**Open design questions:**
+- How should overlapping movement plans be resolved, including opposing or perpendicular heads and slime-connected structures?
+- How should movement handle block entities, sticky retraction, head state, synchronization, and animation?
+- Which face input and movement behaviors should be configurable?
 
 ### Woodcutter Module
 
@@ -213,3 +263,18 @@ These modules require new items, non-vanilla mechanics, or custom design beyond 
 - **Range and rate:** Configurable or fixed to prevent performance issues?
 
 **Notes:** Entity detection and damage logic will need to respect server tick rates and spawn lag limits to avoid performance issues.
+
+### Spawner Module
+
+**Summary:** An open concept for automating mob spawning or producing mob drops; the approach is undecided.
+
+**Possible approaches:**
+- Produces selected mob drops directly, without spawning entities.
+- Makes the assembled machine function as a spawner that creates selected entities in the world.
+
+**Open design questions:**
+- Which approach should the module use, and should it support both?
+- How are the mob type and production rate selected or limited?
+- What inputs, costs, or conditions should govern production?
+- If it spawns entities, how should their behavior, targeting, and drop collection work?
+- How does this relate to the Digitalizer concept for configuring or creating spawners: is it an alternative, a prerequisite, or a separate feature?

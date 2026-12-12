@@ -41,23 +41,23 @@ public class MachineConfigScreen extends AbstractContainerScreen<MachineConfigMe
         super.init();
 
         // Add the public/private lock toggle button in the top-right area of the GUI
-        int btnX = this.leftPos + this.imageWidth - 16;
+        int btnX = this.leftPos + this.imageWidth - 19;
         int btnY = this.topPos + 4;
 
-        MachineFrameworkBlockEntity blockEntity = getMenuBlockEntity();
-        boolean isPublic = blockEntity != null && blockEntity.isPublic();
+        boolean isPublic = menu.isPublicForDisplay();
 
         lockToggleButton = Button.builder(
                 Component.literal(isPublic ? "\uD83D\uDD13" : "\uD83D\uDD12"),  // Open padlock (public) / Closed padlock (private)
                 btn -> onLockToggle()
         ).bounds(btnX, btnY, 12, 12)
          .build();
+        lockToggleButton.active = menu.canChangeAccessForDisplay();
         this.addRenderableWidget(lockToggleButton);
     }
 
     private MachineFrameworkBlockEntity getMenuBlockEntity() {
-        if (menu.getBlockPos() == null) return null;
-        Object be = minecraft.level.getBlockEntity(menu.getBlockPos());
+        if (menu.getBlockPos() == null || this.minecraft == null || this.minecraft.level == null) return null;
+        Object be = this.minecraft.level.getBlockEntity(menu.getBlockPos());
         if (be instanceof MachineFrameworkBlockEntity machine) {
             return machine;
         }
@@ -71,14 +71,6 @@ public class MachineConfigScreen extends AbstractContainerScreen<MachineConfigMe
         }
 
         PacketDistributor.sendToServer(new ServerboundToggleMachinePublicPacket(menu.getBlockPos()));
-
-        // Optimistically toggle the client-side value and update the button immediately
-        MachineFrameworkBlockEntity blockEntity = getMenuBlockEntity();
-        if (blockEntity != null) {
-            blockEntity.togglePublic();
-            boolean isPublic = blockEntity.isPublic();
-            lockToggleButton.setMessage(Component.literal(isPublic ? "\uD83D\uDD13" : "\uD83D\uDD12"));
-        }
     }
 
     @Override
@@ -93,7 +85,20 @@ public class MachineConfigScreen extends AbstractContainerScreen<MachineConfigMe
     }
 
     @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        boolean handled = super.mouseReleased(mouseX, mouseY, button);
+        if (lockToggleButton != null && this.getFocused() == lockToggleButton) {
+            this.clearFocus();
+        }
+        return handled;
+    }
+
+    @Override
     public void render(@NotNull GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+        if (lockToggleButton != null) {
+            lockToggleButton.setMessage(Component.literal(menu.isPublicForDisplay() ? "\uD83D\uDD13" : "\uD83D\uDD12"));
+            lockToggleButton.active = menu.canChangeAccessForDisplay();
+        }
         this.renderBackground(guiGraphics, mouseX, mouseY, partialTick);
         super.render(guiGraphics, mouseX, mouseY, partialTick);
         this.renderTooltip(guiGraphics, mouseX, mouseY);
@@ -101,14 +106,21 @@ public class MachineConfigScreen extends AbstractContainerScreen<MachineConfigMe
         // Render tooltip for the lock toggle button
         if (lockToggleButton != null && lockToggleButton.isMouseOver(mouseX, mouseY)) {
             MachineFrameworkBlockEntity blockEntity = getMenuBlockEntity();
-            boolean isPublic = blockEntity != null && blockEntity.isPublic();
+            boolean isPublic = menu.isPublicForDisplay();
             guiGraphics.renderComponentTooltip(this.font, java.util.List.of(
-                    Component.literal("Machine access").withStyle(ChatFormatting.AQUA),
+                    Component.translatable("tooltip.praeteritum_futurum.machine_access.title")
+                            .withStyle(ChatFormatting.AQUA),
+                    Component.translatable("tooltip.praeteritum_futurum.machine_owner",
+                            blockEntity == null || blockEntity.getOwnerName().isBlank()
+                                    ? Component.translatable("tooltip.praeteritum_futurum.unknown_owner")
+                                    : Component.literal(blockEntity.getOwnerName()))
+                            .withStyle(ChatFormatting.GRAY),
                     Component.translatable(isPublic
                             ? "tooltip.praeteritum_futurum.machine_public"
                             : "tooltip.praeteritum_futurum.machine_private")
                             .withStyle(isPublic ? ChatFormatting.GREEN : ChatFormatting.RED),
-                    Component.literal("Click to change who may access this machine").withStyle(ChatFormatting.GOLD)
+                    Component.translatable("tooltip.praeteritum_futurum.machine_access.change_permission")
+                            .withStyle(ChatFormatting.GOLD)
             ), mouseX, mouseY);
         }
     }

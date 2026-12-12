@@ -15,7 +15,7 @@ import java.util.function.Predicate;
  * <p>
  * Most module config packets follow the same pattern:
  * <ol>
- *   <li>Validate the player is within reach distance</li>
+ *   <li>Validate the player is within reach distance and may configure the private machine</li>
  *   <li>Find the Machine Framework block entity at the target position</li>
  *   <li>Get the module stack from the specified slot</li>
  *   <li>Optionally check the module item type</li>
@@ -37,8 +37,8 @@ public final class ModulePacketHandler {
     /**
      * Handles a serverbound packet that modifies a module stack's NBT.
      * <p>
-     * Validates the player's distance, finds the block entity, retrieves the module stack,
-     * runs the provided modifier, writes the stack back, and marks the block entity dirty.
+     * Validates the player's distance and configuration permission, finds the block entity,
+     * retrieves the module stack, runs the provided modifier, writes the stack back, and marks the block entity dirty.
      *
      * @param player the server player sending the packet
      * @param blockPos the position of the Machine Framework block
@@ -54,6 +54,7 @@ public final class ModulePacketHandler {
             return;
         }
         if (player.level().getBlockEntity(blockPos) instanceof MachineFrameworkBlockEntity blockEntity) {
+            if (!blockEntity.canEditConfiguration(player)) return;
             if (slotIndex < 0 || slotIndex >= blockEntity.getModuleHandler().getSlots()) return;
             ItemStack stack = blockEntity.getModuleHandler().getStackInSlot(slotIndex);
             stackModifier.accept(stack);
@@ -84,6 +85,7 @@ public final class ModulePacketHandler {
             return;
         }
         if (player.level().getBlockEntity(blockPos) instanceof MachineFrameworkBlockEntity blockEntity) {
+            if (!blockEntity.canEditConfiguration(player)) return;
             if (slotIndex < 0 || slotIndex >= blockEntity.getModuleHandler().getSlots()) return;
             ItemStack stack = blockEntity.getModuleHandler().getStackInSlot(slotIndex);
             if (!stack.isEmpty() && typeCheck.test(stack.getItem())) {

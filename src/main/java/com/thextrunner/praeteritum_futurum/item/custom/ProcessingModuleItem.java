@@ -8,7 +8,7 @@ import com.thextrunner.praeteritum_futurum.network.ServerboundSetModuleConfigIte
 import com.thextrunner.praeteritum_futurum.network.ServerboundToggleModuleDirectionPacket;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
@@ -20,12 +20,14 @@ import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import org.jetbrains.annotations.NotNull;
 import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -67,14 +69,9 @@ public abstract class ProcessingModuleItem extends BaseModuleItem {
     @Override
     public boolean isInsideOverlay(double mouseX, double mouseY, int slotX, int slotY) {
         boolean center = isWithinBounds(mouseX, mouseY, slotX, slotY, 16, 16);
-        boolean up = isWithinBounds(mouseX, mouseY, slotX, slotY - 18, 16, 16);
-        // Extended downward to cover the inventory overlap segment
-        boolean down = isWithinBounds(mouseX, mouseY, slotX, slotY + 18, 16, 20);
-        boolean west = isWithinBounds(mouseX, mouseY, slotX - 18, slotY, 16, 16);
-        boolean east = isWithinBounds(mouseX, mouseY, slotX + 18, slotY, 16, 16);
         boolean close = isWithinBounds(mouseX, mouseY, slotX - 18, slotY - 18, 16, 16);
 
-        return center || up || down || west || east || close;
+        return center || isAnyDirectionButtonAt(mouseX, mouseY, slotX, slotY) || close;
     }
 
 
@@ -103,9 +100,31 @@ public abstract class ProcessingModuleItem extends BaseModuleItem {
         super(properties);
     }
 
+    protected Component getModeName(ProcessingMode mode) {
+        return Component.translatableWithFallback(getModeTranslationKey(mode), mode.getName());
+    }
+
+    protected MutableComponent getModeDescription(ProcessingMode mode) {
+        return Component.translatableWithFallback(getModeTranslationKey(mode) + ".description", mode.getDescription());
+    }
+
+    private String getModeTranslationKey(ProcessingMode mode) {
+        var itemId = BuiltInRegistries.ITEM.getKey(this);
+        return "module." + itemId.getNamespace() + "." + itemId.getPath()
+                + ".mode." + mode.getName().toLowerCase(Locale.ROOT);
+    }
+
     @Override
     public boolean supportsRedstoneControl() {
         return true;
+    }
+
+    @Override
+    public boolean isRedstoneControlIndicatorActive(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
+                                                    int slotIndex) {
+        // Processing modules use the dot to show whether their HIGH/LOW policy permits ticking.
+        int signalStrength = getRedstoneControlSignal(blockEntity, slotIndex);
+        return getRedstoneControlMode(stack).allowsSignal(signalStrength);
     }
 
     @Override
@@ -124,8 +143,16 @@ public abstract class ProcessingModuleItem extends BaseModuleItem {
         super.appendHoverText(stack, context, tooltipComponents, tooltipFlag);
     }
 
+    /**
+     * Returns the CustomData compound key used to store this module's direction and slot configuration.
+     * The key is owned by the concrete module type and should remain stable for saved module stacks.
+     */
     public abstract String getModuleConfigKey();
 
+    /**
+     * Whether this module reserves its center grid slot for an additional configuration item.
+     * Modules without such a slot use the default value of {@code false}.
+     */
     public boolean hasConfigSlot() {
         return false;
     }
@@ -470,22 +497,25 @@ public abstract class ProcessingModuleItem extends BaseModuleItem {
                     : getDisabledMode();
 
             List<Component> lines = new ArrayList<>();
-            lines.add(Component.literal(direction.name() + " slot").withStyle(ChatFormatting.AQUA));
-            lines.add(tooltipValue("Mode: ", mode.getName(), mode.getColor()));
-            lines.add(Component.literal(mode.getDescription()).withStyle(ChatFormatting.GRAY));
+            lines.add(Component.translatable("tooltip.praeteritum_futurum.grid_direction_slot",
+                    gridDirectionName(direction)).withStyle(ChatFormatting.AQUA));
+            lines.add(tooltipValue("tooltip.praeteritum_futurum.label.mode", getModeName(mode), mode.getColor()));
+            lines.add(getModeDescription(mode).withStyle(ChatFormatting.GRAY));
             if (allowed) {
-                lines.add(tooltipHint("Click to cycle; Shift-click to cycle backward"));
+                lines.add(tooltipHint("tooltip.praeteritum_futurum.cycle_hint"));
             } else {
-                lines.add(Component.literal("Requires an adjacent compatible module").withStyle(ChatFormatting.RED));
+                lines.add(Component.translatable("tooltip.praeteritum_futurum.requires_adjacent_compatible_module")
+                        .withStyle(ChatFormatting.RED));
             }
             return lines;
         }
 
         if (hasConfigSlot() && mouseX >= slotX && mouseX < slotX + 16 && mouseY >= slotY && mouseY < slotY + 16) {
             return List.of(
-                    Component.literal("Target item").withStyle(ChatFormatting.AQUA),
-                    Component.literal("Click with an item on your cursor to select it.").withStyle(ChatFormatting.GRAY),
-                    tooltipHint("Click with an empty cursor to clear it")
+                    Component.translatable("tooltip.praeteritum_futurum.target_item").withStyle(ChatFormatting.AQUA),
+                    Component.translatable("tooltip.praeteritum_futurum.select_target_item")
+                            .withStyle(ChatFormatting.GRAY),
+                    tooltipHint("tooltip.praeteritum_futurum.clear_target_item")
             );
         }
 
@@ -580,6 +610,10 @@ public abstract class ProcessingModuleItem extends BaseModuleItem {
         return new ResolvedIoSlots(inputs, outputs);
     }
 
+    /**
+     * Restores saved processing channels when needed, then invokes the module-specific tick hook.
+     * The machine calls this only when the module's redstone policy permits its normal tick.
+     */
     @Override
     public void tickModule(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity, int slotIndex, ItemStack stack) {
         // Restore from saved NBT when channels 0 and 2 are zero, but skip if a stalled disc

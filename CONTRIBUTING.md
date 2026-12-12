@@ -43,7 +43,7 @@ The GameTest server uses the separate `run-gametest/` directory. Its worlds and 
 ### Data Generation
 If you add new blocks, items, or recipes, run the data generators:
 On Windows, run `.\gradlew.bat runData`; on macOS or Linux, run `./gradlew runData`.
-Commit the generated files in `src/generated/resources/`.
+Generated files in `src/generated/resources/` are ignored by Git and should not be committed. Running `runData` also refreshes the tracked English translation reference at `docs/translations/en_us.json`; see the [translation guide](docs/TRANSLATIONS.md).
 
 ## Code Style
 - Follow the existing code style in the project
@@ -51,13 +51,20 @@ Commit the generated files in `src/generated/resources/`.
 - Keep magic numbers as named constants
 - Use proper imports instead of fully qualified class names
 
+## Documentation Conventions
+
+- Write player-facing instructions and behavior descriptions in the [GitHub Wiki](https://github.com/TheXTrunner/praeteritum_futurum/wiki).
+- Write implementation details, architecture notes, test scenarios, and contributor guidance in `docs/`; keep its [README](docs/README.md) index current when adding a guide.
+- Document non-obvious class responsibilities and public or protected method contracts with KDoc/Javadoc in the source. Explain assumptions, side effects, and failure behavior rather than repeating the method name.
+- When behavior changes, update the relevant player guide and developer reference, and add or update tests where they define an important compatibility or regression boundary.
+
 ## Module API
 The mod uses a modular API for extensibility:
 - `IConfigurableModule`: for modules with configuration screens
 - `IModuleMenuProvider`: for modules that provide container menus
 - `ICustomScreenProvider`: for modules with custom GUI screens
 
-See the [Module API Guide](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/MODULE-API-GUIDE.md) and existing implementations (`IoModuleItem`, `ProcessingModuleItem`, `FilterModuleItem`) for examples.
+The module API is experimental and still evolving; source and binary compatibility are not guaranteed between releases. See the [Module API Guide](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/MODULE-API-GUIDE.md) for current extension points and compatibility guidance, and existing implementations (`IoModuleItem`, `ProcessingModuleItem`, `FilterModuleItem`) for examples.
 
 ## Reporting Issues
 - Use the [GitHub Issues](https://github.com/TheXTrunner/praeteritum_futurum/issues) tracker for bugs and feature requests
@@ -71,3 +78,5 @@ See the [Module API Guide](https://github.com/TheXTrunner/praeteritum_futurum/bl
 3. Make your changes and update relevant documentation when behavior or setup instructions change
 4. Test thoroughly
 5. Submit a pull request with a clear description of changes
+
+For localization contributions, follow the [Translation Contributions Guide](docs/TRANSLATIONS.md).

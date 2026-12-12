@@ -7,6 +7,8 @@ import com.thextrunner.praeteritum_futurum.inventory.ModuleConfigSlotItemHandler
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.NotNull;
@@ -19,8 +21,11 @@ import org.jetbrains.annotations.NotNull;
  * Opened when the player right-clicks the Machine Framework with a Yool.
  */
 public class MachineConfigMenu extends BaseMachineContainerMenu {
-    /** Whether this menu is in config mode (true) or info mode (false). */
+    /** Whether this menu is displaying the module grid (true) or module item slots (false). */
     private final boolean isConfigMode;
+    private final MachineFrameworkBlockEntity blockEntity;
+    private boolean syncedPublicState;
+    private boolean syncedAccessPermission;
 
     public MachineConfigMenu(int containerId, Inventory playerInventory, FriendlyByteBuf extraData) {
         this(containerId, playerInventory, getBlockEntityFromBuffer(playerInventory, extraData));
@@ -44,9 +49,36 @@ public class MachineConfigMenu extends BaseMachineContainerMenu {
         if (blockEntity == null) {
             throw new IllegalStateException("Invalid block entity for MachineConfigMenu");
         }
+        this.blockEntity = blockEntity;
 
         Player player = playerInventory.player;
         this.isConfigMode = player.getMainHandItem().is(ModItems.YOOL.get()) || player.getOffhandItem().is(ModItems.YOOL.get());
+        this.syncedPublicState = blockEntity.isPublic();
+        this.syncedAccessPermission = blockEntity.canChangeAccess(player);
+        this.addDataSlots(new ContainerData() {
+            @Override
+            public int get(int index) {
+                return switch (index) {
+                    case 0 -> blockEntity.isPublic() ? 1 : 0;
+                    case 1 -> blockEntity.canChangeAccess(playerInventory.player) ? 1 : 0;
+                    default -> 0;
+                };
+            }
+
+            @Override
+            public void set(int index, int value) {
+                if (index == 0) {
+                    syncedPublicState = value != 0;
+                } else if (index == 1) {
+                    syncedAccessPermission = value != 0;
+                }
+            }
+
+            @Override
+            public int getCount() {
+                return 2;
+            }
+        });
 
         // 1. Container Slots (27 slots) - Switches between module handler and inventory handler
         for (int row = 0; row < 3; ++row) {
@@ -94,7 +126,18 @@ public class MachineConfigMenu extends BaseMachineContainerMenu {
     }
 
     @Override
+    public void clicked(int slotId, int button, ClickType clickType, Player player) {
+        if (isConfigMode && slotId >= 0 && slotId < 27 && !blockEntity.canEditConfiguration(player)) {
+            return;
+        }
+        super.clicked(slotId, button, clickType, player);
+    }
+
+    @Override
     public @NotNull ItemStack quickMoveStack(@NotNull Player player, int index) {
+        if (isConfigMode && !blockEntity.canEditConfiguration(player)) {
+            return ItemStack.EMPTY;
+        }
         ItemStack itemstack = ItemStack.EMPTY;
         Slot slot = this.slots.get(index);
 
@@ -141,5 +184,13 @@ public class MachineConfigMenu extends BaseMachineContainerMenu {
             }
         }
         return itemstack;
+    }
+
+    public boolean isPublicForDisplay() {
+        return syncedPublicState;
+    }
+
+    public boolean canChangeAccessForDisplay() {
+        return syncedAccessPermission;
     }
 }

@@ -92,7 +92,7 @@ public class MachineFrameworkBlock extends BaseEntityBlock {
 
     /**
      * Called when the block is placed by a player.
-     * Records the placing player's UUID as the machine's owner for access control.
+     * Records the placing player's UUID for access control and name for display.
      */
     @Override
     public void setPlacedBy(@NotNull Level level, @NotNull BlockPos pos, @NotNull BlockState state, @Nullable net.minecraft.world.entity.LivingEntity placer, @NotNull ItemStack stack) {
@@ -101,7 +101,9 @@ public class MachineFrameworkBlock extends BaseEntityBlock {
             BlockEntity be = level.getBlockEntity(pos);
             if (be instanceof MachineFrameworkBlockEntity machine) {
                 machine.setOwnerUUID(player.getUUID().toString());
+                machine.setOwnerName(player.getGameProfile().getName());
                 machine.setChanged();
+                level.sendBlockUpdated(pos, state, state, 3);
             }
         }
     }
@@ -247,14 +249,16 @@ public class MachineFrameworkBlock extends BaseEntityBlock {
                     // Run module cleanup actions (e.g., stop playing sounds) before dropping items
                     frameworkEntity.runAllModuleCleanups();
 
-                    net.neoforged.neoforge.items.IItemHandler inventoryHandler = frameworkEntity.getInventoryHandler();
-                    for (int i = 0; i < inventoryHandler.getSlots(); i++) {
-                        net.minecraft.world.Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), inventoryHandler.getStackInSlot(i));
-                    }
+                    if (!frameworkEntity.areContentsStoredInItem()) {
+                        net.neoforged.neoforge.items.IItemHandler inventoryHandler = frameworkEntity.getInventoryHandler();
+                        for (int i = 0; i < inventoryHandler.getSlots(); i++) {
+                            net.minecraft.world.Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), inventoryHandler.getStackInSlot(i));
+                        }
 
-                    net.neoforged.neoforge.items.IItemHandler moduleHandler = frameworkEntity.getModuleHandler();
-                    for (int i = 0; i < moduleHandler.getSlots(); i++) {
-                        net.minecraft.world.Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), moduleHandler.getStackInSlot(i));
+                        net.neoforged.neoforge.items.IItemHandler moduleHandler = frameworkEntity.getModuleHandler();
+                        for (int i = 0; i < moduleHandler.getSlots(); i++) {
+                            net.minecraft.world.Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), moduleHandler.getStackInSlot(i));
+                        }
                     }
 
                     level.updateNeighbourForOutputSignal(pos, this);

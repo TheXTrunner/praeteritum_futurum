@@ -4,12 +4,27 @@ import com.mojang.logging.LogUtils;
 import com.thextrunner.praeteritum_futurum.block.ModBlocks;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.block.entity.ModBlockEntities;
-import com.thextrunner.praeteritum_futurum.gametest.BlueprintItemGameTests;
-import com.thextrunner.praeteritum_futurum.gametest.EjectionModuleGameTests;
-import com.thextrunner.praeteritum_futurum.gametest.MachineFrameworkBlockEntityGameTests;
-import com.thextrunner.praeteritum_futurum.gametest.ModuleMenuProviderGameTests;
-import com.thextrunner.praeteritum_futurum.gametest.ProcessingModuleGameTests;
-import com.thextrunner.praeteritum_futurum.gametest.RedstoneCircuitGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.blueprint.BlueprintItemGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.machine.MachineFrameworkBlockEntityGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.machine.ModuleMenuProviderGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.machine.YoolMachinePickupGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.blockmanipulator.BlockManipulatorGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.blockmanipulator.BlockManipulatorEdgeCaseGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.blockmanipulator.BlockManipulatorSpecialPlacementGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.EjectionModuleGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.LogisticsFilterGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.ProcessingModuleGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.SpawnerItemPlacementGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.piston.BlockManipulatorPistonGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.piston.PistonChunkUnloadGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.piston.PistonUnloadedDestinationGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstoneCircuitGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstoneBlockDetectorGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstoneBoundaryInputSmokeTest;
+import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstoneMachineClockGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstoneMachineIntegrationGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstoneModuleControlGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstonePistonGameTests;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.loot.ModLootModifiers;
 import com.thextrunner.praeteritum_futurum.network.*;
@@ -184,7 +199,7 @@ public class PraeteritumFuturumMod {
                 ClientboundRedstoneCircuitStatePacket::handle
         );
 
-        // Configure redstone component (toggle lever, rotate, cycle attachment) in Edit Mode
+        // Configure redstone components through the screen's Config Mode or held configure key
         registrar.playToServer(
                 ServerboundRedstoneConfigPacket.TYPE,
                 ServerboundRedstoneConfigPacket.STREAM_CODEC,
@@ -194,9 +209,24 @@ public class PraeteritumFuturumMod {
 
     private void registerGameTests(RegisterGameTestsEvent event) {
         event.register(BlueprintItemGameTests.class);
+        event.register(BlockManipulatorGameTests.class);
+        event.register(BlockManipulatorEdgeCaseGameTests.class);
+        event.register(BlockManipulatorSpecialPlacementGameTests.class);
         event.register(RedstoneCircuitGameTests.class);
+        event.register(RedstoneMachineClockGameTests.class);
+        event.register(RedstoneMachineIntegrationGameTests.class);
+        event.register(RedstoneBoundaryInputSmokeTest.class);
+        event.register(RedstoneBlockDetectorGameTests.class);
+        event.register(RedstoneModuleControlGameTests.class);
+        event.register(RedstonePistonGameTests.class);
         event.register(ProcessingModuleGameTests.class);
         event.register(EjectionModuleGameTests.class);
+        event.register(LogisticsFilterGameTests.class);
+        event.register(SpawnerItemPlacementGameTests.class);
+        event.register(BlockManipulatorPistonGameTests.class);
+        event.register(PistonChunkUnloadGameTests.class);
+        event.register(PistonUnloadedDestinationGameTests.class);
+        event.register(YoolMachinePickupGameTests.class);
         event.register(MachineFrameworkBlockEntityGameTests.class);
         event.register(ModuleMenuProviderGameTests.class);
     }

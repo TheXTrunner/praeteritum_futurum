@@ -32,6 +32,7 @@ public class ModuleScreenRenderer {
             renderHatchLid(graphics, slot.x, slot.y);
         } else if (moduleStack.getItem() instanceof BaseModuleItem baseModule) {
             baseModule.renderModuleOverlay(graphics, slot, moduleStack, blockEntity);
+            baseModule.renderRedstoneSignalIndicator(graphics, slot.x, slot.y, moduleStack, blockEntity, slot.index);
         }
     }
 

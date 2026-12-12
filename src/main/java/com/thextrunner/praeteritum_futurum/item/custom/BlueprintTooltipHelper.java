@@ -17,25 +17,25 @@ final class BlueprintTooltipHelper {
     private BlueprintTooltipHelper() {}
 
     static void appendMissingMaterials(BlueprintItem.MaterialRequirements requirements, List<Component> tooltip) {
-        if (!Screen.hasShiftDown()) return;
+        if (!Screen.hasShiftDown() || requirements == null) return;
 
         Player player = Minecraft.getInstance().player;
         if (player == null) {
-            tooltip.add(Component.literal("§7Inventory unavailable"));
+            tooltip.add(Component.translatable("tooltip.praeteritum_futurum.blueprint.inventory_unavailable"));
         } else if (player.isCreative()) {
-            tooltip.add(Component.literal("§aCreative mode: material costs are waived."));
+            tooltip.add(Component.translatable("tooltip.praeteritum_futurum.blueprint.creative_costs_waived"));
         } else {
             Map<Item, Integer> missing = BlueprintItem.getMissingMaterials(requirements,
                     BlueprintItem.countItemsInInventory(player), BlueprintItem.countCleanModulesInInventory(player));
             if (missing.isEmpty()) {
-                tooltip.add(Component.literal("§aYou have all required materials."));
+                tooltip.add(Component.translatable("tooltip.praeteritum_futurum.blueprint.all_materials_available"));
             } else {
-                tooltip.add(Component.literal("§cMissing materials:"));
+                tooltip.add(Component.translatable("tooltip.praeteritum_futurum.blueprint.missing_materials"));
                 for (Map.Entry<Item, Integer> entry : missing.entrySet().stream()
                         .sorted(java.util.Comparator.comparing(entry -> entry.getKey().getDescriptionId()))
                         .toList()) {
-                    tooltip.add(Component.literal("§8 • §c" + entry.getValue() + "x §f"
-                            + new ItemStack(entry.getKey()).getHoverName().getString()));
+                    tooltip.add(Component.translatable("tooltip.praeteritum_futurum.blueprint.missing_material_entry",
+                            entry.getValue(), new ItemStack(entry.getKey()).getHoverName()));
                 }
             }
         }

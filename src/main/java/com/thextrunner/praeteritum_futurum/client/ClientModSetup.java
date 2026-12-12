@@ -1,14 +1,12 @@
 package com.thextrunner.praeteritum_futurum.client;
 
-import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
+import com.thextrunner.praeteritum_futurum.item.MachineFrameworkItemTooltip;
+import com.thextrunner.praeteritum_futurum.item.ModItems;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.renderer.item.ItemProperties;
-import net.minecraft.core.component.DataComponents;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.component.CustomData;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.common.EventBusSubscriber.Bus;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
@@ -43,17 +41,10 @@ public class ClientModSetup {
                 (stack, level, entity, seed) -> com.thextrunner.praeteritum_futurum.item.AnomalyCompassItem.calculateAngle(stack, level, entity)
         ));
 
-        // Add "Contents saved" tooltip to any Machine Framework block item with saved data
-        // (inventory, modules, config — any combination indicates the block was extracted with data preserved)
+        // Add "Contents saved" tooltip to Machine Framework block items containing saved data.
         NeoForge.EVENT_BUS.addListener((ItemTooltipEvent evt) -> {
-            CustomData customData = evt.getItemStack().get(DataComponents.CUSTOM_DATA);
-            if (customData != null) {
-                CompoundTag itemNbt = customData.copyTag();
-                CompoundTag blockEntityTag = itemNbt.getCompound("BlockEntityTag");
-                // Show "Contents saved" if any Machine Framework data is present
-                if (blockEntityTag.contains("Modules") || blockEntityTag.contains("Inventory")) {
-                    evt.getToolTip().add(Component.translatable("tooltip.praeteritum_futurum.contents_saved").withStyle(ChatFormatting.GREEN));
-                }
+            if (MachineFrameworkItemTooltip.hasSavedContents(evt.getItemStack())) {
+                evt.getToolTip().add(Component.translatable("tooltip.praeteritum_futurum.contents_saved").withStyle(ChatFormatting.GREEN));
             }
         });
     }

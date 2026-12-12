@@ -47,7 +47,7 @@ public class TextInputModuleScreen extends AbstractContainerScreen<TextInputModu
 
         // Back button
         this.addRenderableWidget(Button.builder(
-                        Component.literal("<- Back"), button -> {
+                        Component.translatable("screen.praeteritum_futurum.back"), button -> {
                             if (this.minecraft != null && this.minecraft.player != null) {
                                 this.minecraft.player.playNotifySound(
                                         net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK.value(),

@@ -37,7 +37,7 @@ public class GenericModuleConfigScreen extends AbstractContainerScreen<GenericMo
         super.init();
 
         backButton = Button.builder(
-                        Component.literal("<- Back"), button -> {
+                        Component.translatable("screen.praeteritum_futurum.back"), button -> {
                             if (this.minecraft != null && this.minecraft.player != null) {
                                 this.minecraft.player.playNotifySound(
                                         net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK.value(),
@@ -60,7 +60,9 @@ public class GenericModuleConfigScreen extends AbstractContainerScreen<GenericMo
             FilterModuleItem.FilterMode currentMode = FilterModuleItem.getFilterMode(menu.getModuleStack());
 
             filterModeButton = Button.builder(
-                            Component.literal("Mode: " + currentMode.getLabel()), button -> {
+                            Component.translatable("screen.praeteritum_futurum.filter.mode",
+                                    Component.translatable("module.praeteritum_futurum.filter_module.mode." +
+                                            currentMode.name().toLowerCase(java.util.Locale.ROOT))), button -> {
                                 if (this.minecraft != null && this.minecraft.player != null) {
                                     this.minecraft.player.playNotifySound(
                                             net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK.value(),
@@ -78,7 +80,9 @@ public class GenericModuleConfigScreen extends AbstractContainerScreen<GenericMo
 
                                 FilterModuleItem.toggleFilterMode(menu.getModuleStack());
                                 FilterModuleItem.FilterMode nextMode = FilterModuleItem.getFilterMode(menu.getModuleStack());
-                                button.setMessage(Component.literal("Mode: " + nextMode.getLabel()));
+                                button.setMessage(Component.translatable("screen.praeteritum_futurum.filter.mode",
+                                        Component.translatable("module.praeteritum_futurum.filter_module.mode." +
+                                                nextMode.name().toLowerCase(java.util.Locale.ROOT))));
                             })
                     .bounds(this.leftPos + 60, this.topPos - 22, 110, 20)
                     .build();
@@ -94,8 +98,9 @@ public class GenericModuleConfigScreen extends AbstractContainerScreen<GenericMo
 
         if (backButton != null && backButton.isMouseOver(mouseX, mouseY)) {
             guiGraphics.renderComponentTooltip(this.font, java.util.List.of(
-                    Component.literal("Return to machine").withStyle(ChatFormatting.AQUA),
-                    Component.literal("Close this module's configuration and reopen the machine.")
+                    Component.translatable("screen.praeteritum_futurum.return_to_machine")
+                            .withStyle(ChatFormatting.AQUA),
+                    Component.translatable("screen.praeteritum_futurum.return_to_machine.description")
                             .withStyle(ChatFormatting.GRAY)
             ), mouseX, mouseY);
         } else if (filterModeButton != null && filterModeButton.isMouseOver(mouseX, mouseY)) {
@@ -103,13 +108,15 @@ public class GenericModuleConfigScreen extends AbstractContainerScreen<GenericMo
             ChatFormatting color = mode == FilterModuleItem.FilterMode.WHITELIST
                     ? ChatFormatting.GREEN : ChatFormatting.RED;
             var explanation = mode == FilterModuleItem.FilterMode.WHITELIST
-                    ? Component.literal("Only listed items pass the filter.")
-                    : Component.literal("Listed items are blocked; other items pass.");
+                    ? Component.translatable("module.praeteritum_futurum.filter_module.mode.whitelist.description")
+                    : Component.translatable("module.praeteritum_futurum.filter_module.mode.blacklist.description");
             guiGraphics.renderComponentTooltip(this.font, java.util.List.of(
-                    Component.literal("Filter mode").withStyle(ChatFormatting.AQUA),
-                    Component.literal(mode.getLabel()).withStyle(color),
+                    Component.translatable("screen.praeteritum_futurum.filter.title").withStyle(ChatFormatting.AQUA),
+                    Component.translatable("module.praeteritum_futurum.filter_module.mode." +
+                            mode.name().toLowerCase(java.util.Locale.ROOT)).withStyle(color),
                     explanation.withStyle(ChatFormatting.GRAY),
-                    Component.literal("Click to switch modes").withStyle(ChatFormatting.GOLD)
+                    Component.translatable("screen.praeteritum_futurum.filter.toggle_hint")
+                            .withStyle(ChatFormatting.GOLD)
             ), mouseX, mouseY);
         }
     }
