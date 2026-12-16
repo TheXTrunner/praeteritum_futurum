@@ -1,6 +1,7 @@
 package com.thextrunner.praeteritum_futurum.item.custom;
 
 import com.thextrunner.praeteritum_futurum.api.module.ProcessingMode;
+import com.thextrunner.praeteritum_futurum.api.module.ModuleFlowIndicator;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
@@ -26,8 +27,16 @@ public class BrewingModuleItem extends ProcessingModuleItem {
 
     public enum SlotMode implements ProcessingMode {
         DISABLED("D", 0xFF555555, "This slot is ignored", Role.DISABLED),
-        POTION("P", 0xFF9933CC, "Use potion items from the adjacent inventory", Role.INPUT),
-        INGREDIENT("G", 0xFF33CC66, "Use ingredients from the adjacent inventory", Role.OTHER);
+        POTION("P", 0xFF9933CC, "Use potion items from the adjacent inventory", Role.INPUT) {
+            @Override public ModuleFlowIndicator.FlowDirection getFlowDirection() {
+                return ModuleFlowIndicator.FlowDirection.OUT_OF_MODULE;
+            }
+        },
+        INGREDIENT("G", 0xFF33CC66, "Use ingredients from the adjacent inventory", Role.OTHER) {
+            @Override public ModuleFlowIndicator.FlowDirection getFlowDirection() {
+                return ModuleFlowIndicator.FlowDirection.INTO_MODULE;
+            }
+        };
 
         private final String labelChar;
         private final int color;
@@ -63,25 +72,19 @@ public class BrewingModuleItem extends ProcessingModuleItem {
                 16, 16,
                 16, 16
         );
+    }
 
+    @Override
+    public void renderModuleStatusOverlay(GuiGraphics graphics, int slotX, int slotY, ItemStack stack,
+                                          MachineFrameworkBlockEntity blockEntity, int slotIndex) {
         if (blockEntity != null) {
-            int slotIndex = slot.index;
             int fuelTime = blockEntity.getModuleData(slotIndex, 0);
             int fuelTimeTotal = blockEntity.getModuleData(slotIndex, 1);
             int brewTime = blockEntity.getModuleData(slotIndex, 2);
             int brewTimeTotal = blockEntity.getModuleData(slotIndex, 3);
 
-            // Fuel bar (left side, orange)
-            if (fuelTime > 0 && fuelTimeTotal > 0) {
-                int fuelHeight = Math.min(14, (fuelTime * 14) / fuelTimeTotal);
-                graphics.fill(slot.x + 1, slot.y + 15 - fuelHeight, slot.x + 3, slot.y + 15, 0xFFFF6600);
-            }
-
-            // Brew progress bar (right side, cyan)
-            if (brewTime > 0 && brewTimeTotal > 0) {
-                int brewWidth = Math.min(12, (brewTime * 12) / brewTimeTotal);
-                graphics.fill(slot.x + 3, slot.y + 13, slot.x + 3 + brewWidth, slot.y + 15, 0xFF00FFCC);
-            }
+            renderInsetProgressBar(graphics, slotX + 3, slotY + 7, fuelTime, fuelTimeTotal, 0xFFFF6600);
+            renderInsetProgressBar(graphics, slotX + 3, slotY + 8, brewTime, brewTimeTotal, 0xFF00FFCC);
         }
     }
 

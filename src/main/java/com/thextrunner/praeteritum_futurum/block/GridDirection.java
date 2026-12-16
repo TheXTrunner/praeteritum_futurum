@@ -44,6 +44,8 @@ public enum GridDirection {
 
     /**
      * Returns the label character used in overlay UI buttons.
+     *
+     * @return one-letter direction label
      */
     public String labelChar() {
         return switch (this) {
@@ -57,6 +59,8 @@ public enum GridDirection {
     /**
      * Returns the NBT key name for this direction.
      * Uses lowercase names matching the enum constant names.
+     *
+     * @return lowercase persistent key
      */
     public String nbtKey() {
         return name().toLowerCase();
@@ -65,6 +69,10 @@ public enum GridDirection {
     /**
      * Computes the grid slot index adjacent to the given slot in this direction.
      * Returns -1 if no adjacent slot exists in that direction (border of the grid).
+     * The input must be a valid module-grid slot index.
+     *
+     * @param slotIndex valid module-grid slot index
+     * @return adjacent slot index, or {@code -1} at the grid border
      */
     public int getAdjacentSlotIndex(int slotIndex) {
         int row = slotIndex / MachineFrameworkBlockEntity.GRID_WIDTH;
@@ -81,6 +89,10 @@ public enum GridDirection {
     /**
      * Checks if the given slot index has an adjacent slot in this direction.
      * Returns false for border positions where no adjacent slot exists.
+     * The input must be a valid module-grid slot index.
+     *
+     * @param slotIndex valid module-grid slot index
+     * @return whether a neighboring grid slot exists in this direction
      */
     public boolean hasAdjacentSlot(int slotIndex) {
         return getAdjacentSlotIndex(slotIndex) >= 0;
@@ -89,6 +101,9 @@ public enum GridDirection {
     /**
      * Parses a GridDirection from an NBT key string.
      * Returns null if the key doesn't match any grid direction.
+     *
+     * @param key lowercase grid-direction key
+     * @return parsed direction, or {@code null} if the key is not recognized
      */
     public static GridDirection fromNbtKey(String key) {
         for (GridDirection dir : VALUES) {

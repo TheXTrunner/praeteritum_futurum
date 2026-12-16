@@ -1,17 +1,29 @@
 package com.thextrunner.praeteritum_futurum.gametest.machine;
 
+import com.mojang.serialization.Codec;
+import com.thextrunner.praeteritum_futurum.api.module.ITextInputModule;
+import com.thextrunner.praeteritum_futurum.api.module.ModuleSetting;
+import com.thextrunner.praeteritum_futurum.api.module.ModuleSettingContext;
 import com.thextrunner.praeteritum_futurum.block.ModBlocks;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.item.custom.FilterModuleItem;
+import com.thextrunner.praeteritum_futurum.item.custom.ProcessingModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.RedstoneModuleItem;
+import com.thextrunner.praeteritum_futurum.network.ModulePacketHandler;
 import com.thextrunner.praeteritum_futurum.redstone.RedstoneCircuit;
 import com.thextrunner.praeteritum_futurum.screen.GenericModuleConfigMenu;
+import com.thextrunner.praeteritum_futurum.screen.MachineInfoMenu;
 import com.thextrunner.praeteritum_futurum.screen.ModMenuTypes;
 import com.thextrunner.praeteritum_futurum.screen.RedstoneConfigMenu;
+import com.thextrunner.praeteritum_futurum.screen.TextInputModuleMenu;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
@@ -20,10 +32,256 @@ import net.minecraft.world.level.GameType;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.items.ItemStackHandler;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+
 @PrefixGameTestTemplate(false)
 public class ModuleMenuProviderGameTests {
     private static final String TEST_TEMPLATE = "ruined_outpost";
     private static final String TEST_NAMESPACE = "praeteritum_futurum";
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void moduleSettingContextProvidesScopedTargetData(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        BlockPos machinePos = helper.absolutePos(new BlockPos(2, 1, 2));
+        int moduleSlot = 7;
+        ModuleSettingContext context = new ModuleSettingContext(
+                player, machinePos, moduleSlot, helper.getLevel().registryAccess());
+        AtomicReference<String> appliedValue = new AtomicReference<>();
+        String expected = machinePos + ":" + moduleSlot;
+        ModuleSetting<String> setting = new ModuleSetting<>(
+                ResourceLocation.fromNamespaceAndPath(TEST_NAMESPACE, "context_test"), Codec.STRING,
+                (stack, settingContext) -> settingContext.machinePos() + ":" + settingContext.moduleSlot(),
+                (stack, value, settingContext) -> value.equals(
+                        settingContext.machinePos() + ":" + settingContext.moduleSlot()),
+                (stack, value, settingContext) -> appliedValue.set(value));
+
+        ItemStack moduleStack = new ItemStack(Items.STICK);
+        if (!expected.equals(setting.read(moduleStack, context))) {
+            helper.fail("A setting reader should receive its machine position and module slot");
+            return;
+        }
+        if (!setting.applyEncodedValue(moduleStack,
+                setting.encodeValue(expected, helper.getLevel().registryAccess()), context)
+                || !expected.equals(appliedValue.get())) {
+            helper.fail("A valid setting should validate and write using the narrowed context");
+            return;
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void modulePacketMenuLookupRequiresMatchingNearbyMachineMenu(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
+        helper.getLevel().setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
+        if (!(helper.getLevel().getBlockEntity(machinePos) instanceof MachineFrameworkBlockEntity machine)) {
+            helper.fail("Machine framework block must create its block entity");
+            return;
+        }
+
+        player.moveTo(machinePos.getX() + 0.5, machinePos.getY() + 0.5, machinePos.getZ() + 0.5);
+        MachineInfoMenu machineMenu = new MachineInfoMenu(0, player.getInventory(), machine);
+        player.containerMenu = machineMenu;
+        if (ModulePacketHandler.getOpenMachineMenu(player, machinePos) != machineMenu) {
+            helper.fail("A nearby player viewing the target machine should resolve its menu");
+            return;
+        }
+        ModulePacketHandler.MachineMenuContext machineContext =
+                ModulePacketHandler.getOpenMachineMenuContext(player, machinePos);
+        if (machineContext == null || machineContext.menu() != machineMenu || machineContext.blockEntity() != machine) {
+            helper.fail("Inline packet context should pair the matching menu with the live machine block entity");
+            return;
+        }
+        player.moveTo(machinePos.getX() + 8.5, machinePos.getY() + 0.5, machinePos.getZ() + 0.5);
+        if (!ModulePacketHandler.isWithinMachineInteractionRange(player, machinePos)) {
+            helper.fail("The exact eight-block interaction-range boundary should be accepted");
+            return;
+        }
+        player.moveTo(machinePos.getX() + 8.6, machinePos.getY() + 0.5, machinePos.getZ() + 0.5);
+        if (ModulePacketHandler.isWithinMachineInteractionRange(player, machinePos)) {
+            helper.fail("A position beyond the eight-block interaction range should be rejected");
+            return;
+        }
+        player.moveTo(machinePos.getX() + 0.5, machinePos.getY() + 0.5, machinePos.getZ() + 0.5);
+        if (ModulePacketHandler.getOpenMachineMenu(player, machinePos.above()) != null) {
+            helper.fail("A menu for another machine position must not be accepted");
+            return;
+        }
+        if (ModulePacketHandler.getOpenMachineMenuContext(player, machinePos.above()) != null) {
+            helper.fail("Inline packet context must reject a different machine position");
+            return;
+        }
+
+        player.moveTo(machinePos.getX() + 10.5, machinePos.getY() + 0.5, machinePos.getZ() + 0.5);
+        if (ModulePacketHandler.getOpenMachineMenu(player, machinePos) != null
+                || ModulePacketHandler.getOpenMachineMenuContext(player, machinePos) != null) {
+            helper.fail("A player outside the existing interaction range must not resolve the menu");
+            return;
+        }
+
+        player.moveTo(machinePos.getX() + 0.5, machinePos.getY() + 0.5, machinePos.getZ() + 0.5);
+        player.containerMenu = new TextInputModuleMenu(1, player.getInventory(),
+                new ItemStack(ModItems.ANVIL_MODULE.get()), 0, machinePos);
+        if (ModulePacketHandler.getOpenMachineMenu(player, machinePos) != null) {
+            helper.fail("A different module menu must not resolve as a machine overview menu");
+            return;
+        }
+        if (ModulePacketHandler.getOpenMachineMenuContext(player, machinePos) != null) {
+            helper.fail("Inline packet context must reject a different menu type");
+            return;
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void moduleSettingsUseSharedValidationAndMenuPermissions(GameTestHelper helper) {
+        Player owner = helper.makeMockPlayer(GameType.SURVIVAL);
+        BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
+        helper.getLevel().setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
+        if (!(helper.getLevel().getBlockEntity(machinePos) instanceof MachineFrameworkBlockEntity machine)) {
+            helper.fail("Machine framework block must create its block entity");
+            return;
+        }
+
+        ModBlocks.MACHINE_FRAMEWORK.get().setPlacedBy(helper.getLevel(), machinePos,
+                helper.getLevel().getBlockState(machinePos), owner, ItemStack.EMPTY);
+        machine.togglePublic();
+        owner.moveTo(machinePos.getX() + 0.5, machinePos.getY() + 0.5, machinePos.getZ() + 0.5);
+        MachineInfoMenu machineMenu = new MachineInfoMenu(0, owner.getInventory(), machine);
+        owner.containerMenu = machineMenu;
+        ItemStack anvilStack = new ItemStack(ModItems.ANVIL_MODULE.get());
+        machine.getModuleHandler().setStackInSlot(0, anvilStack);
+        machine.getModuleHandler().setStackInSlot(1, new ItemStack(ModItems.ANVIL_MODULE.get()));
+        ITextInputModule textModule = (ITextInputModule) anvilStack.getItem();
+        ModuleSetting<String> textSetting = textModule.getTextInputSetting();
+
+        AtomicBoolean updateFactoryCalled = new AtomicBoolean();
+        ModulePacketHandler.applySettingUpdate(owner, machinePos, 0, (stack, registries) -> {
+            updateFactoryCalled.set(true);
+            return new ModulePacketHandler.SettingUpdate(
+                    textSetting.id(), textSetting.encodeValue("Shared setting", registries));
+        });
+        if (updateFactoryCalled.get()
+                || !textModule.getExistingText(machine.getModuleHandler().getStackInSlot(0)).isEmpty()) {
+            helper.fail("A machine-menu setting update must be rejected before an inline target is selected");
+            return;
+        }
+        if (!machineMenu.setActiveModuleSettingTarget(0)) {
+            helper.fail("The active settings target should accept a module with an inline settings provider");
+            return;
+        }
+        updateFactoryCalled.set(false);
+        ModulePacketHandler.applySettingUpdate(owner, machinePos, 1, (stack, registries) -> {
+            updateFactoryCalled.set(true);
+            return new ModulePacketHandler.SettingUpdate(
+                    textSetting.id(), textSetting.encodeValue("Inactive setting", registries));
+        });
+        if (updateFactoryCalled.get()
+                || !textModule.getExistingText(machine.getModuleHandler().getStackInSlot(1)).isEmpty()) {
+            helper.fail("An inactive duplicate module must not accept a setting update");
+            return;
+        }
+        ModulePacketHandler.applySettingUpdate(owner, machinePos, 0, (stack, registries) ->
+                new ModulePacketHandler.SettingUpdate(
+                        textSetting.id(), textSetting.encodeValue("Shared setting", registries)));
+        if (!"Shared setting".equals(textModule.getExistingText(machine.getModuleHandler().getStackInSlot(0)))) {
+            helper.fail("A valid text setting should be applied through the shared update path");
+            return;
+        }
+
+        String originalText = textModule.getExistingText(machine.getModuleHandler().getStackInSlot(0));
+        machineMenu.setActiveModuleSettingTarget(-1);
+        ModulePacketHandler.applySettingUpdate(owner, machinePos, 0, textSetting.id(),
+                textSetting.encodeValue("Closed overlay", owner.registryAccess()));
+        if (!originalText.equals(textModule.getExistingText(machine.getModuleHandler().getStackInSlot(0)))) {
+            helper.fail("Closing the inline configuration overlay should revoke its setting target");
+            return;
+        }
+        machineMenu.setActiveModuleSettingTarget(0);
+        ModulePacketHandler.applySettingUpdate(owner, machinePos, 0, textSetting.id(),
+                textSetting.encodeValue("x".repeat(textModule.getMaxTextLength() + 1), owner.registryAccess()));
+        CompoundTag malformedValue = new CompoundTag();
+        malformedValue.putInt("value", 1);
+        ModulePacketHandler.applySettingUpdate(owner, machinePos, 0, textSetting.id(), malformedValue);
+        if (!originalText.equals(textModule.getExistingText(machine.getModuleHandler().getStackInSlot(0)))) {
+            helper.fail("Invalid or malformed settings must not change the stored module value");
+            return;
+        }
+
+        owner.containerMenu = new TextInputModuleMenu(1, owner.getInventory(),
+                machine.getModuleHandler().getStackInSlot(0), 0, machinePos);
+        ModulePacketHandler.applySettingUpdate(owner, machinePos, 0, textSetting.id(),
+                textSetting.encodeValue("Dedicated text menu", owner.registryAccess()));
+        if (!"Dedicated text menu".equals(textModule.getExistingText(machine.getModuleHandler().getStackInSlot(0)))) {
+            helper.fail("The matching text-input menu should be allowed to update its module setting");
+            return;
+        }
+        machineMenu = new MachineInfoMenu(2, owner.getInventory(), machine);
+        owner.containerMenu = machineMenu;
+
+        machine.getModuleHandler().setStackInSlot(0, new ItemStack(ModItems.STONECUTTER_MODULE.get()));
+        machine.getModuleHandler().setStackInSlot(1, new ItemStack(ModItems.STONECUTTER_MODULE.get()));
+        ProcessingModuleItem processingModule = ModItems.STONECUTTER_MODULE.get();
+        ModuleSetting<ItemStack> itemSetting = processingModule.getConfigItemSetting();
+        ItemStack target = new ItemStack(Items.STONE, 16);
+        target.set(DataComponents.CUSTOM_NAME, Component.literal("Filter target"));
+        machineMenu.setActiveModuleSettingTarget(0);
+        ModulePacketHandler.applySettingUpdate(owner, machinePos, 1, itemSetting.id(),
+                itemSetting.encodeValue(target, owner.registryAccess()));
+        if (!processingModule.getConfigSlotItem(
+                machine.getModuleHandler().getStackInSlot(1), owner.registryAccess()).isEmpty()) {
+            helper.fail("An inactive duplicate processing module must not accept a config setting update");
+            return;
+        }
+        ModulePacketHandler.applySettingUpdate(owner, machinePos, 0, (stack, registries) ->
+                new ModulePacketHandler.SettingUpdate(itemSetting.id(), itemSetting.encodeValue(target, registries)));
+        ItemStack configured = processingModule.getConfigSlotItem(
+                machine.getModuleHandler().getStackInSlot(0), owner.registryAccess());
+        if (!configured.is(Items.STONE) || configured.getCount() != 1
+                || !Component.literal("Filter target").equals(configured.get(DataComponents.CUSTOM_NAME))) {
+            helper.fail("Item settings should preserve item components and normalize filter stacks to one");
+            return;
+        }
+
+        ModulePacketHandler.applySettingUpdate(owner, machinePos, 0, itemSetting.id(),
+                itemSetting.encodeValue(ItemStack.EMPTY, owner.registryAccess()));
+        if (!processingModule.getConfigSlotItem(
+                machine.getModuleHandler().getStackInSlot(0), owner.registryAccess()).isEmpty()) {
+            helper.fail("An empty item setting should clear the stored config filter");
+            return;
+        }
+        ModulePacketHandler.applySettingUpdate(owner, machinePos, 0, itemSetting.id(),
+                itemSetting.encodeValue(target, owner.registryAccess()));
+
+        GenericModuleConfigMenu configMenu = new GenericModuleConfigMenu(3, owner.getInventory(),
+                machine.getModuleHandler().getStackInSlot(0), 0, machinePos);
+        owner.containerMenu = configMenu;
+        ItemStack secondTarget = new ItemStack(Items.DIAMOND);
+        ModulePacketHandler.applySettingUpdate(owner, machinePos, 0, itemSetting.id(),
+                itemSetting.encodeValue(secondTarget, owner.registryAccess()));
+        configured = processingModule.getConfigSlotItem(
+                machine.getModuleHandler().getStackInSlot(0), owner.registryAccess());
+        if (!configured.is(Items.DIAMOND)) {
+            helper.fail("A matching generic module menu should be allowed to update its setting");
+            return;
+        }
+        configMenu.removed(owner);
+
+        Player visitor = helper.makeMockPlayer(GameType.SURVIVAL);
+        visitor.moveTo(machinePos.getX() + 0.5, machinePos.getY() + 0.5, machinePos.getZ() + 0.5);
+        visitor.containerMenu = new MachineInfoMenu(1, visitor.getInventory(), machine);
+        owner.containerMenu = new MachineInfoMenu(4, owner.getInventory(), machine);
+        ModulePacketHandler.applySettingUpdate(visitor, machinePos, 0, itemSetting.id(),
+                itemSetting.encodeValue(new ItemStack(Items.STONE), visitor.registryAccess()));
+        configured = processingModule.getConfigSlotItem(
+                machine.getModuleHandler().getStackInSlot(0), owner.registryAccess());
+        if (!configured.is(Items.DIAMOND)) {
+            helper.fail("A visitor without machine edit permission must not update module settings");
+            return;
+        }
+        helper.succeed();
+    }
 
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void genericMenuDelegatesFilterPersistenceToProvider(GameTestHelper helper) {

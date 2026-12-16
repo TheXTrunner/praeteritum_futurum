@@ -2,6 +2,7 @@ package com.thextrunner.praeteritum_futurum.item;
 
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.block.ModBlocks;
+import com.thextrunner.praeteritum_futurum.gametest.machine.StandaloneModuleLifecycleGameTests.StandaloneLifecycleTestModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.*;
 import net.minecraft.world.item.*;
 import net.neoforged.bus.api.IEventBus;
@@ -192,6 +193,9 @@ public class ModItems {
     public static final DeferredItem<StonecutterModuleItem> STONECUTTER_MODULE =
             ITEMS.registerItem("stonecutter_module", StonecutterModuleItem::new);
 
+    public static final DeferredItem<CrafterModuleItem> CRAFTER_MODULE =
+            ITEMS.registerItem("crafter_module", CrafterModuleItem::new);
+
     /**
      * Composter Module — adds composter processing to the machine.
      * Converts plant-based items into bone meal automatically.
@@ -277,6 +281,10 @@ public class ModItems {
             ITEMS.registerItem("blueprint",
                     properties -> new BlueprintItem(properties.stacksTo(1))
             );
+
+    /** Hidden test fixture for verifying lifecycle hooks without the built-in module base class. */
+    public static final DeferredItem<StandaloneLifecycleTestModuleItem> GAMETEST_LIFECYCLE_MODULE =
+            ITEMS.registerItem("gametest_lifecycle_module", StandaloneLifecycleTestModuleItem::new);
 
     /**
      * Registers this DeferredRegister with the mod's event bus.

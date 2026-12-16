@@ -76,7 +76,17 @@ public class ComposterModuleItem extends ProcessingModuleItem {
                 16, 16,
                 16, 16
         );
-        super.renderModuleOverlay(graphics, slot, stack, blockEntity);
+    }
+
+    @Override
+    public void renderModuleStatusOverlay(GuiGraphics graphics, int slotX, int slotY, ItemStack stack,
+                                          MachineFrameworkBlockEntity blockEntity, int slotIndex) {
+        int compostLevel = Math.max(0, Math.min(MAX_COMPOST_LEVEL, blockEntity.getModuleData(slotIndex, 0)));
+        for (int pip = 0; pip < MAX_COMPOST_LEVEL; pip++) {
+            int color = pip < compostLevel ? 0xFF71D77A : 0xFF383838;
+            int pipY = slotY + 13 - pip * 2;
+            graphics.fill(slotX + 7, pipY, slotX + 9, pipY + 1, color);
+        }
     }
 
     @Override

@@ -2,9 +2,12 @@ package com.thextrunner.praeteritum_futurum.item.custom;
 
 import com.thextrunner.praeteritum_futurum.Config;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
+import com.thextrunner.praeteritum_futurum.api.module.ModuleFlowIndicator;
+import com.thextrunner.praeteritum_futurum.api.module.RedstonePulseTracker;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.blockmanipulator.BlockManipulatorProcessingEngine;
+import com.thextrunner.praeteritum_futurum.item.ModItems;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -20,6 +23,7 @@ import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -85,6 +89,11 @@ public class BlockManipulatorModuleItem extends ProcessingModuleItem {
         super(properties);
     }
 
+    @Override
+    public boolean supportsRedstoneControlSourceSelection() {
+        return true;
+    }
+
     /** Adds rising-edge pulse control to the normal powered and unpowered policies. */
     @Override
     public RedstoneControlMode[] getSupportedRedstoneControlModes() {
@@ -101,7 +110,7 @@ public class BlockManipulatorModuleItem extends ProcessingModuleItem {
     public void setRedstoneControlMode(ItemStack stack, RedstoneControlMode mode) {
         super.setRedstoneControlMode(stack, mode);
         if (mode != RedstoneControlMode.PULSE && getRedstoneControlMode(stack) == mode) {
-            modifyCustomData(stack, REDSTONE_PULSE_STATE_KEY, tag -> tag.putInt(PENDING_PULSES_KEY, 0));
+            RedstonePulseTracker.clearPendingPulses(stack, REDSTONE_PULSE_STATE_KEY, PENDING_PULSES_KEY);
         }
     }
 
@@ -113,40 +122,15 @@ public class BlockManipulatorModuleItem extends ProcessingModuleItem {
     @Override
     public boolean isRedstoneControlSatisfied(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
                                               int slotIndex) {
-        int signalStrength = getRedstoneControlSignal(blockEntity, slotIndex);
-        boolean signalPowered = signalStrength > 0;
+        int signalStrength = getRedstoneControlSignal(stack, blockEntity, slotIndex);
         RedstoneControlMode mode = getRedstoneControlMode(stack);
-        CompoundTag pulseState = getCustomTag(stack, REDSTONE_PULSE_STATE_KEY);
-        boolean signalStateInitialized = pulseState.contains(LAST_SIGNAL_POWERED_KEY);
-        boolean lastSignalPowered = pulseState.getBoolean(LAST_SIGNAL_POWERED_KEY);
-        int pendingPulses = pulseState.getInt(PENDING_PULSES_KEY);
-
-        if (!signalStateInitialized || signalPowered != lastSignalPowered) {
-            boolean risingEdge = signalStateInitialized && signalPowered && !lastSignalPowered;
-            int updatedPendingPulses = risingEdge && mode == RedstoneControlMode.PULSE
-                    ? Math.min(MAX_PENDING_PULSES, pendingPulses + 1)
-                    : pendingPulses;
-            modifyCustomData(stack, REDSTONE_PULSE_STATE_KEY, tag -> {
-                tag.putBoolean(LAST_SIGNAL_POWERED_KEY, signalPowered);
-                tag.putInt(PENDING_PULSES_KEY, updatedPendingPulses);
-            });
-            pendingPulses = updatedPendingPulses;
-        }
-
+        boolean pendingPulse = RedstonePulseTracker.update(stack, REDSTONE_PULSE_STATE_KEY,
+                LAST_SIGNAL_POWERED_KEY, PENDING_PULSES_KEY, signalStrength,
+                mode == RedstoneControlMode.PULSE, MAX_PENDING_PULSES);
         if (mode == RedstoneControlMode.PULSE) {
-            return pendingPulses > 0;
+            return pendingPulse;
         }
         return mode.allowsSignal(signalStrength);
-    }
-
-    private boolean consumePendingPulse(ItemStack stack) {
-        CompoundTag pulseState = getCustomTag(stack, REDSTONE_PULSE_STATE_KEY);
-        int pendingPulses = pulseState.getInt(PENDING_PULSES_KEY);
-        if (pendingPulses <= 0) return false;
-
-        modifyCustomData(stack, REDSTONE_PULSE_STATE_KEY,
-                tag -> tag.putInt(PENDING_PULSES_KEY, pendingPulses - 1));
-        return true;
     }
 
     /** Renders the Block Manipulator texture within its module slot. */
@@ -265,6 +249,60 @@ public class BlockManipulatorModuleItem extends ProcessingModuleItem {
     public boolean isDirectionConfigured(ItemStack stack, GridDirection direction) {
         return getManipulatorModes(stack, getModuleConfigKey()).get(toWorldDirection(direction))
                 != ManipulatorMode.DISABLED;
+    }
+
+    @Override
+    public List<ModuleFlowIndicator> getModuleFlowIndicators(
+            ItemStack stack, MachineFrameworkBlockEntity blockEntity, int slotIndex) {
+        if (slotIndex < 0 || slotIndex >= MachineFrameworkBlockEntity.GRID_SIZE) {
+            return List.of();
+        }
+
+        Map<Direction, ManipulatorMode> modes = getManipulatorModes(stack, getModuleConfigKey());
+        boolean hasExplicitIoSelection = hasExplicitIoModuleSelection(stack);
+        int fallbackIoSlot = -1;
+        if (!hasExplicitIoSelection) {
+            for (GridDirection direction : GridDirection.VALUES) {
+                int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex);
+                if (adjacentSlot >= 0
+                        && blockEntity.getModuleHandler().getStackInSlot(adjacentSlot).is(ModItems.IO_MODULE.get())) {
+                    fallbackIoSlot = adjacentSlot;
+                    break;
+                }
+            }
+        }
+
+        List<ModuleFlowIndicator> indicators = new ArrayList<>();
+        for (GridDirection direction : GridDirection.VALUES) {
+            int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex);
+            if (adjacentSlot < 0) {
+                continue;
+            }
+
+            ItemStack adjacentModule = blockEntity.getModuleHandler().getStackInSlot(adjacentSlot);
+            if (adjacentModule.is(ModItems.INVENTORY_MODULE.get())) {
+                ManipulatorMode mode = modes.get(toWorldDirection(direction));
+                if (mode == ManipulatorMode.PLACE) {
+                    indicators.add(new ModuleFlowIndicator(direction,
+                            ModuleFlowIndicator.FlowDirection.INTO_MODULE,
+                            ModuleFlowIndicator.Shape.ARROW, mode.getColor()));
+                } else if (mode == ManipulatorMode.BREAK) {
+                    indicators.add(new ModuleFlowIndicator(direction,
+                            ModuleFlowIndicator.FlowDirection.OUT_OF_MODULE,
+                            ModuleFlowIndicator.Shape.ARROW, mode.getColor()));
+                }
+            } else if (adjacentModule.is(ModItems.IO_MODULE.get())) {
+                boolean selected = hasExplicitIoSelection
+                        ? modes.get(toWorldDirection(direction)) == ManipulatorMode.PLACE
+                        : adjacentSlot == fallbackIoSlot;
+                if (selected) {
+                    indicators.add(new ModuleFlowIndicator(direction,
+                            ModuleFlowIndicator.FlowDirection.NONE,
+                            ModuleFlowIndicator.Shape.EFFECT_LINK, 0xFF3366CC));
+                }
+            }
+        }
+        return indicators;
     }
 
     /** Clears this direction's mode and records an explicit IO choice when clearing an IO neighbor. */
@@ -480,7 +518,8 @@ public class BlockManipulatorModuleItem extends ProcessingModuleItem {
         boolean pulseMode = getRedstoneControlMode(stack) == RedstoneControlMode.PULSE;
         BlockManipulatorProcessingEngine.process(level, pos, blockEntity, slotIndex, modes,
                 hasExplicitIoModuleSelection(stack), pulseMode,
-                () -> consumePendingPulse(stack));
+                () -> RedstonePulseTracker.consumePendingPulse(stack, REDSTONE_PULSE_STATE_KEY,
+                        PENDING_PULSES_KEY));
     }
 
 

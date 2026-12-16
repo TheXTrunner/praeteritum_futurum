@@ -23,17 +23,18 @@ import org.jetbrains.annotations.NotNull;
  * IO face toggling, and opening module-specific config screens.
  */
 public class MachineConfigScreen extends AbstractContainerScreen<MachineConfigMenu> {
-    /** GUI texture — uses the vanilla shulker box texture as the base. */
+    /** GUI texture for the configuration screen. */
     private static final ResourceLocation TEXTURE =
-            ResourceLocation.withDefaultNamespace("textures/gui/container/shulker_box.png");
+            ResourceLocation.fromNamespaceAndPath(
+                    "praeteritum_futurum", "textures/gui/container/machine_framework_config.png");
 
     private Button lockToggleButton;
 
     public MachineConfigScreen(MachineConfigMenu menu, Inventory playerInventory, Component title) {
-        super(menu, playerInventory, title);
+        super(menu, playerInventory, Component.translatable("screen.praeteritum_futurum.machine_config.title"));
         this.imageWidth = 176;
         this.imageHeight = 166;
-        this.inventoryLabelY = this.imageHeight - 94;
+        this.inventoryLabelY = this.imageHeight - 92;
     }
 
     @Override
