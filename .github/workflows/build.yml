@@ -45,17 +45,7 @@ jobs:
     if: always() && startsWith(github.ref, 'refs/tags/') && needs.build.result == 'skipped'
     permissions:
       contents: write
-      pull-requests: write
     steps:
-      - name: Verify update metadata token
-        env:
-          UPDATE_JSON_TOKEN: ${{ secrets.UPDATE_JSON_TOKEN }}
-        run: |
-          if [ -z "$UPDATE_JSON_TOKEN" ]; then
-            echo "::error::Configure the UPDATE_JSON_TOKEN Actions secret before publishing a release."
-            exit 1
-          fi
-
       - name: Checkout repository
         uses: actions/checkout@v4
 
@@ -139,6 +129,15 @@ jobs:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
         run: ./gradlew publishMods
 
+  update-metadata:
+    needs: release
+    if: startsWith(github.ref, 'refs/tags/') && needs.release.result == 'success'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
       - name: Checkout main for update metadata PR
         uses: actions/checkout@v4
         with:
@@ -184,7 +183,7 @@ jobs:
       - name: Open update metadata pull request
         uses: peter-evans/create-pull-request@v7
         with:
-          token: ${{ secrets.UPDATE_JSON_TOKEN }}
+          token: ${{ github.token }}
           add-paths: update.json
           branch: update-json-${{ github.ref_name }}
           delete-branch: true
