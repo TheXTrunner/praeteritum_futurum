@@ -50,7 +50,7 @@ public record ServerboundToggleMachinePublicPacket(BlockPos blockPos) implements
                     || !menu.getBlockPos().equals(packet.blockPos())) {
                 return;
             }
-            if (player.distanceToSqr(packet.blockPos().getX() + 0.5, packet.blockPos().getY() + 0.5, packet.blockPos().getZ() + 0.5) > 64.0) {
+            if (!ModulePacketHandler.isWithinMachineInteractionRange(player, packet.blockPos())) {
                 PraeteritumFuturumMod.LOGGER.warn("Player {} tried to toggle machine public from too far away at {}", player.getName().getString(), packet.blockPos());
                 return;
             }

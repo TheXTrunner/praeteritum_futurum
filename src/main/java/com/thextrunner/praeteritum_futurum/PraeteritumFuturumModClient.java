@@ -3,6 +3,7 @@ package com.thextrunner.praeteritum_futurum;
 import com.thextrunner.praeteritum_futurum.block.entity.ModBlockEntities;
 import com.thextrunner.praeteritum_futurum.client.ClientModSetup;
 import com.thextrunner.praeteritum_futurum.client.MachineFrameworkRenderer;
+import com.thextrunner.praeteritum_futurum.client.ModulePanelClientRegistry;
 import com.thextrunner.praeteritum_futurum.client.OverlayModelLoader;
 import com.thextrunner.praeteritum_futurum.screen.*;
 import net.neoforged.api.distmarker.Dist;
@@ -33,6 +34,8 @@ public class PraeteritumFuturumModClient {
      * Registers the config screen button, block entity renderers, and GUI screen factories.
      */
     public PraeteritumFuturumModClient(ModContainer container, IEventBus modEventBus) {
+        ModulePanelClientRegistry.register(CrafterModulePanel.INSTANCE.getId(), new CrafterModulePanelView());
+
         // Register the config screen factory so NeoForge shows a "Config..." button
         // in the mod list screen for this mod.
         container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);

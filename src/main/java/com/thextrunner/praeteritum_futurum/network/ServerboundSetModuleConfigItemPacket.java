@@ -1,6 +1,5 @@
 package com.thextrunner.praeteritum_futurum.network;
 
-import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.item.custom.ProcessingModuleItem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -40,21 +39,16 @@ public record ServerboundSetModuleConfigItemPacket(int slotIndex, ItemStack targ
     public static void handle(ServerboundSetModuleConfigItemPacket packet, IPayloadContext context) {
         context.enqueueWork(() -> {
             ServerPlayer player = (ServerPlayer) context.player();
-            ModulePacketHandler.handleAtBlock(player, packet.blockPos(), packet.slotIndex,
-                    ProcessingModuleItem.class::isInstance,
-                    stack -> {
-                        ProcessingModuleItem procModule = (ProcessingModuleItem) stack.getItem();
-                        // Validate that the module accepts this item for its config slot
-                        if (!packet.targetItem().isEmpty() && !procModule.acceptsConfigSlotItem(packet.targetItem())) {
-                            return;
-                        }
-                        procModule.setConfigSlotItem(stack, packet.targetItem, player.level().registryAccess());
-                    },
-                    "set module config item");
-            // Refresh the block state so clients see updated config
-            if (player.level().getBlockEntity(packet.blockPos()) instanceof MachineFrameworkBlockEntity blockEntity) {
-                player.level().sendBlockUpdated(packet.blockPos(), blockEntity.getBlockState(), blockEntity.getBlockState(), 3);
-            }
+            ModulePacketHandler.applySettingUpdate(player, packet.blockPos(), packet.slotIndex(), (stack, registries) -> {
+                if (stack.getItem() instanceof ProcessingModuleItem processingModule) {
+                    var setting = processingModule.getConfigItemSetting();
+                    if (setting != null) {
+                        return new ModulePacketHandler.SettingUpdate(
+                                setting.id(), setting.encodeValue(packet.targetItem(), registries));
+                    }
+                }
+                return null;
+            });
         });
     }
 }

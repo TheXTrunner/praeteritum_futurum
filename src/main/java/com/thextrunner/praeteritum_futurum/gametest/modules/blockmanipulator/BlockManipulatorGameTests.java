@@ -58,8 +58,39 @@ public class BlockManipulatorGameTests {
         boolean hasActionNeutralLabel = module.getRedstoneControlTooltip(stack).stream()
                 .anyMatch(line -> line.getString().contains("Activate on pulse"));
 
-        if (!supportsPulse || !hasActionNeutralLabel) {
+        if (!supportsPulse || !hasActionNeutralLabel || !module.supportsRedstoneControlSourceSelection()) {
             helper.fail("Block Manipulator pulse control should be available and action-neutral");
+            return;
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void blockManipulatorCanSelectRedstoneSourcesWithoutChangingIoModes(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = createMachine(helper);
+        if (machine == null) return;
+
+        int redstoneSlot = GridDirection.LEFT.getAdjacentSlotIndex(MANIPULATOR_SLOT);
+        int ioSlot = GridDirection.RIGHT.getAdjacentSlotIndex(MANIPULATOR_SLOT);
+        BlockManipulatorModuleItem module = ModItems.BLOCK_MANIPULATOR_MODULE.get();
+        ItemStack stack = new ItemStack(module);
+        machine.getModuleHandler().setStackInSlot(MANIPULATOR_SLOT, stack);
+        machine.getModuleHandler().setStackInSlot(redstoneSlot, new ItemStack(ModItems.REDSTONE_MODULE.get()));
+        machine.getModuleHandler().setStackInSlot(ioSlot, new ItemStack(ModItems.IO_MODULE.get()));
+        machine.setModuleData(redstoneSlot, 3, 15);
+        BlockManipulatorModuleItem.setManipulatorMode(stack, Direction.EAST,
+                BlockManipulatorModuleItem.ManipulatorMode.PLACE, module.getModuleConfigKey());
+
+        if (module.getRedstoneControlSignal(stack, machine, MANIPULATOR_SLOT) != 15) {
+            helper.fail("Adjacent redstone signal sources should be enabled by default");
+            return;
+        }
+
+        module.toggleRedstoneControlSource(stack, machine, MANIPULATOR_SLOT, GridDirection.LEFT);
+        if (module.getRedstoneControlSignal(stack, machine, MANIPULATOR_SLOT) != 0
+                || BlockManipulatorModuleItem.getManipulatorModes(stack, module.getModuleConfigKey())
+                .get(Direction.EAST) != BlockManipulatorModuleItem.ManipulatorMode.PLACE) {
+            helper.fail("Ignoring a redstone source must leave the neighboring IO mode unchanged");
             return;
         }
         helper.succeed();

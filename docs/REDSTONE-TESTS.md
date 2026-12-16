@@ -6,6 +6,8 @@ For a feature overview and component controls, see the [Redstone Module Wiki pag
 
 For UI scenarios, either hold the rebindable `Configure Redstone Component` key (Left Alt by default) for one-click configuration, or click the light-only button in the screen's upper-right title row to toggle persistent Config Mode. With only the key held, clicks without a component action still perform normal inventory interactions.
 
+**Historical verification timing:** Manual checks for the documented redstone features were completed before their respective releases, with one exception: the two-client redstone synchronization check (Test 13.2) was performed later, after the 0.2.0 release, using `run/redstone-multiplayer-server/`, `run/redstone-client-a/`, and `run/redstone-client-b/`. The 0.2.0 changelog accurately records the status at release time; it predates that later multiplayer verification. This note records timing and does not imply that every scenario here passed or has been rerun against the current build.
+
 ## Legend
 
 - `W` = Wire (redstone dust)
@@ -780,7 +782,7 @@ Please report failures, unexpected behavior, and useful edge cases on the [GitHu
 
 ## 13. Client and Multiplayer Checks
 
-These checks require a running Minecraft client. Two-client testing previously reproduced stale Redstone views and item duplication or loss. Checks 13.1, 13.4–13.7, and 13.9–13.11 passed manually. For 13.8, redstone behavior, drop position, and the status indicator passed; the launch-distance comparison remains inconclusive. Checks 13.2, 13.3, and 13.12 passed manually after the private-access changes and lock-button UI polish. Please report either successful results or problems using the report format above.
+These checks require a running Minecraft client. Two-client testing previously reproduced stale Redstone views and item duplication or loss. Checks 13.1, 13.4–13.7, and 13.9–13.11 passed manually. For 13.8, redstone behavior, drop position, and the status indicator passed; the launch-distance comparison remains inconclusive. Test 13.2 was verified later as described in the historical note above. Checks 13.3 and 13.12 passed manually after the private-access changes and lock-button UI polish. Please report either successful results or problems using the report format above.
 
 ### Test 13.1: Config Mode Interaction and Visual State *(passed manually)*
 
@@ -795,7 +797,7 @@ These checks require a running Minecraft client. Two-client testing previously r
 
 **Expected:** Configuration actions affect only the targeted component, do not move items, and show the resulting state. With Config Mode OFF, inventory behavior is restored.
 
-### Test 13.2: Two Clients Editing the Same Module *(passed manually after private-access changes and UI polish)*
+### Test 13.2: Two Clients Editing the Same Module *(passed manually after the 0.2.0 release, following private-access changes and UI polish)*
 
 **Setup:** Two players join the same multiplayer world and open the same machine and redstone module on both clients. Keep both config screens open.
 

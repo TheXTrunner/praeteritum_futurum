@@ -1287,13 +1287,13 @@ Everything is completely secured against persistence bugs and ghost GUIs now!
 
 ok with that done i need a way to extensively test these filters to see if they're working properly, you are aware of how they work, the slots with a corresponding io module will only take items from adjacent inventories into any valid slot with a corresponding inventory module, and that corresponding inventory module slot will accept those items, unless there's an adjacent filter that doesn't have that item in its data(whitelisting inventory slots)
 
-i think i want the detection of adjacent modules to be only on the sides instead of a full 3x3 grid (so only above below left and right slots count) else the filter would be kinda too restrictive
+i think i want the detection of adjacent modules to check only orthogonal neighbors (above, below, left, and right), not diagonal neighbors, else the filter would be kinda too restrictive
 
 ### Gemini
 
-That adjustment from a full 3x3 check down to strict orthogonal sides (up, down, left, right within the same plane) makes a lot of design sense. It keeps your machine layout organized like a circuit board where players have distinct routing lanes rather than a messy clump of overlapping filters.
+Restricting adjacency detection to orthogonal neighbors (up, down, left, and right within the same plane) makes a lot of design sense. It keeps routing distinct and avoids overlapping filter effects.
 
-Let's look at how your `getAdjacentSlots` method currently behaves and adjust it so it strictly checks orthogonal neighbors on the same layer, or spans properly across your 3x9 grid rows/columns without looping diagonally.
+Let's look at how your `getAdjacentSlots` method currently behaves and adjust it so it strictly checks orthogonal neighbors on the same layer, using the 27-slot layout of three rows and nine columns without looping diagonally.
 
 ### Adjusting `getAdjacentSlots` in `MachineFrameworkBlockEntity.java`
 

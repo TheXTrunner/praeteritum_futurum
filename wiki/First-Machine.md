@@ -1,105 +1,113 @@
-<!--suppress ALL -->
 # Quick Start: Your First Machine
 
-This guide walks you through setting up a basic smelting machine in survival. By the end, you'll have an automated setup that smelts ores using the Machine Framework.
+Build a basic smelting machine in Survival. By the end, you'll have a setup that automatically smelts furnace-compatible items in the Machine Framework.
 
 ## What You'll Build
 
-A simple smelting setup with four modules:
-- **Inventory Module** - stores raw ores (input)
+A simple smelting setup uses four modules:
+
+- **Inventory Module** - stores furnace-compatible items (input)
 - **Inventory Module** - stores fuel
-- **Smelting Module** - smelts the ores
+- **Smelting Module** - smelts furnace-compatible items
 - **Inventory Module** - collects the smelted output
 
 ## Step 1: Craft the Machine Framework
 
-Craft a Machine Framework block. This is the core block of the mod where you place modules to build custom machines.
+Craft a Machine Framework block. This is the base of each machine; modules fit into its grid to create custom setups.
 
-![Machine Framework block](images/quickstart-framework-block.png)
+![Crafting recipe for the Machine Framework](images/quickstart-framework-block.png)
 
 ## Step 2: Place the Machine Framework
 
-Place the Machine Framework block on the ground. Right-click to open the interface. You'll see a 27-slot grid shaped like a chest inventory (9 columns across, 3 rows down).
+Place the Machine Framework block, then right-click it to open the interface. The machine has 27 module slots arranged like a chest inventory: 9 columns by 3 rows.
 
-![Machine Framework placed](images/quickstart-framework-placed.png)
+![Machine Framework placed in the world](images/quickstart-framework-placed.png)
+![Empty Machine Framework interface](images/empty-machine.png)
 
 ## Step 3: Place the Modules
 
-Right-click the Machine Framework with the **Yool wrench** to place modules in the grid slots. For this setup, you'll need:
-- **3x Inventory Modules** - for storing items and fuel
-- **1x Smelting Module** - for smelting
+Use the **Yool wrench** to place modules in the grid. For this setup, you'll need:
 
-Place them in the grid. A simple layout could look like this:
+- **3 Inventory Modules** - for storing items and fuel
+- **1 Smelting Module** - for smelting
+
+Arrange them in the grid. For example:
 
 ```
 [Inventory] [Smelting] [Inventory]
    (input)    (process)  (output)
 ```
 
-Put the third Inventory Module somewhere adjacent to the Smelting Module for fuel.
+Place the third Inventory Module in another slot next to the Smelting Module. It will hold the fuel.
 
-![Modules placed in grid](images/quickstart-modules-placed.png)
+![Inventory and Smelting Modules installed in the machine grid](images/quickstart-modules-placed.png)
 
-## Step 4: Open the Machine UI
+## Step 4: Open the Machine Interface
 
-Right-click the Machine Framework normally (without the Yool wrench) to open its UI. You'll see the modules you placed in the grid.
+Right-click the Machine Framework without the Yool wrench to open its interface. You should see the modules you installed.
 
-![Machine UI open](images/quickstart-machine-ui.png)
+![Machine interface showing the installed modules](images/quickstart-machine-ui.png)
 
 ## Step 5: Configure the Smelting Module
 
-Left-click on the Smelting Module in the UI to configure it. You'll see direction buttons that let you tell the module where to get its input, fuel, and where to send its output. The Smelting Module uses INPUT, FUEL, and OUTPUT slot modes. Other modules have their own set of modes.
+Left-click the Smelting Module to open its configuration. Its direction buttons connect it to neighboring Inventory Modules and assign each one a role. This module uses `INPUT`, `FUEL`, and `OUTPUT`; other modules have their own modes.
 
-- Set one direction to **INPUT** pointing at the Inventory Module that holds raw ores
-- Set another direction to **FUEL** pointing at the Inventory Module that holds fuel
-- Set the third direction to **OUTPUT** pointing at the Inventory Module that will collect smelted items
+The Smelting Module accepts the same recipes as a regular furnace, so it can process more than ores. The Blast Module uses blasting recipes, while the Smoker Module uses smoking recipes.
 
-Each direction button cycles through modes when you left-click: DISABLED, INPUT, FUEL, OUTPUT. Shift-click to cycle back.
+- Set the link beside the input inventory to **INPUT**.
+- Set the link beside the fuel inventory to **FUEL**.
+- Set the link beside the output inventory to **OUTPUT**.
 
-![Smelting Module configured](images/quickstart-module-configured.png)
+Left-click a direction button to cycle through `DISABLED`, `INPUT`, `FUEL`, and `OUTPUT`. Shift-click to cycle backward.
+
+![Smelting Module configured for input, fuel, and output](images/quickstart-module-configured.png)
+![Machine with the smelting setup configured](images/configured-machine.png)
 
 ## Step 6: Load Items and Fuel
 
-- Open the input Inventory Module and place raw ores (like iron ore) in it
-- Open the fuel Inventory Module and place coal or other fuel in it
-- The output Inventory Module should be empty to collect results
+- Open the input Inventory Module and add furnace-compatible items, such as iron ore.
+- Open the fuel Inventory Module and add coal or another valid fuel.
+- Leave the output Inventory Module empty so it can collect the results.
 
 ## Step 7: Run the Machine
 
-Once everything is configured and loaded, the Smelting Module will automatically start processing. You should see a progress bar showing the smelting progress. When complete, smelted items will appear in the output Inventory Module.
+Once the modules are configured and stocked, the Smelting Module starts working automatically. Its progress indicator shows the current operation. Finished items appear in the output Inventory Module.
 
-![Machine running with progress bar](images/quickstart-machine-running.png)
+![Smelting setup running with its progress indicator](images/quickstart-machine-running.png)
 
 ## Understanding the Basics
 
-### How Modules Communicate
+### How Module Connections Work
 
-Modules need to know which slots to use for their work. Left-clicking a module in the UI lets you configure direction buttons. Common slot modes include:
+Direction buttons connect a module to neighboring slots and assign each slot a role. Common modes include:
+
 - **INPUT** - pull items from this slot
 - **OUTPUT** - send items to this slot
 - **DISABLED** - ignore this slot
 
-Some modules also have specialized modes. For example, the Smelting Module has a FUEL mode, while a Stonecutter Module might only need INPUT and OUTPUT. An IO Module handles external transfers.
+Other modules may have their own modes. For example, the Smelting Module also uses `FUEL`, while the Stonecutter uses `INPUT` and `OUTPUT`.
 
-### The 27-Slot Grid
+### Connect to Nearby Inventories
 
-The Machine Framework has 27 slots arranged like a chest inventory (9x3). You can place any module in any slot and arrange them however you want. The key is configuring each module to point to the right slots for its input, output, etc.
+To move items between a machine and nearby inventories, use an **I/O Module** connected to an Inventory Module. The Machine Framework has six physical faces: Up, Down, Left, Right, Front, and Back.
 
-### IO Modules for External Connection
+- Set an I/O face to `INPUT` to pull items from an adjacent inventory, or `OUTPUT` to push items to one.
+- The I/O Module checks for a block inventory first, then an automation-accessible entity inventory at that position. A block inventory takes priority if both are present. Supported examples include chest minecarts, hopper minecarts, and chest boats.
+- I/O face settings also control redstone: `INPUT` reads world power, `OUTPUT` emits the machine's circuit signal as weak power, `OPEN` allows both, and `DISABLED` blocks both directions.
 
-To connect your machine to external chests or hoppers, use **I/O Modules**. They transfer items between the machine's internal inventory and the outside world. Their face modes also control redstone input and output.
-
-Place an I/O Module in the grid next to an Inventory Module. When you configure it, you will see 6 buttons representing the machine's faces: Up, Down, Left, Right, Front, and Back. For item transfer, set the face beside a chest to INPUT to pull items from it, or OUTPUT to push items into it. For redstone, INPUT reads world power, OUTPUT exposes circuit power as weak redstone, OPEN allows both directions, and DISABLED blocks transfer. The [Redstone guide](Redstone) explains how an I/O Module directly beside a Redstone Module routes world input to the matching circuit edge, while the machine-wide strongest input controls modules.
+See the [Redstone guide](Redstone) to learn how adjacent Redstone Modules receive world signals and control compatible modules.
 
 ## Next Steps
 
 Once you're comfortable with this basic setup, try:
 
-- **Add a Filter Module** - control which items pass through by setting whitelists or blacklists
-- **Chain multiple processing modules** - connect a Smelting Module to a Stonecutter Module for multistep processing
-- **Use blueprints** - copy your working configuration to other machines; in Survival, bring the required clean modules and any components stored in Redstone Modules
-- **Try redstone control** - see [[Redstone]] for circuits, I/O signals, and controlling processing modules
-- **Try other module combinations** - see [[Modules]] for all available options
+- **Add a Filter Module** - control which items pass through by setting whitelists or blacklists.
+- **Chain processing modules** - connect a Smelting Module to a Stonecutter Module for multistep processing, or use multiple Composter Modules to process items in parallel.
+- **Use Blueprints** - copy your working configuration to other machines. In Survival, bring the required clean modules and any components stored in Redstone Modules.
+- **Try redstone control** - see [[Redstone]] for circuits, I/O signals, and controlling processing modules.
+- **Try other modules** - see [[Modules]] for all available options.
+
+![Machine setup with Composter and Filter Modules](images/composter-setup.png)
 
 ## Tips
 

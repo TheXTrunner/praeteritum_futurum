@@ -44,7 +44,7 @@ public record ServerboundOpenModuleConfigPacket(int slotIndex, BlockPos blockPos
     public static void handle(ServerboundOpenModuleConfigPacket packet, IPayloadContext context) {
         context.enqueueWork(() -> {
             if (context.player() instanceof ServerPlayer serverPlayer) {
-                if (serverPlayer.distanceToSqr(packet.blockPos().getX() + 0.5, packet.blockPos().getY() + 0.5, packet.blockPos().getZ() + 0.5) > 64.0) {
+                if (!ModulePacketHandler.isWithinMachineInteractionRange(serverPlayer, packet.blockPos())) {
                     PraeteritumFuturumMod.LOGGER.warn("Player {} tried to open module config from too far away at {}", serverPlayer.getName().getString(), packet.blockPos());
                     return;
                 }

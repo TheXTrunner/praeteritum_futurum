@@ -45,7 +45,17 @@ jobs:
     if: always() && startsWith(github.ref, 'refs/tags/') && needs.build.result == 'skipped'
     permissions:
       contents: write
+      pull-requests: write
     steps:
+      - name: Verify update metadata token
+        env:
+          UPDATE_JSON_TOKEN: ${{ secrets.UPDATE_JSON_TOKEN }}
+        run: |
+          if [ -z "$UPDATE_JSON_TOKEN" ]; then
+            echo "::error::Configure the UPDATE_JSON_TOKEN Actions secret before publishing a release."
+            exit 1
+          fi
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
@@ -128,3 +138,60 @@ jobs:
           CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
         run: ./gradlew publishMods
+
+      - name: Checkout main for update metadata PR
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Update NeoForge update metadata
+        env:
+          RELEASE_VERSION: ${{ github.ref_name }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          version = os.environ["RELEASE_VERSION"]
+          if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+              raise SystemExit(f"Release tag '{version}' is not a supported x.y.z version.")
+
+          update_path = Path("update.json")
+          update_data = json.loads(update_path.read_text(encoding="utf-8"))
+          versions = update_data.get("1.21.1")
+          promos = update_data.get("promos")
+          if not isinstance(versions, dict) or not isinstance(promos, dict):
+              raise SystemExit("update.json must contain a 1.21.1 version map and a promos object.")
+
+          version_anchor = version.replace(".", "")
+          versions[version] = (
+              "See the full changelog: "
+              f"https://github.com/TheXtrunner/praeteritum_futurum/blob/main/CHANGELOG.md#{version_anchor}"
+          )
+
+          # Until non-Beta releases are published, every release is both latest and recommended.
+          promos["1.21.1-latest"] = version
+          promos["1.21.1-recommended"] = version
+
+          update_path.write_text(
+              json.dumps(update_data, indent=2, ensure_ascii=False) + "\n",
+              encoding="utf-8",
+          )
+          PY
+
+      - name: Open update metadata pull request
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.UPDATE_JSON_TOKEN }}
+          add-paths: update.json
+          branch: update-json-${{ github.ref_name }}
+          delete-branch: true
+          commit-message: "Update NeoForge metadata for ${{ github.ref_name }}"
+          title: "Update NeoForge metadata for ${{ github.ref_name }}"
+          body: |
+            This pull request was created by the release workflow.
+
+            It adds the release to `update.json` and promotes it to both `latest` and `recommended`, matching the current policy that every published release is Beta. Update that policy in the workflow when non-Beta releases are introduced.
+          base: main

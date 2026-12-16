@@ -1,23 +1,40 @@
 # Exploration
 
-Praeteritum Futurum adds exploration content to the Overworld. Find Ruined Outposts, harvest their salvage blocks, and use the recovered materials to craft the Machine Framework and many of its modules.
+Explore the Overworld to find Ruined Outposts and their salvage blocks. The materials you recover are used to craft the Machine Framework and many of its modules.
 
 ## Find a Ruined Outpost
 
-Ruined Outposts generate across the Overworld and contain Salvage Framing and Advanced Salvage blocks. Their spawn rate can be adjusted in the mod config, but the setting only affects worlds when they are created; changing it does not alter structure placement in an existing world.
+![A Ruined Outpost in the Overworld](images/ruined-outpost.png)
 
-Craft an **Anomaly Compass** with a Compass in the center, Amethyst Shards on the four sides, and Quartz in the four corners. Right-click to view the three nearest Ruined Outposts. Sneak and right-click to cycle through targets; the compass points toward the selected structure.
+Ruined Outposts generate across the Overworld and contain Salvage Framing and Advanced Salvage blocks. You can adjust their spawn rate in the mod config, but changes only affect newly created worlds.
+
+![Anomaly Compass crafting recipe](images/anomaly-compass-recipe.png)
+
+Craft an **Anomaly Compass** with a Compass in the center, Amethyst Shards on the four sides, and Quartz in the corners. Right-click to show the three nearest Ruined Outposts. Sneak and right-click to cycle through them; the compass points toward your selected target.
 
 ## Salvage Blocks and Drops
 
-The drops depend on which salvage block you mine and whether you use a Salvage Cutter. A Silk Touch tool instead drops the block itself.
+Drops depend on which salvage block you mine and which tool you use. A Silk Touch tool drops the block itself.
+
+<table>
+  <tr>
+    <th>Salvage Framing</th>
+    <th>Advanced Salvage</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="images/salvage-framing-block.png" alt="Salvage Framing block" height="160"></td>
+    <td align="center"><img src="images/advanced-salvage-block.png" alt="Advanced Salvage block" height="160"></td>
+  </tr>
+</table>
 
 | Salvage block | Pickaxe, without Silk Touch | Salvage Cutter |
 |---------------|-----------------------------|----------------|
 | Salvage Framing | 2 to 4 Salvage Scrap | 1 to 2 Refined Scrap |
 | Advanced Salvage | 5 to 9 Salvage Scrap | 1 Strange Artifact |
 
-Use a pickaxe that can harvest the block. The Salvage Cutter is the correct tool for both salvage blocks, mines them faster, and loses 1 durability per block mined. Its recipe uses a Diamond Sword in the center and 4 Salvage Scrap in the corners.
+Mine either block with a pickaxe to collect Salvage Scrap. Use a Salvage Cutter to extract Refined Scrap from Salvage Framing or Strange Artifacts from Advanced Salvage. The cutter mines both blocks faster and loses 1 durability per block. To craft one, place a Diamond Sword in the center and Salvage Scrap in the four corners.
+
+![Salvage Cutter item](images/salvage-cutter.png)
 
 ## From Salvage to a Machine
 
@@ -27,37 +44,50 @@ Use a pickaxe that can harvest the block. The Salvage Cutter is the correct tool
 4. Craft the **Machine Framework** from 4 Salvage Scrap, 4 Refined Scrap, and 1 Strange Artifact. The Strange Artifact goes in the center, Refined Scrap on the four sides, and Salvage Scrap in the corners.
 5. Craft a **Yool** from 4 Salvage Scrap in a Y shape. Use it to place and remove modules in the framework.
 
+![Machine Framework crafting recipe](images/quickstart-framework-block.png)
+![Yool crafting recipe](images/yool-crafting.png)
+
 ## Module Materials
 
-These are the mod-defined crafting ingredients for the modules. The Inventory and I/O recipes produce several modules at once.
+The table lists the mod-defined ingredients and output counts. The Inventory and I/O Module recipes produce several modules at once.
 
 | Module | Ingredients | Output |
 |--------|-------------|--------|
 | Inventory Module | Chest and 8 Salvage Scrap | 27 |
 | I/O Module | Hopper and 4 Salvage Scrap | 5 |
 | Filter Module | Iron Bars and 4 Refined Scrap | 1 |
-| Processing Modules | A matching vanilla block and 4 Refined Scrap | 1 |
+| Processing Modules* | A matching vanilla block and 4 Refined Scrap | 1 |
 | Ejection Module | Dispenser and 4 Refined Scrap | 1 |
 | Redstone Module | Comparator and 4 Refined Scrap | 1 |
 | Block Manipulator | Piston and 4 Refined Scrap | 1 |
 
-The processing-module recipes use a Furnace, Blast Furnace, Smoker, Stonecutter, Composter, Grindstone, Cartography Table, Anvil, Brewing Stand, or Jukebox as the center ingredient, surrounded on the four sides by Refined Scrap. The Redstone Module uses a Comparator in the center, and the Block Manipulator uses a Piston; each is surrounded by 4 Refined Scrap. For recipes for other mod items, see [[Modules]] and the in-game recipe viewer.
+![Examples of modules used in crafting recipes](images/module-example.png)
+
+**Recipe note:** Each Processing Module uses its matching vanilla block in the center, with 4 Refined Scrap around it. The Redstone Module uses a Comparator, and the Block Manipulator uses a Piston. See [[Modules]] or the in-game recipe viewer for other recipes.
 
 ## Materials
 
 ### Salvage Scrap
 
+![Salvage Scrap item](images/salvage-scrap.png)
+
 Basic crafting material. Salvage Framing drops 2 to 4 when mined with a suitable pickaxe, and Advanced Salvage drops 5 to 9. It is used for the Yool, Salvage Cutter, Machine Framework, Inventory Modules, and I/O Modules.
 
 ### Scrap Block
+
+![Scrap Block](images/scrap-block.png)
 
 Craft 9 Salvage Scrap together to make a Scrap Block. Craft a Scrap Block back into Salvage Scrap to get 9 pieces.
 
 ### Refined Scrap
 
+![Refined Scrap item](images/refined-scrap.png)
+
 Use a Salvage Cutter on Salvage Framing to get 1 to 2 Refined Scrap per block. Most processing modules and the Filter and Ejection Modules use it.
 
 ### Strange Artifact
+
+![Strange Artifact item](images/strange-artifact.png)
 
 Use a Salvage Cutter on Advanced Salvage to get 1 Strange Artifact per block. The Machine Framework recipe requires one.
 

@@ -5,6 +5,26 @@ All notable changes to Praeteritum Futurum will be documented in this file.
 
 [Project README](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/README.md) | [Documentation index](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/README.md)
 
+## [0.4.0] - 2026-12-15
+
+### Added
+
+- **Crafter Module** configures a vanilla 3×3 recipe with ghost filters, gathers matching items from linked input inventories, crafts through Minecraft's recipe manager, and buffers results and crafting remainders safely. It uses all 3 modes of redstone control (Always on, Always off and Pulse)
+- **Side-adjacent IO for entity inventories** lets IO modules pull from and push items to automation-accessible entities, including chest, boats with chests and hopper minecarts, while preferring adjacent block inventories when both are present
+- **Ejection Module animal interactions** let `DISPENSE` mode milk cows, goats, and Mooshrooms with empty buckets, and collect mushroom stew from adult Mooshrooms with empty bowls. Brown Mooshrooms can produce flower-effect suspicious stew, and returned products use the configured `CATCH` route when available
+- **Redstone source selection** lets Ejection and Block Manipulator Modules independently ignore adjacent I/O or Redstone Modules as control inputs without changing their operational routes
+- **Machine Framework interaction indicators** show item flow, Filter effects, and redstone connections between adjacent modules directly in the machine overview, including I/O-to-processing control links, Block Manipulator placement/break routes, and Ejection Module source/catch connections
+
+### Changed
+- **Machine Configuration screen** now has its own title and background, visually distinguishing module setup from the machine overview
+- **Module progress indicators** now use centered vertical pips for Composter progress and compact, adjacent fuel and operation bars for fuel-using processing modules
+
+### Fixed
+- **Ejection Module I/O routing** combines every enabled adjacent I/O module with `OUTPUT` or `OPEN` faces; overlapping world directions are processed once, while input-only links remain available for redstone control
+- **Grindstone and Anvil Modules** now accept and produce only operations supported by their corresponding vanilla blocks
+- Added the missing Block Detector component crafting recipe
+- **Anvil Module name editing** no longer displays redundant confirmation subtitles when saving or clearing a name
+
 ## [0.3.0] - 2026-12-11
 
 ### Added
@@ -19,31 +39,31 @@ All notable changes to Praeteritum Futurum will be documented in this file.
 - **Yool machine pickup** now preserves a Machine Framework's modules, inventory, and settings when picked up while sneaking, restoring them on placement instead of dropping the machine empty
 - **Machine access tooltip** now displays the recorded owner's name
 - **Redstone Config Mode toggle** now uses a compact button inside the screen with a visible active indicator
-- **Processing Module redstone status indicators** now show when redstone control permits processing, rather than only whether the signal is powered.
-- **Ejection Module redstone status indicator** now shows when redstone control permits ejection, or when a `PULSE` ejection is queued, rather than only whether the signal is powered.
-- **Private-machine access (work in progress)** lets visitors use operational storage and processing slots, while only owners and server operators can change settings or install/remove modules. Redstone grids and Filter rules remain protected; processing and configured I/O continue. Yool pickup and Blueprint pasting use separate owner/operator checks, Block Manipulators collect only public machines, and pistons can still move private machines. This is a limited interaction lock, not complete world protection; the privacy feature is still being developed and feedback is welcome. See the [Modules guide](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/wiki/Modules.md#private-machines-work-in-progress).
+- **Processing Module redstone status indicators** now show when redstone control permits processing, rather than only whether the signal is powered
+- **Ejection Module redstone status indicator** now shows when redstone control permits ejection, or when a `PULSE` ejection is queued, rather than only whether the signal is powered
+- **Private-machine access (work in progress)** lets visitors use operational storage and processing slots, while only owners and server operators can change settings or install/remove modules. Redstone grids and Filter rules remain protected; processing and configured I/O continue. Yool pickup and Blueprint pasting use separate owner/operator checks, Block Manipulators collect only public machines, and pistons can still move private machines. This is a limited interaction lock, not complete world protection; the privacy feature is still being developed and feedback is welcome. See the [Modules guide](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/wiki/Modules.md#private-machines-work-in-progress)
 - **Player-facing tooltips and messages** across module configuration, machine information, blueprints, the Anomaly Compass, and the Redstone editor now use translation keys with English source translations, making them ready for additional languages
 
 ### Fixed
-- **Redstone Module world-input routing** no longer broadcasts the machine-wide strongest input to every circuit edge. Each Redstone Module now reads only directly adjacent I/O Modules and routes their configured world inputs to the matching grid-side circuit edge; the former shared-bus behavior was an old implementation artifact.
-- **Redstone Module shared walls** now distinguish weak and strong power like a vanilla one-block wall, so weak dust power cannot propagate directly into neighboring dust.
-- **Redstone Module I/O input and feedback** routes strong/direct world signals through the matching edge of an adjacent I/O Module, where they can power edge dust just like strong power crossing between Redstone Modules. For output, boundary dust alone no longer propagates through the I/O Module; use a directional repeater, comparator, or other strong boundary output to deliberately send a signal outside. Powered buttons and levers attached to the I/O face still provide strong input, and the per-face echo guard remains in effect.
-- **Brewing Module fuel handling** now prevents brewing progress and ingredient consumption when the module has no fuel.
-- **Ejection Module dispenser remainders** such as empty buckets are returned to machine inventory, with overflow dispensed instead of lost.
+- **Redstone Module world-input routing** no longer broadcasts the machine-wide strongest input to every circuit edge. Each Redstone Module now reads only directly adjacent I/O Modules and routes their configured world inputs to the matching grid-side circuit edge; the former shared-bus behavior was an old implementation artifact
+- **Redstone Module shared walls** now distinguish weak and strong power like a vanilla one-block wall, so weak dust power cannot propagate directly into neighboring dust
+- **Redstone Module I/O input and feedback** routes strong/direct world signals through the matching edge of an adjacent I/O Module, where they can power edge dust just like strong power crossing between Redstone Modules. For output, boundary dust alone no longer propagates through the I/O Module; use a directional repeater, comparator, or other strong boundary output to deliberately send a signal outside. Powered buttons and levers attached to the I/O face still provide strong input, and the per-face echo guard remains in effect
+- **Brewing Module fuel handling** now prevents brewing progress and ingredient consumption when the module has no fuel
+- **Ejection Module dispenser remainders** such as empty buckets are returned to machine inventory, with overflow dispensed instead of lost
 - **Ejection Module `DROP` items** now spawn from the center of the selected machine face and use vanilla-style randomized launch motion; please report if they consistently drop slower than normal droppers.
-- **Concurrent module configuration screens** now share per-module server inventory handlers and sync module-stack changes, preventing stale Redstone views from independently transferring the same components.
+- **Concurrent module configuration screens** now share per-module server inventory handlers and sync module-stack changes, preventing stale Redstone views from independently transferring the same components
 - **Machine privacy lock state** now synchronizes to both open machine screens, so lock icons and permissions update without closing and reopening the screens. (multiplayer fix)
-- **Machine privacy lock buttons** have adjusted placement and no longer retain a stale focus highlight after a click.
+- **Machine privacy lock buttons** have adjusted placement and no longer retain a stale focus highlight after a click
 
 ## [0.2.2] - 2026-11-28
 
 ### Fixed
-- Added the missing Redstone Module crafting recipe using a Comparator and 4 Refined Scrap.
+- Added the missing Redstone Module crafting recipe using a Comparator and 4 Refined Scrap
 
 ## [0.2.1] - 2026-11-27
 
 ### Fixed
-- Release builds now run data generation before packaging, ensuring generated models, block states, translations, tags, and recipes are included in the mod jar.
+- Release builds now run data generation before packaging, ensuring generated models, block states, translations, tags, and recipes are included in the mod jar
 
 ## [0.2.0] - 2026-11-27
 
@@ -70,7 +90,7 @@ All notable changes to Praeteritum Futurum will be documented in this file.
 - Internal refactoring of network packet handling and client rendering for better maintainability (details in [ARCHITECTURE.md](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/ARCHITECTURE.md))
 
 ### Testing
-- Multiplayer redstone configuration sync has not yet been verified with multiple clients. Please follow the [redstone client and multiplayer checks](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/REDSTONE-TESTS.md#13-client-and-multiplayer-checks) and report whether open screens stay synchronized and remain isolated to the correct module.
+- Multiplayer redstone configuration sync has not yet been verified with multiple clients. Please follow the [redstone client and multiplayer checks](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/REDSTONE-TESTS.md#13-client-and-multiplayer-checks) and report whether open screens stay synchronized and remain isolated to the correct module
 
 ## [0.1.3] - 2026-11-17
 
@@ -117,6 +137,7 @@ All notable changes to Praeteritum Futurum will be documented in this file.
   - Per-mode limits are controlled by `getMaxForMode()`, eliminating duplicate cycling logic across subclasses
 - **ProcessingModuleItem NBT save/restore** now uses a stalled-flag guard instead of a slot-empty check, fixing mid-progress module pickup for all processing modules (Smelting, Blast, Smoker, Brewing)
 - **MachineFrameworkBlockEntity data channels** increased from 4 to 6 to support module-specific state (e.g., Jukebox stalled flag and shuffle cycle)
+
 ## [0.1.2] - 2026-11-15
 
 ### Added
@@ -125,7 +146,7 @@ All notable changes to Praeteritum Futurum will be documented in this file.
 - **Brewing Module** for automated potion brewing
   - 3 potion slots with in-place brewing, 1 ingredient slot for both fuel and ingredients
   - Dedicated `POTION` and `INGREDIENT` slot modes for clear labeling
-  - Uses a hardcoded vanilla recipe map because the NeoForge `PotionBrewing` API is unavailable for this use in 1.21.1. Mod-added potions are not supported by the built-in module; the [Module API Guide](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/MODULE-API-GUIDE.md#13-creating-a-custom-brewing-module) describes an add-on approach.
+  - Uses a hardcoded vanilla recipe map because the NeoForge `PotionBrewing` API is unavailable for this use in 1.21.1. Mod-added potions are not supported by the built-in module; the [Module API Guide](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/MODULE-API-GUIDE.md#13-creating-a-custom-brewing-module) describes an add-on approach
 - **Cartography Module** for map cloning, zoom-out, and locking operations
 - **Anvil Module** for item repair, enchantment combining, and renaming
   - Text input panel for configuring custom names directly in the machine UI

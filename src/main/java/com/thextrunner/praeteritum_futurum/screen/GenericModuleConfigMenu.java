@@ -1,6 +1,7 @@
 package com.thextrunner.praeteritum_futurum.screen;
 
 import com.thextrunner.praeteritum_futurum.api.module.IModuleMenuProvider;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleSettingMenu;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -10,6 +11,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.NotNull;
@@ -21,7 +23,7 @@ import org.jetbrains.annotations.NotNull;
  * Provides the module's custom slots plus the player's inventory. Private-machine visitors
  * may view these slots, but cannot change them or transfer items to or from them.
  */
-public class GenericModuleConfigMenu extends BaseMachineContainerMenu {
+public class GenericModuleConfigMenu extends BaseMachineContainerMenu implements IModuleSettingMenu {
     /** The module item stack being configured. */
     private final ItemStack moduleStack;
 
@@ -135,7 +137,7 @@ public class GenericModuleConfigMenu extends BaseMachineContainerMenu {
 
     /**
      * Implements vanilla-like shift-click behavior using {@link AbstractContainerMenu#moveItemStackTo}.
-     * This respects {@link Slot#mayPlace()} and {@link Slot#getMaxStackSize()} overrides,
+     * This respects {@link Slot#mayPlace(ItemStack)} and {@link Slot#getMaxStackSize()} overrides,
      * so it works like a normal double chest.
      */
     public ItemStack superQuickMoveStack(Player player, int index) {
@@ -217,6 +219,11 @@ public class GenericModuleConfigMenu extends BaseMachineContainerMenu {
 
     public boolean matchesModule(BlockPos pos, int slotIndex) {
         return blockPos.equals(pos) && slotIndexInMachine == slotIndex;
+    }
+
+    @Override
+    public boolean matchesModuleSettingTarget(BlockPos pos, int moduleSlot, Item moduleItem) {
+        return matchesModule(pos, moduleSlot) && getModuleStack().getItem() == moduleItem;
     }
 
     @Override

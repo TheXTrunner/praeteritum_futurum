@@ -1,8 +1,11 @@
 package com.thextrunner.praeteritum_futurum.item.custom;
 
+import com.mojang.authlib.GameProfile;
 import com.thextrunner.praeteritum_futurum.Config;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.api.module.CyclingMode;
+import com.thextrunner.praeteritum_futurum.api.module.ModuleFlowIndicator;
+import com.thextrunner.praeteritum_futurum.api.module.RedstonePulseTracker;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.RelativeSide;
 import com.thextrunner.praeteritum_futurum.block.custom.MachineFrameworkBlock;
@@ -24,21 +27,31 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.Cow;
+import net.minecraft.world.entity.animal.MushroomCow;
+import net.minecraft.world.entity.animal.goat.Goat;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.entity.DispenserBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import org.jetbrains.annotations.NotNull;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * Ejection Module — ejects items from adjacent inventory modules toward the world.
@@ -59,6 +72,10 @@ public class EjectionModuleItem extends LogisticsModuleItem {
     private static final String LAST_SIGNAL_POWERED_KEY = "LastSignalPowered";
     private static final String PENDING_PULSES_KEY = "PendingPulses";
     private static final int MAX_PENDING_PULSES = 64;
+    private static final GameProfile EJECTION_FAKE_PLAYER_PROFILE = new GameProfile(
+            UUID.nameUUIDFromBytes("praeteritum_futurum:ejection".getBytes(StandardCharsets.UTF_8)),
+            "[Praeteritum Futurum]"
+    );
 
     /**
      * Mode for directions adjacent to an Inventory module.
@@ -150,13 +167,19 @@ public class EjectionModuleItem extends LogisticsModuleItem {
     }
 
     @Override
+    public boolean supportsRedstoneControlSourceSelection() {
+        return true;
+    }
+
+    @Override
     public boolean isRedstoneControlIndicatorActive(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
                                                     int slotIndex) {
         RedstoneControlMode mode = getRedstoneControlMode(stack);
         if (mode == RedstoneControlMode.PULSE) {
-            return getCustomTag(stack, REDSTONE_PULSE_STATE_KEY).getInt(PENDING_PULSES_KEY) > 0;
+            return RedstonePulseTracker.getPendingPulses(stack, REDSTONE_PULSE_STATE_KEY,
+                    PENDING_PULSES_KEY) > 0;
         }
-        return mode.allowsSignal(getRedstoneControlSignal(blockEntity, slotIndex));
+        return mode.allowsSignal(getRedstoneControlSignal(stack, blockEntity, slotIndex));
     }
 
     @Override
@@ -170,6 +193,8 @@ public class EjectionModuleItem extends LogisticsModuleItem {
                 Component.translatable("module.praeteritum_futurum.ejection_module.pulse_mode")
                         .withStyle(ChatFormatting.LIGHT_PURPLE),
                 Component.translatable("tooltip.praeteritum_futurum.ejection_module.pulse_description")
+                        .withStyle(ChatFormatting.GRAY),
+                Component.translatable("tooltip.praeteritum_futurum.redstone_control.source_hint")
                         .withStyle(ChatFormatting.GRAY)
         );
     }
@@ -188,47 +213,22 @@ public class EjectionModuleItem extends LogisticsModuleItem {
     public void setRedstoneControlMode(ItemStack stack, RedstoneControlMode mode) {
         super.setRedstoneControlMode(stack, mode);
         if (mode != RedstoneControlMode.PULSE && getRedstoneControlMode(stack) == mode) {
-            modifyCustomData(stack, REDSTONE_PULSE_STATE_KEY, tag -> tag.putInt(PENDING_PULSES_KEY, 0));
+            RedstonePulseTracker.clearPendingPulses(stack, REDSTONE_PULSE_STATE_KEY, PENDING_PULSES_KEY);
         }
     }
 
     @Override
     public boolean isRedstoneControlSatisfied(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
                                               int slotIndex) {
-        int signalStrength = getRedstoneControlSignal(blockEntity, slotIndex);
-        boolean signalPowered = signalStrength > 0;
+        int signalStrength = getRedstoneControlSignal(stack, blockEntity, slotIndex);
         RedstoneControlMode mode = getRedstoneControlMode(stack);
-        CompoundTag pulseState = getCustomTag(stack, REDSTONE_PULSE_STATE_KEY);
-        boolean signalStateInitialized = pulseState.contains(LAST_SIGNAL_POWERED_KEY);
-        boolean lastSignalPowered = pulseState.getBoolean(LAST_SIGNAL_POWERED_KEY);
-        int pendingPulses = pulseState.getInt(PENDING_PULSES_KEY);
-
-        if (!signalStateInitialized || signalPowered != lastSignalPowered) {
-            boolean risingEdge = signalStateInitialized && signalPowered && !lastSignalPowered;
-            int updatedPendingPulses = risingEdge && mode == RedstoneControlMode.PULSE
-                    ? Math.min(MAX_PENDING_PULSES, pendingPulses + 1)
-                    : pendingPulses;
-            modifyCustomData(stack, REDSTONE_PULSE_STATE_KEY, tag -> {
-                tag.putBoolean(LAST_SIGNAL_POWERED_KEY, signalPowered);
-                tag.putInt(PENDING_PULSES_KEY, updatedPendingPulses);
-            });
-            pendingPulses = updatedPendingPulses;
-        }
-
+        boolean pendingPulse = RedstonePulseTracker.update(stack, REDSTONE_PULSE_STATE_KEY,
+                LAST_SIGNAL_POWERED_KEY, PENDING_PULSES_KEY, signalStrength,
+                mode == RedstoneControlMode.PULSE, MAX_PENDING_PULSES);
         if (mode == RedstoneControlMode.PULSE) {
-            return pendingPulses > 0;
+            return pendingPulse;
         }
         return mode.allowsSignal(signalStrength);
-    }
-
-    private boolean consumePendingPulse(ItemStack stack) {
-        CompoundTag pulseState = getCustomTag(stack, REDSTONE_PULSE_STATE_KEY);
-        int pendingPulses = pulseState.getInt(PENDING_PULSES_KEY);
-        if (pendingPulses <= 0) return false;
-
-        modifyCustomData(stack, REDSTONE_PULSE_STATE_KEY,
-                tag -> tag.putInt(PENDING_PULSES_KEY, pendingPulses - 1));
-        return true;
     }
 
     @Override
@@ -271,6 +271,61 @@ public class EjectionModuleItem extends LogisticsModuleItem {
     @Override
     public boolean isDirectionConfigured(ItemStack stack, GridDirection dir) {
         return getInventoryMode(stack, dir) != InventoryMode.DISABLED || getIoMode(stack, dir) != IoMode.DISABLED;
+    }
+
+    @Override
+    public List<ModuleFlowIndicator> getModuleFlowIndicators(
+            ItemStack stack, MachineFrameworkBlockEntity blockEntity, int slotIndex) {
+        if (slotIndex < 0 || slotIndex >= MachineFrameworkBlockEntity.GRID_SIZE) {
+            return List.of();
+        }
+
+        List<IoEjectionRoute> ioRoutes = findAdjacentIoRoutes(stack, blockEntity, slotIndex);
+
+        boolean hasEjectSource = false;
+        for (GridDirection direction : GridDirection.VALUES) {
+            int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex);
+            if (adjacentSlot < 0 || !blockEntity.hasInventoryModule(adjacentSlot)) {
+                continue;
+            }
+            InventoryMode mode = getInventoryMode(stack, direction);
+            if (mode == InventoryMode.DISPENSE || mode == InventoryMode.DROP) {
+                hasEjectSource = true;
+                break;
+            }
+        }
+
+        List<ModuleFlowIndicator> indicators = new ArrayList<>();
+        for (IoEjectionRoute route : ioRoutes) {
+            indicators.add(new ModuleFlowIndicator(route.gridDirection(),
+                    ModuleFlowIndicator.FlowDirection.NONE,
+                    ModuleFlowIndicator.Shape.EFFECT_LINK, 0xFF3366CC));
+        }
+        int dispenseCount = 0;
+        int dropCount = 0;
+        int catchCount = 0;
+        for (GridDirection direction : GridDirection.VALUES) {
+            int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex);
+            if (adjacentSlot < 0 || !blockEntity.hasInventoryModule(adjacentSlot)) {
+                continue;
+            }
+
+            InventoryMode mode = getInventoryMode(stack, direction);
+            if (mode == InventoryMode.DISPENSE && dispenseCount++ < getMaxDispenseSlots()) {
+                indicators.add(new ModuleFlowIndicator(direction,
+                        ModuleFlowIndicator.FlowDirection.INTO_MODULE,
+                        ModuleFlowIndicator.Shape.ARROW, mode.getColor()));
+            } else if (mode == InventoryMode.DROP && dropCount++ < getMaxDropSlots()) {
+                indicators.add(new ModuleFlowIndicator(direction,
+                        ModuleFlowIndicator.FlowDirection.INTO_MODULE,
+                        ModuleFlowIndicator.Shape.ARROW, mode.getColor()));
+            } else if (mode == InventoryMode.CATCH && hasEjectSource && catchCount++ < getMaxCatchSlots()) {
+                indicators.add(new ModuleFlowIndicator(direction,
+                        ModuleFlowIndicator.FlowDirection.OUT_OF_MODULE,
+                        ModuleFlowIndicator.Shape.ARROW, mode.getColor()));
+            }
+        }
+        return indicators;
     }
 
     @Override
@@ -396,8 +451,6 @@ public class EjectionModuleItem extends LogisticsModuleItem {
                     ? "tooltip.praeteritum_futurum.ejection_module.io_enabled"
                     : "tooltip.praeteritum_futurum.ejection_module.io_disabled")
                     .withStyle(ChatFormatting.GRAY));
-            lines.add(Component.translatable("tooltip.praeteritum_futurum.ejection_module.io_note")
-                    .withStyle(ChatFormatting.DARK_GRAY));
             lines.add(tooltipHint("tooltip.praeteritum_futurum.cycle_hint"));
         } else {
             lines.add(Component.translatable("tooltip.praeteritum_futurum.no_compatible_adjacent_module")
@@ -508,7 +561,6 @@ public class EjectionModuleItem extends LogisticsModuleItem {
             return;
         }
 
-        ItemStackHandler moduleHandler = blockEntity.getModuleHandler();
         ItemStackHandler itemHandler = blockEntity.getInventoryHandler();
 
         // Get the machine's facing for world direction conversion
@@ -517,16 +569,11 @@ public class EjectionModuleItem extends LogisticsModuleItem {
                 ? machineState.getValue(MachineFrameworkBlock.FACING)
                 : Direction.NORTH;
 
-        // Find an adjacent IO module to determine world directions
-        int ioModuleSlot = findAdjacentIoModule(blockEntity, slotIndex);
-        if (ioModuleSlot < 0) {
+        // Find every enabled adjacent IO module and use each of its output faces.
+        List<IoEjectionRoute> ioRoutes = findAdjacentIoRoutes(stack, blockEntity, slotIndex);
+        if (ioRoutes.isEmpty()) {
             return;
         }
-
-        // Read the IO module's face config
-        ItemStack ioStack = moduleHandler.getStackInSlot(ioModuleSlot);
-        IoModuleItem ioModule = (IoModuleItem) ioStack.getItem();
-        Map<RelativeSide, IoModuleItem.FaceMode> faceModes = ioModule.getFaceModes(ioStack);
 
         // Find all adjacent Inventory Modules
         List<Integer> inventorySlots = findAdjacentInventoryModules(blockEntity, slotIndex);
@@ -534,7 +581,8 @@ public class EjectionModuleItem extends LogisticsModuleItem {
             return;
         }
 
-        if (getRedstoneControlMode(stack) == RedstoneControlMode.PULSE && !consumePendingPulse(stack)) {
+        if (getRedstoneControlMode(stack) == RedstoneControlMode.PULSE
+                && !RedstonePulseTracker.consumePendingPulse(stack, REDSTONE_PULSE_STATE_KEY, PENDING_PULSES_KEY)) {
             return;
         }
 
@@ -544,23 +592,20 @@ public class EjectionModuleItem extends LogisticsModuleItem {
         // Find the CATCH slot (if configured) to receive returned items
         int catchSlot = findCatchSlot(slotIndex, inventorySlots, invModes);
 
-        // Process each face of the IO module — only OUTPUT and OPEN trigger ejection
-        for (Map.Entry<RelativeSide, IoModuleItem.FaceMode> entry : faceModes.entrySet()) {
-            IoModuleItem.FaceMode faceMode = entry.getValue();
-            if (faceMode == IoModuleItem.FaceMode.DISABLED || faceMode == IoModuleItem.FaceMode.INPUT) {
-                continue;
-            }
+        EnumSet<Direction> processedWorldDirections = EnumSet.noneOf(Direction.class);
+        for (IoEjectionRoute route : ioRoutes) {
+            for (Map.Entry<RelativeSide, IoModuleItem.FaceMode> entry : route.faceModes().entrySet()) {
+                IoModuleItem.FaceMode faceMode = entry.getValue();
+                if (faceMode != IoModuleItem.FaceMode.OUTPUT && faceMode != IoModuleItem.FaceMode.OPEN) {
+                    continue;
+                }
 
-            Direction ioWorldDir = entry.getKey().toWorldDirection(machineFacing);
+                Direction ioWorldDir = entry.getKey().toWorldDirection(machineFacing);
+                if (!processedWorldDirections.add(ioWorldDir)) {
+                    continue;
+                }
 
-            // Use the machine's own position as the origin — like a real dispenser block,
-            // projectiles spawn from the center of the machine block and fire outward
-            // based on the facing direction. The BlockSource position is the dispenser's
-            // own block position, not the block in front of it.
-            // Note: pos is the machine's world position, not the IO face position.
-
-            // Find all inventory slots with DISPENSE/DROP mode (up to max per mode)
-            if (faceMode == IoModuleItem.FaceMode.OUTPUT || faceMode == IoModuleItem.FaceMode.OPEN) {
+                int ioModuleSlot = route.moduleSlot();
                 List<Integer> dispenseSlots = findInventorySlotsByMode(slotIndex, inventorySlots, invModes, InventoryMode.DISPENSE);
                 for (int dispenseSlot : dispenseSlots) {
                     if (FilterModuleItem.isItemBlockedByFilters(blockEntity,
@@ -585,20 +630,33 @@ public class EjectionModuleItem extends LogisticsModuleItem {
     }
 
     /**
-     * Finds an adjacent IO Module slot.
+     * Finds enabled adjacent IO Modules that have at least one outward item face.
      */
-    private int findAdjacentIoModule(MachineFrameworkBlockEntity blockEntity, int slotIndex) {
+    private List<IoEjectionRoute> findAdjacentIoRoutes(
+            ItemStack ejectionStack, MachineFrameworkBlockEntity blockEntity, int slotIndex) {
+        List<IoEjectionRoute> routes = new ArrayList<>();
         ItemStackHandler moduleHandler = blockEntity.getModuleHandler();
-        int[] adjacentSlots = blockEntity.getAdjacentSlots(slotIndex);
 
-        for (int adj : adjacentSlots) {
-            if (adj < 0 || adj >= MachineFrameworkBlockEntity.GRID_SIZE) continue;
-            ItemStack adjModule = moduleHandler.getStackInSlot(adj);
-            if (adjModule.is(ModItems.IO_MODULE.get())) {
-                return adj;
+        for (GridDirection direction : GridDirection.VALUES) {
+            if (getIoMode(ejectionStack, direction) != IoMode.ENABLED) {
+                continue;
+            }
+            int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex);
+            if (adjacentSlot < 0 || adjacentSlot >= MachineFrameworkBlockEntity.GRID_SIZE) {
+                continue;
+            }
+            ItemStack ioStack = moduleHandler.getStackInSlot(adjacentSlot);
+            if (!(ioStack.getItem() instanceof IoModuleItem ioModule)) {
+                continue;
+            }
+            Map<RelativeSide, IoModuleItem.FaceMode> faceModes = ioModule.getFaceModes(ioStack);
+            boolean hasEjectionFace = faceModes.values().stream()
+                    .anyMatch(mode -> mode == IoModuleItem.FaceMode.OUTPUT || mode == IoModuleItem.FaceMode.OPEN);
+            if (hasEjectionFace) {
+                routes.add(new IoEjectionRoute(direction, adjacentSlot, faceModes));
             }
         }
-        return -1;
+        return routes;
     }
 
     /**
@@ -691,9 +749,12 @@ public class EjectionModuleItem extends LogisticsModuleItem {
 
     /**
      * Dispenses one item from the inventory slot using vanilla dispenser behavior.
-     * Uses DispenseItemBehavior to handle all item types correctly
+     * Uses registered DispenseItemBehavior implementations to handle item types correctly
      * (arrows, snowballs, potions, eggs, spawn eggs, bone meal, boats, buckets, etc.)
-     * without manual handling.
+     * without reimplementing their vanilla behavior.
+     * <p>
+     * Empty buckets and bowls also use entity interactions that are not registered as
+     * dispenser behaviors, so those are handled before the vanilla behavior lookup.
      * <p>
      * If a catchSlot is configured, item entities spawned by the dispense behavior
      * (e.g., from shearing sheep, bucket collecting, armor ejection) are routed to it
@@ -706,6 +767,12 @@ public class EjectionModuleItem extends LogisticsModuleItem {
                               int invSlot, Direction direction, int catchSlot) {
         ItemStack stack = itemHandler.getStackInSlot(invSlot);
         if (stack.isEmpty() || !(level instanceof ServerLevel serverLevel)) return;
+
+        if (tryAnimalContainerInteraction(serverLevel, machinePos, blockEntity,
+                ejectionModuleSlot, ioModuleSlot,
+                itemHandler, invSlot, direction, catchSlot, stack)) {
+            return;
+        }
 
         try {
             // Find the BEHAVIORS map field by iterating over all declared fields
@@ -807,6 +874,72 @@ public class EjectionModuleItem extends LogisticsModuleItem {
         } catch (ReflectiveOperationException e) {
             PraeteritumFuturumMod.LOGGER.error("Failed to dispense item using vanilla behavior", e);
         }
+    }
+
+    private boolean tryAnimalContainerInteraction(ServerLevel level, BlockPos machinePos,
+                                                  MachineFrameworkBlockEntity blockEntity,
+                                                  int ejectionModuleSlot, int ioModuleSlot,
+                                                  ItemStackHandler itemHandler, int invSlot,
+                                                  Direction direction, int catchSlot, ItemStack stack) {
+        boolean usingBucket = stack.is(Items.BUCKET);
+        boolean usingBowl = stack.is(Items.BOWL);
+        if (!usingBucket && !usingBowl) return false;
+
+        BlockPos targetPos = machinePos.relative(direction);
+        LivingEntity target = findContainerInteractionTarget(level, targetPos, usingBucket);
+        if (target == null) return false;
+
+        InteractionHand hand = InteractionHand.MAIN_HAND;
+        var fakePlayer = FakePlayerFactory.get(level, EJECTION_FAKE_PLAYER_PROFILE);
+        fakePlayer.setItemInHand(hand, new ItemStack(stack.getItem()));
+        ItemStack result;
+        if (target instanceof MushroomCow mushroomCow) {
+            mushroomCow.mobInteract(fakePlayer, hand);
+        } else if (target instanceof Cow cow) {
+            cow.mobInteract(fakePlayer, hand);
+        } else if (target instanceof Goat goat) {
+            goat.mobInteract(fakePlayer, hand);
+        }
+        result = fakePlayer.getItemInHand(hand).copy();
+        fakePlayer.setItemInHand(hand, ItemStack.EMPTY);
+
+        if (usingBucket && !result.is(Items.MILK_BUCKET)) return false;
+        if (usingBowl && !result.is(Items.MUSHROOM_STEW) && !result.is(Items.SUSPICIOUS_STEW)) return false;
+
+        stack.shrink(1);
+        itemHandler.setStackInSlot(invSlot, stack);
+        ItemStack remainder = catchSlot >= 0
+                ? insertIntoCatchSlot(blockEntity, itemHandler, result,
+                        ejectionModuleSlot, ioModuleSlot, catchSlot)
+                : result;
+        if (!remainder.isEmpty()) {
+            spawnItemEntity(level, machinePos, remainder, direction);
+        }
+
+        level.playSound(null, machinePos, SoundEvents.DISPENSER_DISPENSE, SoundSource.BLOCKS, 0.5F, 1.0F);
+        return true;
+    }
+
+    private LivingEntity findContainerInteractionTarget(ServerLevel level, BlockPos targetPos, boolean usingBucket) {
+        net.minecraft.world.phys.AABB targetBounds = new net.minecraft.world.phys.AABB(targetPos);
+        if (usingBucket) {
+            Cow cow = level.getEntitiesOfClass(Cow.class, targetBounds).stream()
+                    .filter(Cow::isAlive)
+                    .findFirst()
+                    .orElse(null);
+            if (cow != null) return cow;
+
+            return level.getEntitiesOfClass(Goat.class, targetBounds).stream()
+                    .filter(Goat::isAlive)
+                    .findFirst()
+                    .orElse(null);
+        }
+
+        return level.getEntitiesOfClass(MushroomCow.class, targetBounds).stream()
+                .filter(MushroomCow::isAlive)
+                .filter(mushroomCow -> !mushroomCow.isBaby())
+                .findFirst()
+                .orElse(null);
     }
 
     /**
@@ -912,4 +1045,10 @@ public class EjectionModuleItem extends LogisticsModuleItem {
             }
         }
     }
+
+    private record IoEjectionRoute(
+            GridDirection gridDirection,
+            int moduleSlot,
+            Map<RelativeSide, IoModuleItem.FaceMode> faceModes
+    ) {}
 }

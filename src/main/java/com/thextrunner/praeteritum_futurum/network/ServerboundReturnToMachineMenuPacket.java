@@ -16,7 +16,7 @@ import org.jetbrains.annotations.NotNull;
  * Packet sent when the player closes a module config screen and returns to the main machine menu.
  * <p>
  * Flow: Player clicks the back button in a module config screen → client sends this packet
- * → server re-opens the MachineConfigMenu for the machine at the given position.
+ * → server re-opens the MachineInfoMenu for the machine at the given position.
  * <p>
  * This ensures the player returns to the correct machine even if they moved while
  * the module config screen was open.
@@ -26,11 +26,9 @@ public record ServerboundReturnToMachineMenuPacket(BlockPos blockPos) implements
             ResourceLocation.fromNamespaceAndPath(PraeteritumFuturumMod.MODID, "return_to_machine")
     );
 
-    public static final StreamCodec<RegistryFriendlyByteBuf, ServerboundReturnToMachineMenuPacket> STREAM_CODEC = StreamCodec.composite(
-            BlockPos.STREAM_CODEC,
-            ServerboundReturnToMachineMenuPacket::blockPos,
-            ServerboundReturnToMachineMenuPacket::new
-    );
+    public static final StreamCodec<RegistryFriendlyByteBuf, ServerboundReturnToMachineMenuPacket> STREAM_CODEC =
+            StreamCodec.composite(BlockPos.STREAM_CODEC, ServerboundReturnToMachineMenuPacket::blockPos,
+                    ServerboundReturnToMachineMenuPacket::new);
 
     @Override
     public @NotNull Type<ServerboundReturnToMachineMenuPacket> type() {
@@ -40,7 +38,7 @@ public record ServerboundReturnToMachineMenuPacket(BlockPos blockPos) implements
     public static void handle(ServerboundReturnToMachineMenuPacket packet, IPayloadContext context) {
         context.enqueueWork(() -> {
             ServerPlayer player = (ServerPlayer) context.player();
-            if (player.distanceToSqr(packet.blockPos().getX() + 0.5, packet.blockPos().getY() + 0.5, packet.blockPos().getZ() + 0.5) > 64.0) {
+            if (!ModulePacketHandler.isWithinMachineInteractionRange(player, packet.blockPos())) {
                 PraeteritumFuturumMod.LOGGER.warn("Player {} tried to return to machine menu from too far away at {}", player.getName().getString(), packet.blockPos());
                 return;
             }
@@ -56,7 +54,10 @@ public record ServerboundReturnToMachineMenuPacket(BlockPos blockPos) implements
                     public net.minecraft.world.inventory.AbstractContainerMenu createMenu(int containerId, net.minecraft.world.entity.player.@NotNull Inventory playerInventory, net.minecraft.world.entity.player.@NotNull Player player) {
                         return frameworkEntity.createInfoMenu(containerId, playerInventory, player);
                     }
-                }, buf -> buf.writeBlockPos(packet.blockPos()));
+                }, buf -> {
+                    buf.writeBlockPos(packet.blockPos());
+                    buf.writeVarInt(-1);
+                });
             }
         });
     }

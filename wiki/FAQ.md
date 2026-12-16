@@ -6,7 +6,7 @@ Common questions about Praeteritum Futurum.
 
 ### What is Praeteritum Futurum?
 
-A modular automation mod for Minecraft. Instead of dozens of specialized machines, you build custom machines by placing modules in a single Machine Framework block.
+Praeteritum Futurum is a modular automation mod for Minecraft. Build custom machines by combining modules in a single Machine Framework block.
 
 ### How do I install the mod?
 
@@ -14,44 +14,48 @@ Install NeoForge for Minecraft 1.21.1, download the latest JAR from [GitHub Rele
 
 ### Where can I get help?
 
-- [Report bugs](https://github.com/TheXTrunner/praeteritum_futurum/issues) on GitHub Issues
-- [Ask questions](https://github.com/TheXTrunner/praeteritum_futurum/discussions) on GitHub Discussions
+- [Report a bug on GitHub](https://github.com/TheXTrunner/praeteritum_futurum/issues).
+- [Ask a question on GitHub](https://github.com/TheXTrunner/praeteritum_futurum/discussions).
 
 ## Machine Framework
 
 ### How do I place modules?
 
-Right-click the Machine Framework with the **Yool wrench** to place modules in the grid. Right-click normally to open the machine UI.
+Use the **Yool wrench** to right-click the Machine Framework and place modules in its grid. Right-click without the wrench to open the machine interface.
 
 ### How do I configure modules?
 
-Left-click a module in the machine UI to open its configuration. Use the direction buttons to point at adjacent inventory slots for input, output, etc. Left-click cycles forward; shift-click cycles backward.
+Left-click a module in the machine interface to open its configuration. The controls and available modes depend on the selected module. Left-click a direction button to cycle forward; Shift-click to cycle backward.
 
 ### What are the direction buttons?
 
-Each direction button (U/D/L/R) cycles through modes: DISABLED, INPUT, OUTPUT... They tell the module which adjacent inventory slots to use for its work.
+On modules that use grid directions, U/D/L/R buttons configure neighboring module slots. Other modules use direction buttons for different settings, such as the I/O Module's physical machine faces. See [[Modules]] for each module's available modes.
 
 ### How do blueprints work?
 
-Blueprints are crafted from paper and refined scrap. Shift-right-click a machine to copy its configuration, then right-click an empty machine you can modify to paste it. In Survival, pasting consumes the required **clean** modules and every component item stored inside copied Redstone Modules. Hold Shift while hovering over the Blueprint in your inventory to see missing materials. Creative pasting is free. Circuit layouts and durable settings are copied, but active pulses and pending timing transitions are cleared.
+Craft a Blueprint from paper and Refined Scrap. Shift-right-click a configured machine to copy its setup, then right-click an empty machine you can modify to paste it. In Survival, pasting consumes the required **clean** modules and the component items stored in copied Redstone Modules. Creative pasting is free. Hold Shift while hovering over the Blueprint in your inventory to see missing materials. Circuit layouts and saved settings are copied, but active pulses and pending timing transitions are cleared.
 
-Place a configured module or Blueprint alone in any crafting grid to clear its saved data. Cleaning a Redstone Module returns its components to your inventory and drops any overflow nearby.
+To clear saved data, place a configured module or Blueprint by itself in a crafting grid. Components inside a Redstone Module return to your inventory; any overflow drops nearby.
 
 ### What is the Public/Private toggle?
 
-The Public/Private setting is a work in progress. Visitors can open a private machine and use its operational storage and processing slots, but only its owner or a server operator can change configuration, install or remove modules, or toggle the setting. Processing and configured I/O continue while private. This is not complete world protection: Yool pickup and Blueprint pasting have separate owner/operator checks, Block Manipulators collect only public machines, and pistons can still move private machines. The privacy feature is still being developed, so its interaction rules may evolve. See [[Modules]] for details and share feedback through the linked GitHub Issues page.
+The Public/Private setting is still being developed, and its rules may change. On a private machine, visitors can use storage and processing slots, but only the owner or a server operator can change its configuration, install or remove modules, or change the setting. Processing and configured I/O continue while the machine is private.
+
+This setting is not complete world protection. Yool pickup and Blueprint pasting have separate owner/operator checks, Block Manipulators collect only public machines, and pistons can still move private machines. See [[Modules]] for details or share feedback on [GitHub Issues](https://github.com/TheXTrunner/praeteritum_futurum/issues).
 
 ### Can pistons move the Machine Framework?
 
-Yes. The Machine Framework is the only block entity this mod adds piston-movement support for. Its modules, stored items, and configuration are preserved during supported pushes and sticky retractions. If a required position is unavailable, or a move would also move another block entity, the move is aborted before it begins. Other blocks keep their own piston behavior.
+Yes. The Machine Framework is the only block this mod supports for piston movement. Supported piston pushes and sticky-piston pulls preserve its modules, stored items, and configuration. A move is canceled if there is not enough space or if another block that needs to keep its data would have to move too. Other blocks use their normal piston behavior.
 
-### How do IO modules work?
+### How do I/O Modules work?
 
-I/O Modules connect your machine to external chests and hoppers. Place an I/O Module next to an Inventory Module, then configure its faces to point at the external block. Items transfer automatically at the configured tick rate. The same face settings control redstone: INPUT reads world power, OUTPUT exposes the machine's circuit output as weak power, OPEN does both, and DISABLED does neither. See [[Redstone]] for circuit input routing and other details.
+I/O Modules connect to nearby block inventories, such as chests and hoppers, and to automation-accessible entity inventories, such as chest minecarts, hopper minecarts, and chest boats. Place an I/O Module beside an Inventory Module and set its physical faces toward the inventories you want to use. It checks for a block inventory first, then an automation-accessible entity inventory at that position. Transfers happen at the configured interval.
+
+The same face settings control redstone: `INPUT` reads world power, `OUTPUT` emits the machine's circuit signal as weak power, `OPEN` allows both, and `DISABLED` blocks both. See [[Redstone]] for details about circuit input and output.
 
 ### How do I use the Redstone Module?
 
-Place redstone components in its 9-by-6 grid, then hold the rebindable Configure Redstone Component key (Left Alt by default) while clicking to configure them without moving the items. You can also click the small status-light button in the upper-right of the title row to keep Config Mode on. The [Redstone guide](Redstone) explains controls, component timing, module control, I/O behavior, and known limits.
+Place redstone components in its 9-by-6 grid. Hold the rebindable **Configure Redstone Component** key (Left Alt by default) while clicking to configure a component without moving it, or click the status-light button in the upper-right of the title row to keep Config Mode on. The [Redstone guide](Redstone) covers component controls and timing, I/O behavior, module control, and known limits.
 
 ## Modules
 
@@ -65,7 +69,7 @@ Yes. The mod has an experimental, unsettled API for third-party modders, with no
 
 ### What modules are planned?
 
-There is no fixed public release roadmap. Check [GitHub Issues](https://github.com/TheXTrunner/praeteritum_futurum/issues) for proposed features and current work.
+There is no fixed public release roadmap. See the [module ideas](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/MODULE-IDEAS.md) for proposals, and [GitHub Issues](https://github.com/TheXTrunner/praeteritum_futurum/issues) for current work.
 
 ## Exploration
 
@@ -75,17 +79,26 @@ Use the Anomaly Compass. Right-click to look at the nearest structure, sneak and
 
 ### What are salvage blocks?
 
-Salvage blocks spawn in Ruined Outposts. Mine them with a pickaxe to get Salvage Scrap, or use the Salvage Cutter to get Refined Scrap and Strange Artifacts. You can craft 9 Salvage Scrap into a Scrap Block, then craft the block back into 9 Salvage Scrap.
+Salvage blocks are found in Ruined Outposts. Mine them with a pickaxe or use the Salvage Cutter to collect materials. See [[Exploration]] for what each block drops. You can craft 9 Salvage Scrap into a Scrap Block, then break it back down into 9 Salvage Scrap.
 
 ## Configuration
 
 ### Can I change how the mod works?
 
-Yes. Mod settings are stored in `config/praeteritum_futurum-common.toml` after the first launch. The file groups settings for machine behavior, loot, and world generation, with descriptions beside the options. Note that the Ruined Outpost spawn-rate setting only affects newly created worlds.
+Yes. After the first launch, settings are stored in `config/praeteritum_futurum-common.toml`. The file groups options for general behavior, machines, loot, and world generation, with descriptions beside each setting. Some useful options are:
+
+- **Yool rotation:** enabled by default; disable it to prevent the Yool wrench from rotating blocks.
+- **I/O transfer interval:** 8 game ticks by default; configurable from 1 to 100.
+- **Redstone evaluation interval:** 5 game ticks by default; configurable from 1 to 100.
+- **Block Manipulator:** operation interval defaults to 8 game ticks (range 1 to 100); floating-block fallback is off by default.
+- **Anvil repair cost:** `0` means no maximum; `40` matches the vanilla cost limit.
+- **Debug logging:** verbose logging is off by default.
+- **Husk sand drops:** enabled by default, with configurable chance and amount.
+- **Ruined Outpost spawn rate:** configurable, but changes only affect newly created worlds.
 
 ## Tips
 
-- Start with a simple setup: one processing module and a few inventory modules
-- Use blueprints to copy working configurations to new machines
-- Check module directions if something isn't working
-- The Yool wrench is needed for both machine building and general block rotation
+- Start with a simple setup: one processing module and a few Inventory Modules.
+- Use Blueprints to copy a working setup to another machine.
+- If something is not working, check the module directions and connections.
+- Use the Yool wrench to build machines and rotate blocks.

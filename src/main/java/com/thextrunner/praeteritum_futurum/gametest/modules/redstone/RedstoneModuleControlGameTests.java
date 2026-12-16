@@ -33,7 +33,7 @@ public class RedstoneModuleControlGameTests {
         Item[] modules = {
                 ModItems.INVENTORY_MODULE.get(), ModItems.IO_MODULE.get(), ModItems.FILTER_MODULE.get(),
                 ModItems.SMELTING_MODULE.get(), ModItems.BLAST_MODULE.get(), ModItems.SMOKER_MODULE.get(),
-                ModItems.STONECUTTER_MODULE.get(), ModItems.COMPOSTER_MODULE.get(), ModItems.GRINDSTONE_MODULE.get(),
+                ModItems.STONECUTTER_MODULE.get(), ModItems.CRAFTER_MODULE.get(), ModItems.COMPOSTER_MODULE.get(), ModItems.GRINDSTONE_MODULE.get(),
                 ModItems.CARTOGRAPHY_MODULE.get(), ModItems.ANVIL_MODULE.get(), ModItems.BREWING_MODULE.get(),
                 ModItems.EJECTION_MODULE.get(), ModItems.BLOCK_MANIPULATOR_MODULE.get(),
                 ModItems.JUKEBOX_MODULE.get(), ModItems.REDSTONE_MODULE.get()
@@ -237,7 +237,7 @@ public class RedstoneModuleControlGameTests {
     public static void processingModuleRedstoneControlCyclesAndChecksPolicies(GameTestHelper helper) {
         Item[] processingModules = {
                 ModItems.SMELTING_MODULE.get(), ModItems.BLAST_MODULE.get(), ModItems.SMOKER_MODULE.get(),
-                ModItems.STONECUTTER_MODULE.get(), ModItems.COMPOSTER_MODULE.get(), ModItems.GRINDSTONE_MODULE.get(),
+                ModItems.STONECUTTER_MODULE.get(), ModItems.CRAFTER_MODULE.get(), ModItems.COMPOSTER_MODULE.get(), ModItems.GRINDSTONE_MODULE.get(),
                 ModItems.CARTOGRAPHY_MODULE.get(), ModItems.ANVIL_MODULE.get(), ModItems.BREWING_MODULE.get()
         };
         for (Item item : processingModules) {

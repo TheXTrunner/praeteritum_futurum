@@ -2,7 +2,6 @@ package com.thextrunner.praeteritum_futurum.network;
 
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
-import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.item.custom.BaseModuleItem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -52,10 +51,8 @@ public record ServerboundResetModuleDirectionPacket(int slotIndex, GridDirection
             ServerPlayer player = (ServerPlayer) context.player();
             ModulePacketHandler.handleAtBlock(player, packet.blockPos(), packet.slotIndex(),
                     BaseModuleItem.class::isInstance,
-                    stack -> {
+                    (blockEntity, stack) -> {
                         BaseModuleItem module = (BaseModuleItem) stack.getItem();
-                        MachineFrameworkBlockEntity blockEntity =
-                                (MachineFrameworkBlockEntity) player.level().getBlockEntity(packet.blockPos());
                         module.resetDirectionMode(stack, packet.direction(), blockEntity, packet.slotIndex());
                     },
                     "reset module direction");

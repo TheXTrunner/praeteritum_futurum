@@ -304,33 +304,41 @@ publishMods {
 }
 
 // ======================
-// Clean up old .log.gz files from run/logs/ and run-gametest/logs/
-// Keeps the 10 most recent .log.gz files, deletes the rest
+// Clean up old logs and reports from the run directories.
+// Keeps the 10 most recent matching files in each directory, deletes the rest.
 // ======================
-def runLogsDirs = [file('run/logs'), file('run-gametest/logs'), file('run/server-smoke/logs'),
-                   file('run/redstone-client-a/logs'), file('run/redstone-client-b/logs'),
-                   file('run/redstone-multiplayer-server/logs')]
+def runArtifactDirs = [
+        [directory: file('run/logs'), pattern: ~/.*-\d+\.log\.gz/, description: '.log.gz file'],
+        [directory: file('run-gametest/logs'), pattern: ~/.*-\d+\.log\.gz/, description: '.log.gz file'],
+        [directory: file('run/server-smoke/logs'), pattern: ~/.*-\d+\.log\.gz/, description: '.log.gz file'],
+        [directory: file('run/redstone-client-a/logs'), pattern: ~/.*-\d+\.log\.gz/, description: '.log.gz file'],
+        [directory: file('run/redstone-client-b/logs'), pattern: ~/.*-\d+\.log\.gz/, description: '.log.gz file'],
+        [directory: file('run/redstone-multiplayer-server/logs'), pattern: ~/.*-\d+\.log\.gz/, description: '.log.gz file'],
+        [directory: file('run/debug'), pattern: ~/disconnect-.*\.txt/, description: 'debug report'],
+        [directory: file('run/crash-reports'), pattern: ~/crash-.*\.txt/, description: 'crash report']
+]
 
 tasks.register('cleanRunLogs') {
     doLast {
-        runLogsDirs.each { logsDir ->
-            if (!logsDir.exists()) return
+        def keepCount = 10
+        runArtifactDirs.each { artifactDir ->
+            def directory = artifactDir.directory
+            if (!directory.exists()) return
 
-            // All .log.gz files matching the rolling log pattern (e.g., debug-1.log.gz, 2026-11-20-1.log.gz)
-            def allLogGz = logsDir.listFiles({ f -> f.name.matches('.*-\\d+\\.log\\.gz') } as java.io.FileFilter)
-            if (allLogGz == null || allLogGz.length == 0) return
+            def matchingFiles = directory.listFiles({ f ->
+                f.isFile() && artifactDir.pattern.matcher(f.name).matches()
+            } as java.io.FileFilter)
+            if (matchingFiles == null || matchingFiles.length == 0) return
 
             // Sort by last modified, newest first
-            allLogGz.sort { a, b -> b.lastModified() <=> a.lastModified() }
+            matchingFiles.sort { a, b -> b.lastModified() <=> a.lastModified() }
 
-            // Keep the 10 most recent in this directory, delete the rest
-            def keepCount = 10
-            if (allLogGz.length > keepCount) {
-                allLogGz[keepCount..-1].each { fileToDelete ->
+            if (matchingFiles.length > keepCount) {
+                matchingFiles[keepCount..-1].each { fileToDelete ->
                     fileToDelete.delete()
-                    println "Deleted old log: ${fileToDelete.name}"
+                    println "Deleted old ${artifactDir.description}: ${fileToDelete.name}"
                 }
-                println "Cleaned up ${allLogGz.length - keepCount} old .log.gz files, kept ${keepCount} most recent in ${logsDir}."
+                println "Cleaned up ${matchingFiles.length - keepCount} old ${artifactDir.description}s, kept ${keepCount} most recent in ${directory}."
             }
         }
     }

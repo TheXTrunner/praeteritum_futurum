@@ -1,10 +1,12 @@
 package com.thextrunner.praeteritum_futurum.screen;
 
+import com.thextrunner.praeteritum_futurum.api.module.IModuleSettingMenu;
 import com.thextrunner.praeteritum_futurum.api.module.ITextInputModule;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.NotNull;
 
@@ -17,7 +19,7 @@ import org.jetbrains.annotations.NotNull;
  * Third-party modders can use this menu type for any module implementing
  * {@link ITextInputModule}.
  */
-public class TextInputModuleMenu extends BaseMachineContainerMenu {
+public class TextInputModuleMenu extends BaseMachineContainerMenu implements IModuleSettingMenu {
     private final ItemStack moduleStack;
     private final int slotIndexInMachine;
 
@@ -42,6 +44,12 @@ public class TextInputModuleMenu extends BaseMachineContainerMenu {
 
     public int getSlotIndexInMachine() {
         return slotIndexInMachine;
+    }
+
+    @Override
+    public boolean matchesModuleSettingTarget(BlockPos pos, int moduleSlot, Item moduleItem) {
+        return getBlockPos().equals(pos) && slotIndexInMachine == moduleSlot
+                && moduleStack.getItem() == moduleItem;
     }
 
     public ITextInputModule getTextInputModule() {

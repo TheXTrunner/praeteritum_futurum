@@ -1,60 +1,52 @@
 package com.thextrunner.praeteritum_futurum.block.entity;
 
+import com.mojang.logging.LogUtils;
 import com.thextrunner.praeteritum_futurum.Config;
 import com.thextrunner.praeteritum_futurum.ModTags;
+import com.thextrunner.praeteritum_futurum.api.module.IItemHandlerModule;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleIoHandler;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleTickHandler;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
-import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.block.RelativeSide;
 import com.thextrunner.praeteritum_futurum.block.custom.MachineFrameworkBlock;
-import com.thextrunner.praeteritum_futurum.item.custom.BaseModuleItem;
-import com.thextrunner.praeteritum_futurum.item.custom.FilterModuleItem;
-import com.thextrunner.praeteritum_futurum.item.custom.IoModuleItem;
-import com.thextrunner.praeteritum_futurum.item.custom.RedstoneModuleItem;
+import com.thextrunner.praeteritum_futurum.inventory.SingleSlotItemHandler;
+import com.thextrunner.praeteritum_futurum.item.ModItems;
+import com.thextrunner.praeteritum_futurum.item.custom.*;
 import com.thextrunner.praeteritum_futurum.screen.MachineConfigMenu;
 import com.thextrunner.praeteritum_futurum.screen.MachineInfoMenu;
-import com.thextrunner.praeteritum_futurum.inventory.SingleSlotItemHandler;
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
-import net.neoforged.neoforge.items.wrapper.CombinedInvWrapper;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.MenuProvider;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.level.block.ButtonBlock;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.RedStoneWireBlock;
-import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.phys.AABB;
+import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.IItemHandlerModifiable;
 import net.neoforged.neoforge.items.ItemStackHandler;
+import net.neoforged.neoforge.items.wrapper.CombinedInvWrapper;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import com.thextrunner.praeteritum_futurum.item.custom.InventoryModuleItem;
-import com.thextrunner.praeteritum_futurum.item.custom.ProcessingModuleItem;
-import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
-import net.neoforged.neoforge.capabilities.Capabilities;
-import com.mojang.logging.LogUtils;
 import org.slf4j.Logger;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 
 /**
  * Block Entity for the Machine Framework — the central data container for all machine state.
@@ -70,7 +62,7 @@ import java.util.stream.Collectors;
  * <p>
  * All server-side logic (IO transfers, processing, ticking) runs through this block entity.
  * The server tick method ({@link #serverTick}) is called every tick and orchestrates the
- * three-phase processing cycle: pull → process → push.
+ * processing cycle: pull → module input → process → push.
  * <p>
  * Implements {@link MenuProvider} so players can open the machine's GUI screens.
  */
@@ -120,7 +112,7 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
     private boolean contentsStoredInItem;
 
     /**
-     * Maps module slot indices to cleanup runnables registered by modules.
+     * Maps module slot indices to clean up runnables registered by modules.
      * When the machine is destroyed, all registered cleanups are executed.
      * This allows modules to manage their own lifecycle (e.g., stopping sounds)
      * without the block entity knowing about module-specific state.
@@ -255,7 +247,7 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
 
     /**
      * Registers a cleanup action for a module slot. Called when the machine is destroyed.
-     * Modules should use this to stop any ongoing operations (sounds, timers, etc).
+     * Modules should use this to stop any ongoing operations (sounds, timers, etc.).
      */
     public void registerModuleCleanup(int slotIndex, Runnable cleanup) {
         moduleCleanups.put(slotIndex, cleanup);
@@ -444,7 +436,7 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
 
     /**
      * Updates a specific status channel for a given module slot, syncs the block entity, and notifies neighbors.
-     * Neighbor notifications allow changes to configured redstone outputs to be observed by world components.
+     * Neighbor notifications allow changes to configure redstone outputs to be observed by world components.
      *
      * @param slot The module slot index (0-26)
      * @param channel The status channel index (0-5)
@@ -873,12 +865,12 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
      * Server-side tick logic running every game tick to process modules and handle item transfers
      * according to their configurations.
      * <p>
-     * The tick is split into 3 phases:
-     * 1. Pull — IO modules pull items from external inventories into the machine
-     * 2. Process — eligible modules work on internal items; opted-in redstone control may skip a module's tick
-     * 3. Push — IO modules push items from the machine to external inventories
+     * The tick runs these phases:
+     * 1. Pull: IO modules pull items from external inventories into the machine
+     * 2. Module work: participating modules collect input, then process if their redstone gate allows it
+     * 3. Push: IO modules push items from the machine to external inventories
      * <p>
-     * I/O transfers (phases 1 & 3) respect Config.Machine.IO_TRANSFER_TICK_RATE. Module ticks are
+     * I/O transfers (phases 1 and 3) respect Config.Machine.IO_TRANSFER_TICK_RATE. Module ticks are
      * visited every game tick, but redstone-controlled modules are skipped when their policy denies operation.
      * Redstone circuits are evaluated together on their own configured cadence and scheduled component ticks.
      */
@@ -900,19 +892,20 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         if (shouldTransfer) {
             for (int i = 0; i < blockEntity.moduleHandler.getSlots(); i++) {
                 ItemStack moduleStack = blockEntity.moduleHandler.getStackInSlot(i);
-                if (moduleStack.getItem() instanceof IoModuleItem ioModule) {
+                if (moduleStack.getItem() instanceof IModuleIoHandler ioModule) {
                     ioModule.tickInputs(level, blockPos, blockEntity, i, moduleStack);
                 }
             }
         }
 
-        // Phase 2: Give eligible modules their normal tick; redstone control may pause opted-in modules.
+        // Phase 2: Run module input collection first, then apply redstone control to normal processing.
         for (int i = 0; i < blockEntity.moduleHandler.getSlots(); i++) {
             ItemStack moduleStack = blockEntity.moduleHandler.getStackInSlot(i);
-            if (moduleStack.getItem() instanceof BaseModuleItem baseModule) {
-                if (baseModule instanceof RedstoneModuleItem) continue;
-                if (!baseModule.isRedstoneControlSatisfied(moduleStack, blockEntity, i)) continue;
-                baseModule.tickModule(level, blockPos, blockEntity, i, moduleStack);
+            if (moduleStack.getItem() instanceof IModuleTickHandler moduleTick
+                    && moduleTick.shouldParticipateInModuleTick(level, blockPos, blockEntity, i, moduleStack)) {
+                moduleTick.tickModuleInput(level, blockPos, blockEntity, i, moduleStack);
+                if (!moduleTick.isRedstoneControlSatisfied(moduleStack, blockEntity, i)) continue;
+                moduleTick.tickModule(level, blockPos, blockEntity, i, moduleStack);
                 // Write the modified stack back to the moduleHandler so changes (e.g., circuit NBT)
                 // are persisted when the world saves.
                 blockEntity.moduleHandler.setStackInSlot(i, moduleStack);
@@ -928,7 +921,7 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         if (shouldTransfer) {
             for (int i = 0; i < blockEntity.moduleHandler.getSlots(); i++) {
                 ItemStack moduleStack = blockEntity.moduleHandler.getStackInSlot(i);
-                if (moduleStack.getItem() instanceof IoModuleItem ioModule) {
+                if (moduleStack.getItem() instanceof IModuleIoHandler ioModule) {
                     ioModule.tickOutputs(level, blockPos, blockEntity, i, moduleStack);
                 }
             }
@@ -958,11 +951,7 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
             return;
         }
 
-        IItemHandler sourceHandler = level.getCapability(
-                Capabilities.ItemHandler.BLOCK,
-                sourcePos,
-                side.getOpposite()
-        );
+        IItemHandler sourceHandler = resolveAdjacentInventory(sourcePos, side.getOpposite());
         if (sourceHandler == null) return;
 
         int[] adjacentIndices = getAdjacentSlots(moduleSlot);
@@ -1025,11 +1014,7 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
             return;
         }
 
-        IItemHandler targetHandler = level.getCapability(
-                Capabilities.ItemHandler.BLOCK,
-                targetPos,
-                side.getOpposite()
-        );
+        IItemHandler targetHandler = resolveAdjacentInventory(targetPos, side.getOpposite());
         if (targetHandler == null) return;
 
         int[] adjacentIndices = getAdjacentSlots(moduleSlot);
@@ -1070,8 +1055,36 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         }
     }
 
+    @Nullable
+    private IItemHandler resolveAdjacentInventory(BlockPos adjacentPos, Direction blockAccessSide) {
+        IItemHandler blockHandler = level.getCapability(
+                Capabilities.ItemHandler.BLOCK,
+                adjacentPos,
+                blockAccessSide
+        );
+        if (blockHandler != null) return blockHandler;
+
+        List<IItemHandler> entityHandlers = new ArrayList<>();
+        for (Entity entity : level.getEntitiesOfClass(Entity.class, new AABB(adjacentPos), Entity::isAlive)) {
+            IItemHandler entityHandler = entity.getCapability(
+                    Capabilities.ItemHandler.ENTITY_AUTOMATION,
+                    blockAccessSide
+            );
+            if (entityHandler != null) {
+                entityHandlers.add(entityHandler);
+            }
+        }
+
+        if (entityHandlers.isEmpty()) return null;
+        return entityHandlers.get(level.random.nextInt(entityHandlers.size()));
+    }
+
     /**
-     * Exposes item handlers for external automation and pipe connections on specific world directions.
+     * Exposes the combined item handlers for external automation and pipe connections on a world direction.
+     * Each installed module implementing {@link IItemHandlerModule} contributes its handler for that side.
+     *
+     * @param side world-facing direction requested by the external automation
+     * @return combined handlers exposed on this side, or {@code null} if none are available
      */
     public IItemHandler getItemHandlerForSide(Direction side) {
         if (side == null || level == null) return null;
@@ -1080,8 +1093,9 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
 
         for (int i = 0; i < moduleHandler.getSlots(); i++) {
             ItemStack moduleStack = moduleHandler.getStackInSlot(i);
-            if (moduleStack.getItem() instanceof BaseModuleItem baseModule) {
-                IItemHandlerModifiable handler = baseModule.getItemHandlerForSide(level, worldPosition, this, i, moduleStack, side);
+            if (moduleStack.getItem() instanceof IItemHandlerModule itemHandlerModule) {
+                IItemHandlerModifiable handler = itemHandlerModule.getItemHandlerForSide(
+                        level, worldPosition, this, i, moduleStack, side);
                 if (handler != null) {
                     targetHandlers.add(handler);
                 }
