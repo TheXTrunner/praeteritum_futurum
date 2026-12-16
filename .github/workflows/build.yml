@@ -131,7 +131,7 @@ jobs:
 
   update-metadata:
     needs: release
-    if: startsWith(github.ref, 'refs/tags/') && needs.release.result == 'success'
+    if: always() && startsWith(github.ref, 'refs/tags/') && needs.release.result == 'success'
     continue-on-error: true
     runs-on: ubuntu-latest
     permissions:
