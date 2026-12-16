@@ -42,6 +42,7 @@ public class ModLanguageProvider extends LanguageProvider {
         addItem(ModItems.BLAST_MODULE, "Blast Module");
         addItem(ModItems.SMOKER_MODULE, "Smoker Module");
         addItem(ModItems.STONECUTTER_MODULE, "Stonecutter Module");
+        addItem(ModItems.CRAFTER_MODULE, "Crafter Module");
         addItem(ModItems.COMPOSTER_MODULE,"Composter Module");
         addItem(ModItems.GRINDSTONE_MODULE, "Grindstone Module");
         addItem(ModItems.CARTOGRAPHY_MODULE, "Cartography Module");
@@ -96,8 +97,10 @@ public class ModLanguageProvider extends LanguageProvider {
         add("tooltip.praeteritum_futurum.redstone_control.mode.high", "Run when powered");
         add("tooltip.praeteritum_futurum.redstone_control.mode.low", "Run when unpowered");
         add("tooltip.praeteritum_futurum.redstone_control.mode.pulse", "Activate on pulse");
-        add("tooltip.praeteritum_futurum.redstone_control.pulse_description", "Runs one operation when the signal changes from off to on");
-        add("tooltip.praeteritum_futurum.redstone_control.signal_description", "Uses the strongest enabled I/O input or adjacent redstone-module border");
+        add("tooltip.praeteritum_futurum.redstone_control.pulse_description", "Runs one operation on redstone pulse");
+        add("tooltip.praeteritum_futurum.redstone_control.signal_description", "Uses enabled I/O input faces and adjacent Redstone Module signals");
+        add("tooltip.praeteritum_futurum.redstone_control.source_hint", "Right-click a red badge to include or ignore its signal");
+        add("tooltip.praeteritum_futurum.redstone_control.source.toggle_hint", "Right-click the red badge to include or ignore this signal");
 
         // Shared tooltips: navigation and module requirements
         add("tooltip.praeteritum_futurum.close_configuration", "Close configuration");
@@ -105,6 +108,8 @@ public class ModLanguageProvider extends LanguageProvider {
         add("tooltip.praeteritum_futurum.requires_adjacent_compatible_module", "Requires an adjacent compatible module");
         add("tooltip.praeteritum_futurum.requires_adjacent_io_module", "Requires an adjacent I/O module");
         add("tooltip.praeteritum_futurum.no_compatible_adjacent_module", "No compatible adjacent module");
+        add("tooltip.praeteritum_futurum.processing.redstone_signal_source",
+                "Configured I/O inputs or adjacent Redstone Modules can provide control");
 
         // Shared tooltips: grid directions and machine-side labels
         add("tooltip.praeteritum_futurum.grid_direction_slot", "%s slot");
@@ -141,6 +146,10 @@ public class ModLanguageProvider extends LanguageProvider {
         add("tooltip.praeteritum_futurum.anvil_custom_name", "Anvil custom name");
         add("tooltip.praeteritum_futurum.edit_anvil_name", "Click the center button to edit the name");
 
+        // Crafter module: center action
+        add("tooltip.praeteritum_futurum.crafter.configure", "Configure crafting recipe");
+        add("tooltip.praeteritum_futurum.crafter.configure_hint", "Click to open recipe and contents settings");
+
         // Target item selection controls
         add("tooltip.praeteritum_futurum.target_item", "Target item");
         add("tooltip.praeteritum_futurum.select_target_item", "Click with an item on your cursor to select it");
@@ -158,15 +167,14 @@ public class ModLanguageProvider extends LanguageProvider {
         add("tooltip.praeteritum_futurum.block_manipulator.break_description", "Breaks blocks into the configured BREAK inventories");
 
         // Ejection module: I/O links and pulse behavior
-        add("tooltip.praeteritum_futurum.ejection_module.io_enabled", "Marks this adjacent I/O link as enabled");
-        add("tooltip.praeteritum_futurum.ejection_module.io_disabled", "This adjacent I/O link is inactive");
-        add("tooltip.praeteritum_futurum.ejection_module.io_note", "No separate direction-specific ejection action is currently applied to this setting");
+        add("tooltip.praeteritum_futurum.ejection_module.io_enabled", "OUTPUT/OPEN faces provide the ejection route");
+        add("tooltip.praeteritum_futurum.ejection_module.io_disabled", "Disabled links do not provide an ejection route");
         add("tooltip.praeteritum_futurum.ejection_module.pulse_description", "Runs one ejection pass when the signal changes from off to on");
         add("module.praeteritum_futurum.ejection_module.pulse_mode", "Eject on pulse");
 
         // Jukebox module: playlist controls
         add("tooltip.praeteritum_futurum.jukebox.cycle_mode_hint", "Click to cycle mode; Shift-click to cycle backward");
-        add("tooltip.praeteritum_futurum.jukebox.select_connection_hint", "Click to select this connection");
+        add("tooltip.praeteritum_futurum.jukebox.select_connection_hint", "Click to connect and start Queue; Shift-click to start Shuffle");
 
         // Filter module: filter status; Redstone module: circuit capacity
         add("tooltip.praeteritum_futurum.filter_mode", "Mode: %s");
@@ -252,6 +260,14 @@ public class ModLanguageProvider extends LanguageProvider {
         add("module.praeteritum_futurum.stonecutter_module.mode.output", "Output");
         add("module.praeteritum_futurum.stonecutter_module.mode.output.description", "Send processed items to the adjacent inventory");
 
+        // Processing modules: Crafter face modes
+        add("module.praeteritum_futurum.crafter_module.mode.disabled", "Disabled");
+        add("module.praeteritum_futurum.crafter_module.mode.disabled.description", "This slot is ignored");
+        add("module.praeteritum_futurum.crafter_module.mode.input", "Input");
+        add("module.praeteritum_futurum.crafter_module.mode.input.description", "Pull items matching configured recipe cells");
+        add("module.praeteritum_futurum.crafter_module.mode.output", "Output");
+        add("module.praeteritum_futurum.crafter_module.mode.output.description", "Send crafted items and excess remainders to this inventory");
+
         // I/O module: face modes
         add("module.praeteritum_futurum.io_module.face_mode.disabled", "Disabled");
         add("module.praeteritum_futurum.io_module.face_mode.disabled.description", "No transfer");
@@ -289,8 +305,14 @@ public class ModLanguageProvider extends LanguageProvider {
 
         // Module configuration screens: navigation and filter controls
         add("screen.praeteritum_futurum.back", "<- Back");
+        add("screen.praeteritum_futurum.machine_config.title", "Machine Configuration");
         add("screen.praeteritum_futurum.return_to_machine", "Return to machine");
         add("screen.praeteritum_futurum.return_to_machine.description", "Close this module's configuration and reopen the machine");
+        add("screen.praeteritum_futurum.crafter.mode.recipe", "Recipe");
+        add("screen.praeteritum_futurum.crafter.mode.contents", "Contents");
+        add("screen.praeteritum_futurum.crafter.recipe_hint", "Click an item to set a recipe cell");
+        add("screen.praeteritum_futurum.crafter.recipe_clear_hint", "Right-click or empty-click to clear");
+        add("screen.praeteritum_futurum.crafter.contents_hint", "Real ingredients filtered by recipe");
         add("screen.praeteritum_futurum.filter.mode", "Mode: %s");
         add("screen.praeteritum_futurum.filter.title", "Filter mode");
         add("screen.praeteritum_futurum.filter.toggle_hint", "Click to switch modes");
@@ -519,11 +541,9 @@ public class ModLanguageProvider extends LanguageProvider {
         add("text.autoconfig.praeteritum_futurum.option.loot.huskSandDropMax.tooltip",
             "Most sand items dropped when a Husk's sand drop triggers; paired with the min value for a random range");
 
-        // Text input screen: shared save and clear actions and feedback
+        // Text input screen: shared save and clear actions
         add("screen.praeteritum_futurum.text_input.save", "Save");
         add("screen.praeteritum_futurum.text_input.clear", "Clear");
-        add("screen.praeteritum_futurum.text_input.saved", "Name saved");
-        add("screen.praeteritum_futurum.text_input.cleared", "Name cleared");
 
         // Anvil name input screen: title and placeholder
         add("screen.praeteritum_futurum.anvil_name_input.title", "Set Item Name");

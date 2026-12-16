@@ -1,16 +1,20 @@
 package com.thextrunner.praeteritum_futurum.item.custom;
 
 import com.thextrunner.praeteritum_futurum.api.module.ProcessingMode;
+import com.thextrunner.praeteritum_futurum.api.module.ModuleFlowIndicator;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleSettingProvider;
+import com.thextrunner.praeteritum_futurum.api.module.ModuleSetting;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
-import com.thextrunner.praeteritum_futurum.network.ServerboundSetModuleConfigItemPacket;
+import com.thextrunner.praeteritum_futurum.network.ServerboundSetModuleSettingPacket;
 import com.thextrunner.praeteritum_futurum.network.ServerboundToggleModuleDirectionPacket;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.inventory.Slot;
@@ -23,6 +27,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -54,15 +59,33 @@ import java.util.Map;
  * {@link #getSupportedModes} for the direction button cycle, and
  * {@link #getMaxInputs}/{@link #getMaxOutputs} for slot limits.
  */
-public abstract class ProcessingModuleItem extends BaseModuleItem {
+public abstract class ProcessingModuleItem extends BaseModuleItem implements IModuleSettingProvider {
+    public static final ResourceLocation CONFIG_ITEM_SETTING_ID = ResourceLocation.fromNamespaceAndPath(
+            "praeteritum_futurum", "config_item");
 
     @Override
-    public void renderModuleOverlay(GuiGraphics graphics, Slot slot, ItemStack stack, MachineFrameworkBlockEntity blockEntity) {
-        float progress = getProgressPercent(stack, blockEntity, slot.index);
+    public void renderModuleStatusOverlay(
+            GuiGraphics graphics, int slotX, int slotY, ItemStack stack,
+            MachineFrameworkBlockEntity blockEntity, int slotIndex) {
+        float progress = getProgressPercent(stack, blockEntity, slotIndex);
         if (progress > 0.0F) {
             int barHeight = (int) (progress * 14.0F);
-            graphics.fill(slot.x + 14, slot.y + 1, slot.x + 16, slot.y + 15, 0xFF333333);
-            graphics.fill(slot.x + 14, slot.y + 15 - barHeight, slot.x + 16, slot.y + 15, 0xFF33CC33);
+            graphics.fill(slotX + 14, slotY + 1, slotX + 16, slotY + 15, 0xFF333333);
+            graphics.fill(slotX + 14, slotY + 15 - barHeight, slotX + 16, slotY + 15, 0xFF33CC33);
+        }
+    }
+
+    /** Draws a compact, inset status bar when the current value is positive. */
+    protected static void renderInsetProgressBar(GuiGraphics graphics, int x, int y,
+                                                 int current, int total, int color) {
+        if (current <= 0 || total <= 0) {
+            return;
+        }
+
+        graphics.fill(x + 1, y, x + 9, y + 1, 0xFF333333);
+        int fillWidth = (int) (Math.min(1.0F, (float) current / total) * 8.0F);
+        if (fillWidth > 0) {
+            graphics.fill(x + 1, y, x + 1 + fillWidth, y + 1, color);
         }
     }
 
@@ -123,7 +146,7 @@ public abstract class ProcessingModuleItem extends BaseModuleItem {
     public boolean isRedstoneControlIndicatorActive(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
                                                     int slotIndex) {
         // Processing modules use the dot to show whether their HIGH/LOW policy permits ticking.
-        int signalStrength = getRedstoneControlSignal(blockEntity, slotIndex);
+        int signalStrength = getRedstoneControlSignal(stack, blockEntity, slotIndex);
         return getRedstoneControlMode(stack).allowsSignal(signalStrength);
     }
 
@@ -146,12 +169,16 @@ public abstract class ProcessingModuleItem extends BaseModuleItem {
     /**
      * Returns the CustomData compound key used to store this module's direction and slot configuration.
      * The key is owned by the concrete module type and should remain stable for saved module stacks.
+     *
+     * @return stable CustomData key for this module's direction settings
      */
     public abstract String getModuleConfigKey();
 
     /**
      * Whether this module reserves its center grid slot for an additional configuration item.
      * Modules without such a slot use the default value of {@code false}.
+     *
+     * @return whether the inline overlay exposes a center configuration item slot
      */
     public boolean hasConfigSlot() {
         return false;
@@ -272,9 +299,7 @@ public abstract class ProcessingModuleItem extends BaseModuleItem {
                     return;
                 }
 
-                assert blockEntity.getLevel() != null;
-                setConfigSlotItem(stack, ghostCopy, blockEntity.getLevel().registryAccess());
-                PacketDistributor.sendToServer(new ServerboundSetModuleConfigItemPacket(slotIndex, ghostCopy, blockEntity.getBlockPos()));
+                sendConfigItemSettingUpdate(ghostCopy, blockEntity, slotIndex);
             }
             return;
         }
@@ -303,18 +328,55 @@ public abstract class ProcessingModuleItem extends BaseModuleItem {
         return true; // Processing modules use inline overlays
     }
 
+    /**
+     * Retrieves the item stack stored in the module configuration slot.
+
+     * @param moduleStack the module stack containing configuration data
+     * @param registries registry access for the stored item
+     * @return the configured item stack
+     */
     public ItemStack getConfigSlotItem(ItemStack moduleStack, HolderLookup.Provider registries) {
         return ItemStack.EMPTY;
     }
 
     /**
-     * Retrieves the item stack stored in the module configuration slot.
+     * Sets the item stack stored in the module configuration slot.
 
-     * @ param moduleStack The module stack containing configuration data
-     * @ param registries  The holder lookup registries for registry access
-     * @ return The configured item stack
+     * @param moduleStack the module stack containing configuration data
+     * @param target the configured item stack
+     * @param registries registry access for the stored item
      */
     public void setConfigSlotItem(ItemStack moduleStack, ItemStack target, HolderLookup.Provider registries) {}
+
+    @Nullable
+    public ModuleSetting<ItemStack> getConfigItemSetting() {
+        if (!hasConfigSlot() || !useDefaultConfigSlotClick()) {
+            return null;
+        }
+        return new ModuleSetting<>(CONFIG_ITEM_SETTING_ID, ItemStack.OPTIONAL_CODEC,
+                (stack, context) -> getConfigSlotItem(stack, context.registries()),
+                (stack, value, context) -> value.isEmpty() || acceptsConfigSlotItem(value),
+                (stack, value, context) -> setConfigSlotItem(stack,
+                        value.isEmpty() ? ItemStack.EMPTY : value.copyWithCount(1), context.registries()));
+    }
+
+    @Override
+    @Nullable
+    public ModuleSetting<?> getModuleSetting(ResourceLocation id) {
+        return CONFIG_ITEM_SETTING_ID.equals(id) ? getConfigItemSetting() : null;
+    }
+
+    public void sendConfigItemSettingUpdate(
+            ItemStack value, MachineFrameworkBlockEntity blockEntity, int slotIndex) {
+        ModuleSetting<ItemStack> setting = getConfigItemSetting();
+        if (setting == null || blockEntity.getLevel() == null) {
+            return;
+        }
+        ItemStack singleItem = value.isEmpty() ? ItemStack.EMPTY : value.copyWithCount(1);
+        PacketDistributor.sendToServer(new ServerboundSetModuleSettingPacket(
+                blockEntity.getBlockPos(), slotIndex, setting.id(),
+                setting.encodeValue(singleItem, blockEntity.getLevel().registryAccess())));
+    }
 
     /**
      * Checks whether the given item is accepted by this module's config slot.
@@ -340,6 +402,32 @@ public abstract class ProcessingModuleItem extends BaseModuleItem {
 
     public Map<GridDirection, ProcessingMode> getSlotModes(ItemStack stack) {
         return getSlotModes(stack, getModuleConfigKey());
+    }
+
+    @Override
+    public List<ModuleFlowIndicator> getModuleFlowIndicators(
+            ItemStack stack, MachineFrameworkBlockEntity blockEntity, int slotIndex) {
+        if (slotIndex < 0 || slotIndex >= MachineFrameworkBlockEntity.GRID_SIZE) {
+            return List.of();
+        }
+
+        Map<GridDirection, ProcessingMode> modes = getSlotModes(stack);
+        List<ModuleFlowIndicator> indicators = new ArrayList<>();
+        for (GridDirection direction : GridDirection.VALUES) {
+            int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex);
+            if (adjacentSlot < 0 || !blockEntity.hasInventoryModule(adjacentSlot)) {
+                continue;
+            }
+
+            ProcessingMode mode = modes.get(direction);
+            if (mode == null || mode.getFlowDirection() == ModuleFlowIndicator.FlowDirection.NONE) {
+                continue;
+            }
+
+            indicators.add(new ModuleFlowIndicator(
+                    direction, mode.getFlowDirection(), mode.getFlowShape(), mode.getFlowColor()));
+        }
+        return indicators;
     }
 
     public Map<GridDirection, ProcessingMode> getSlotModes(ItemStack stack, String nbtKey) {
@@ -492,6 +580,13 @@ public abstract class ProcessingModuleItem extends BaseModuleItem {
         if (direction != null) {
             AdjacentModuleType adjacentType = getAdjacentModuleType(blockEntity, slotIndex, direction);
             boolean allowed = isAdjacentModuleAllowed(adjacentType);
+            int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex);
+            ItemStack adjacentStack = adjacentSlot < 0
+                    ? ItemStack.EMPTY
+                    : blockEntity.getModuleHandler().getStackInSlot(adjacentSlot);
+            boolean signalSource = supportsRedstoneControl()
+                    && (adjacentType == AdjacentModuleType.IO
+                    || adjacentStack.getItem() instanceof RedstoneModuleItem);
             ProcessingMode mode = allowed
                     ? getSlotModes(stack, getModuleConfigKey()).get(direction)
                     : getDisabledMode();
@@ -503,6 +598,10 @@ public abstract class ProcessingModuleItem extends BaseModuleItem {
             lines.add(getModeDescription(mode).withStyle(ChatFormatting.GRAY));
             if (allowed) {
                 lines.add(tooltipHint("tooltip.praeteritum_futurum.cycle_hint"));
+            } else if (signalSource) {
+                lines.add(Component.translatable(
+                                "tooltip.praeteritum_futurum.processing.redstone_signal_source")
+                        .withStyle(ChatFormatting.GRAY));
             } else {
                 lines.add(Component.translatable("tooltip.praeteritum_futurum.requires_adjacent_compatible_module")
                         .withStyle(ChatFormatting.RED));
@@ -527,6 +626,14 @@ public abstract class ProcessingModuleItem extends BaseModuleItem {
      * Draws the 4 direction buttons (U/D/L/R) around a module slot.
      * If the overlay slot index is known, only draws buttons for directions with adjacent slots.
      * Subclasses like AnvilModuleItem can call this instead of duplicating the pattern.
+     * Coordinates use the GUI graphics coordinate space.
+     *
+     * @param graphics GUI graphics context
+     * @param font GUI font
+     * @param slotX x coordinate of the module slot
+     * @param slotY y coordinate of the module slot
+     * @param blockEntity machine containing the module
+     * @param modes configured mode for each grid direction
      */
     @SuppressWarnings("unused")
     protected void drawDirectionButtons(GuiGraphics graphics, net.minecraft.client.gui.Font font, int slotX, int slotY,
@@ -554,6 +661,16 @@ public abstract class ProcessingModuleItem extends BaseModuleItem {
         }
     }
 
+    /**
+     * Draws one direction button using the supplied mode's color and label.
+     * Coordinates are the button center in the GUI graphics coordinate space.
+     *
+     * @param graphics GUI graphics context
+     * @param font GUI font
+     * @param x button center x coordinate
+     * @param y button center y coordinate
+     * @param mode mode represented by the button
+     */
     protected void drawProcessingButton(GuiGraphics graphics, net.minecraft.client.gui.Font font, int x, int y, ProcessingMode mode) {
         graphics.fill(x - 8, y - 8, x + 8, y + 8, 0xFF888888);
         graphics.fill(x - 7, y - 7, x + 7, y + 7, mode.getColor());
@@ -565,6 +682,15 @@ public abstract class ProcessingModuleItem extends BaseModuleItem {
     /**
      * Draws a processing button that checks if the adjacent module type is allowed.
      * If no allowed module is adjacent, renders the button in disabled state.
+     *
+     * @param graphics GUI graphics context
+     * @param font GUI font
+     * @param slotIndex module-grid slot containing this processing module
+     * @param blockEntity machine containing the module
+     * @param x button center x coordinate
+     * @param y button center y coordinate
+     * @param dir adjacent grid direction represented by the button
+     * @param mode configured mode for that direction
      */
     protected void drawProcessingButtonWithCheck(GuiGraphics graphics, net.minecraft.client.gui.Font font, int slotIndex, MachineFrameworkBlockEntity blockEntity, int x, int y, GridDirection dir, ProcessingMode mode) {
         BaseModuleItem.AdjacentModuleType adjType = BaseModuleItem.getAdjacentModuleType(blockEntity, slotIndex, dir);
@@ -583,8 +709,23 @@ public abstract class ProcessingModuleItem extends BaseModuleItem {
     }
 
     // --- STANDARDIZED GRID NEIGHBOR RESOLVER ---
+    /**
+     * Resolved adjacent Inventory Module slots for a processing module's input and output roles.
+     *
+     * @param inputs module-grid indices configured with an input mode
+     * @param outputs module-grid indices configured with an output mode
+     */
     public record ResolvedIoSlots(List<Integer> inputs, List<Integer> outputs) {}
 
+    /**
+     * Resolves neighboring Inventory Modules whose configured modes have generic input or output roles.
+     * Other module types and modes with {@link ProcessingMode.Role#OTHER} are not returned.
+     *
+     * @param blockEntity machine containing the module grid
+     * @param slotIndex module-grid slot containing the processing module
+     * @param modes mode configured for each neighboring direction
+     * @return input and output module-grid indices
+     */
     public static ResolvedIoSlots resolveAdjacentIoSlots(MachineFrameworkBlockEntity blockEntity, int slotIndex, Map<GridDirection, ProcessingMode> modes) {
         ItemStackHandler moduleHandler = blockEntity.getModuleHandler();
         List<Integer> inputs = new ArrayList<>();

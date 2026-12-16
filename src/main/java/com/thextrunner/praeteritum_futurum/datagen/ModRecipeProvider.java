@@ -1,8 +1,7 @@
 package com.thextrunner.praeteritum_futurum.datagen;
 
-import com.thextrunner.praeteritum_futurum.block.ModBlocks;
-import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
+import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.recipe.DataCleaningRecipe;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.data.PackOutput;
@@ -11,7 +10,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.common.conditions.IConditionBuilder;
 import org.jetbrains.annotations.NotNull;
-
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -133,6 +131,16 @@ public class ModRecipeProvider extends RecipeProvider implements IConditionBuild
                 .unlockedBy("has_refined_scrap", has(ModItems.REFINED_SCRAP.get()))
                 .save(recipeOutput);
 
+        // Crafter Module: vanilla Crafter and refined scrap
+        ShapedRecipeBuilder.shaped(RecipeCategory.MISC, ModItems.CRAFTER_MODULE.get())
+                .define('R', ModItems.REFINED_SCRAP.get())
+                .define('C', Items.CRAFTER)
+                .pattern(" R ")
+                .pattern("RCR")
+                .pattern(" R ")
+                .unlockedBy("has_refined_scrap", has(ModItems.REFINED_SCRAP.get()))
+                .save(recipeOutput);
+
         // Composter Module: Composter and refined scrap
         ShapedRecipeBuilder.shaped(RecipeCategory.MISC, ModItems.COMPOSTER_MODULE.get())
                 .define('R', ModItems.REFINED_SCRAP.get())
@@ -232,6 +240,17 @@ public class ModRecipeProvider extends RecipeProvider implements IConditionBuild
                 .pattern("RCR")
                 .pattern(" R ")
                 .unlockedBy("has_comparator", has(Items.COMPARATOR))
+                .save(recipeOutput);
+
+        // Block Detector: observer calibrated with quartz and redstone dust
+        ShapedRecipeBuilder.shaped(RecipeCategory.REDSTONE, ModItems.BLOCK_DETECTOR.get())
+                .define('O', Items.OBSERVER)
+                .define('Q', Items.QUARTZ)
+                .define('R', Items.REDSTONE)
+                .pattern(" Q ")
+                .pattern("ROR")
+                .pattern(" Q ")
+                .unlockedBy("has_observer", has(Items.OBSERVER))
                 .save(recipeOutput);
 
         // Unified Data Cleaning Recipe for modules and blueprints

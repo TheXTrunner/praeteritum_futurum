@@ -4,6 +4,7 @@ import com.mojang.logging.LogUtils;
 import com.thextrunner.praeteritum_futurum.block.ModBlocks;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.block.entity.ModBlockEntities;
+import com.thextrunner.praeteritum_futurum.api.module.ModulePanelRegistry;
 import com.thextrunner.praeteritum_futurum.gametest.blueprint.BlueprintItemGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.machine.MachineFrameworkBlockEntityGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.machine.ModuleMenuProviderGameTests;
@@ -12,6 +13,7 @@ import com.thextrunner.praeteritum_futurum.gametest.modules.blockmanipulator.Blo
 import com.thextrunner.praeteritum_futurum.gametest.modules.blockmanipulator.BlockManipulatorEdgeCaseGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.blockmanipulator.BlockManipulatorSpecialPlacementGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.EjectionModuleGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.CrafterModuleGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.LogisticsFilterGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.ProcessingModuleGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.SpawnerItemPlacementGameTests;
@@ -30,6 +32,7 @@ import com.thextrunner.praeteritum_futurum.loot.ModLootModifiers;
 import com.thextrunner.praeteritum_futurum.network.*;
 import com.thextrunner.praeteritum_futurum.recipe.DataCleaningRecipe;
 import com.thextrunner.praeteritum_futurum.recipe.ModRecipeSerializers;
+import com.thextrunner.praeteritum_futurum.screen.CrafterModulePanel;
 import com.thextrunner.praeteritum_futurum.screen.ModMenuTypes;
 import com.thextrunner.praeteritum_futurum.worldgen.ModStructurePlacements;
 import net.neoforged.bus.api.IEventBus;
@@ -59,6 +62,8 @@ import org.slf4j.Logger;
 @Mod(PraeteritumFuturumMod.MODID)
 public class PraeteritumFuturumMod {
     public static final String MODID = "praeteritum_futurum";
+    @SuppressWarnings("unused")
+    public static final String DECOMPILER_EASTER_EGG = "Hey, the repo is public, just google it bro";
     public static final Logger LOGGER = LogUtils.getLogger();
 
     /**
@@ -69,6 +74,8 @@ public class PraeteritumFuturumMod {
      * - modContainer: provides mod metadata and config handling (kept for lifecycle management)
      */
     public PraeteritumFuturumMod(IEventBus modEventBus, ModContainer modContainer) {
+        ModulePanelRegistry.register(CrafterModulePanel.INSTANCE);
+
         // Register the mod's config system — this tells NeoForge to create the TOML
         // config file and load any user-edited values. The config spec is defined
         // in Config.java with defaults and validation ranges.
@@ -120,8 +127,8 @@ public class PraeteritumFuturumMod {
         // server versions don't match, the connection is rejected.
         // IMPORTANT: Increment this version whenever packet structure changes are made
         // (adding/removing fields, changing field types, or adding/removing packets).
-        // Current version "2" — includes the redstone-control configuration payload.
-        final PayloadRegistrar registrar = event.registrar("2");
+        // Current version "4" — includes generic module-panel state and Crafter filter packets.
+        final PayloadRegistrar registrar = event.registrar("4");
 
         // Toggle which face of the machine is set as input/output
         registrar.playToServer(
@@ -158,6 +165,30 @@ public class PraeteritumFuturumMod {
                 ServerboundSetModuleConfigItemPacket::handle
         );
 
+        registrar.playToServer(
+                ServerboundSetModuleSettingPacket.TYPE,
+                ServerboundSetModuleSettingPacket.STREAM_CODEC,
+                ServerboundSetModuleSettingPacket::handle
+        );
+
+        registrar.playToServer(
+                ServerboundSetModuleSettingTargetPacket.TYPE,
+                ServerboundSetModuleSettingTargetPacket.STREAM_CODEC,
+                ServerboundSetModuleSettingTargetPacket::handle
+        );
+
+        registrar.playToServer(
+                ServerboundSetModulePanelStatePacket.TYPE,
+                ServerboundSetModulePanelStatePacket.STREAM_CODEC,
+                ServerboundSetModulePanelStatePacket::handle
+        );
+
+        registrar.playToServer(
+                ServerboundSetCrafterRecipeFilterPacket.TYPE,
+                ServerboundSetCrafterRecipeFilterPacket.STREAM_CODEC,
+                ServerboundSetCrafterRecipeFilterPacket::handle
+        );
+
         // Toggle between whitelist and blacklist mode on a filter module
         registrar.playToServer(
                 ServerboundToggleFilterModePacket.TYPE,
@@ -169,6 +200,12 @@ public class PraeteritumFuturumMod {
                 ServerboundCycleRedstoneControlPacket.TYPE,
                 ServerboundCycleRedstoneControlPacket.STREAM_CODEC,
                 ServerboundCycleRedstoneControlPacket::handle
+        );
+
+        registrar.playToServer(
+                ServerboundToggleRedstoneControlSourcePacket.TYPE,
+                ServerboundToggleRedstoneControlSourcePacket.STREAM_CODEC,
+                ServerboundToggleRedstoneControlSourcePacket::handle
         );
 
         // Set text on a module implementing ITextInputModule (generic, used by Anvil and others)
@@ -220,6 +257,7 @@ public class PraeteritumFuturumMod {
         event.register(RedstoneModuleControlGameTests.class);
         event.register(RedstonePistonGameTests.class);
         event.register(ProcessingModuleGameTests.class);
+        event.register(CrafterModuleGameTests.class);
         event.register(EjectionModuleGameTests.class);
         event.register(LogisticsFilterGameTests.class);
         event.register(SpawnerItemPlacementGameTests.class);

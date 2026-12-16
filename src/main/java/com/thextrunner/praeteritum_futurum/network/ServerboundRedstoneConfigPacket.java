@@ -111,15 +111,14 @@ public record ServerboundRedstoneConfigPacket(int moduleSlotIndex, int gridSlotI
         context.enqueueWork(() -> {
             if (!(context.player() instanceof ServerPlayer player)
                     || !(player.containerMenu instanceof GenericModuleConfigMenu menu)
-                    || !menu.matchesModule(packet.blockPos(), packet.moduleSlotIndex())
-                    || !(player.level().getBlockEntity(packet.blockPos()) instanceof MachineFrameworkBlockEntity be)
-                    || !be.hasModuleConfigViewer(packet.moduleSlotIndex(), player)
-                    || !be.canEditConfiguration(player)) {
+                    || !menu.matchesModule(packet.blockPos(), packet.moduleSlotIndex())) {
                 return;
             }
-            ModulePacketHandler.handleAtBlock(player, packet.blockPos(), packet.moduleSlotIndex(),
+            MachineFrameworkBlockEntity updatedMachine = ModulePacketHandler.handleAtBlock(
+                    player, packet.blockPos(), packet.moduleSlotIndex(),
                     RedstoneModuleItem.class::isInstance,
-                    stack -> {
+                    machine -> machine.hasModuleConfigViewer(packet.moduleSlotIndex(), player),
+                    (machine, stack) -> {
                         RedstoneCircuit circuit = RedstoneCircuit.fromStack(stack, player.registryAccess());
                         int action = packet.action();
                         int slot = packet.gridSlotIndex();
@@ -156,10 +155,10 @@ public record ServerboundRedstoneConfigPacket(int moduleSlotIndex, int gridSlotI
                     },
                     "configure redstone component"
             );
-            
-            // Recompute the whole machine so neighboring modules immediately reflect this change.
-            if (player.level().getBlockEntity(packet.blockPos()) instanceof MachineFrameworkBlockEntity machineBe) {
-                RedstoneModuleItem.recomputeMachineCircuits(player.level(), packet.blockPos(), machineBe);
+
+            if (updatedMachine != null) {
+                // Recompute the whole machine so neighboring modules immediately reflect this change.
+                RedstoneModuleItem.recomputeMachineCircuits(player.level(), packet.blockPos(), updatedMachine);
             }
         });
     }

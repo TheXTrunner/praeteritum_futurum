@@ -2,9 +2,13 @@ package com.thextrunner.praeteritum_futurum.item.custom;
 
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.api.module.CyclingMode;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleIoHandler;
+import com.thextrunner.praeteritum_futurum.api.module.ModuleFlowIndicator;
+import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.RelativeSide;
 import com.thextrunner.praeteritum_futurum.block.custom.MachineFrameworkBlock;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
+import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.network.ServerboundToggleIoFacePacket;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -37,7 +41,9 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
-public class IoModuleItem extends LogisticsModuleItem {
+public class IoModuleItem extends LogisticsModuleItem implements IModuleIoHandler {
+    private static final ResourceLocation REDSTONE_LINK_ICON = ResourceLocation.fromNamespaceAndPath(
+            PraeteritumFuturumMod.MODID, "textures/gui/redstone/control_bolt.png");
 
     public IoModuleItem(Properties properties) {
         super(properties);
@@ -366,10 +372,81 @@ public class IoModuleItem extends LogisticsModuleItem {
     }
 
     @Override
+    public List<ModuleFlowIndicator> getModuleFlowIndicators(
+            ItemStack stack, MachineFrameworkBlockEntity blockEntity, int slotIndex) {
+        if (slotIndex < 0 || slotIndex >= MachineFrameworkBlockEntity.GRID_SIZE) {
+            return List.of();
+        }
+
+        boolean pullsItems = false;
+        boolean pushesItems = false;
+        boolean hasRedstoneInputFace = false;
+        for (FaceMode mode : getFaceModes(stack).values()) {
+            pullsItems |= mode == FaceMode.INPUT || mode == FaceMode.OPEN;
+            pushesItems |= mode == FaceMode.OUTPUT || mode == FaceMode.OPEN;
+            hasRedstoneInputFace |= mode == FaceMode.INPUT || mode == FaceMode.OPEN;
+        }
+        if (!pullsItems && !pushesItems) {
+            return List.of();
+        }
+
+        ModuleFlowIndicator.FlowDirection flowDirection;
+        ModuleFlowIndicator.Shape shape;
+        int color;
+        if (pullsItems && pushesItems) {
+            flowDirection = ModuleFlowIndicator.FlowDirection.OUT_OF_MODULE;
+            shape = ModuleFlowIndicator.Shape.DOUBLE_ARROW;
+            color = FaceMode.OPEN.getColor();
+        } else if (pullsItems) {
+            flowDirection = ModuleFlowIndicator.FlowDirection.OUT_OF_MODULE;
+            shape = ModuleFlowIndicator.Shape.ARROW;
+            color = FaceMode.INPUT.getColor();
+        } else {
+            flowDirection = ModuleFlowIndicator.FlowDirection.INTO_MODULE;
+            shape = ModuleFlowIndicator.Shape.ARROW;
+            color = FaceMode.OUTPUT.getColor();
+        }
+
+        List<ModuleFlowIndicator> indicators = new ArrayList<>();
+        for (GridDirection direction : GridDirection.VALUES) {
+            int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex);
+            if (adjacentSlot < 0) {
+                continue;
+            }
+
+            ItemStack adjacentStack = blockEntity.getModuleHandler().getStackInSlot(adjacentSlot);
+            GridDirection controlDirection = getOppositeGridDirection(direction);
+            if (hasRedstoneInputFace
+                    && adjacentStack.getItem() instanceof BaseModuleItem controlledModule
+                    && controlledModule.supportsRedstoneControl()
+                    && controlledModule.getRedstoneControlMode(adjacentStack) != BaseModuleItem.RedstoneControlMode.IGNORE
+                    && controlledModule.isRedstoneControlSourceEnabled(adjacentStack, controlDirection)) {
+                indicators.add(new ModuleFlowIndicator(direction,
+                        ModuleFlowIndicator.FlowDirection.NONE,
+                        ModuleFlowIndicator.Shape.SIGNAL_LINK, 0xFFFF2020, REDSTONE_LINK_ICON));
+            }
+            if (blockEntity.hasInventoryModule(adjacentSlot)) {
+                indicators.add(new ModuleFlowIndicator(direction, flowDirection, shape, color));
+            }
+        }
+        return indicators;
+    }
+
+    private static GridDirection getOppositeGridDirection(GridDirection direction) {
+        return switch (direction) {
+            case UP -> GridDirection.DOWN;
+            case DOWN -> GridDirection.UP;
+            case LEFT -> GridDirection.RIGHT;
+            case RIGHT -> GridDirection.LEFT;
+        };
+    }
+
+    @Override
     public void tickModule(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity, int slotIndex, ItemStack stack) {
         // Left empty intentionally: automation is handled via explicit framework pass execution
     }
 
+    @Override
     public void tickInputs(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity, int slotIndex, ItemStack stack) {
         if (level.isClientSide()) return;
 
@@ -387,6 +464,7 @@ public class IoModuleItem extends LogisticsModuleItem {
         }
     }
 
+    @Override
     public void tickOutputs(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity, int slotIndex, ItemStack stack) {
         if (level.isClientSide()) return;
 

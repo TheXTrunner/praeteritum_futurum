@@ -2,6 +2,8 @@
 
 This document outlines the edge cases to test for piston mechanics and simulation distance interactions with MachineFrameworkBlock. All tests should be run on the **server side** (singleplayer or dedicated server). Check the server log (`logs/latest.log`) for `[PISTON DEBUG]`, `[IO PULL]`, `[IO PUSH]`, and `[MACHINE TICK]` messages.
 
+**Historical results:** The manual results dated 2026-11-12 below were recorded before Machine Framework piston support shipped in 0.3.0 (2026-12-11). They are historical pre-release checks, not a claim that every scenario has been rerun against the current code.
+
 For symptoms, log interpretation, and the fixes found during testing, see the [Piston Troubleshooting Guide](PISTON_TROUBLESHOOTING.md).
 
 ## What These Tests Verify
@@ -222,7 +224,7 @@ Use `/tp @s 1006 -59 1000` to travel to the setup area and `/tp @s 920 -59 1000`
 
 **Pass Criteria:** No data corruption after many cycles, no FAILED restore messages.
 
-**Manual result (2026-11-12):** Repeated piston cycling with a machine payload completed with contents intact.
+**Pre-release manual result (2026-11-12):** Repeated piston cycling with a machine payload completed with contents intact.
 
 ---
 
@@ -406,7 +408,7 @@ This manual test checks more than one machine in the same sticky structure. Buil
 
 **Expected:** Both machines move with their attached slime structure and return on retraction. Each machine retains its own modules and inventory. There is exactly one of each machine.
 
-**Manual result (2026-11-12):** Both side-attached machines moved and retained their contents.
+**Pre-release manual result (2026-11-12):** Both side-attached machines moved and retained their contents.
 
 ---
 
@@ -420,7 +422,7 @@ This manual test checks more than one machine in the same sticky structure. Buil
 
 **Automated coverage:** GameTests cover a machine attached to a two-block slime chain and a machine attached to a honey block. Both passed in the development GameTest server.
 
-**Manual result (2026-11-12):** The mixed slime/honey setup separated as expected on retraction, and machine contents remained intact.
+**Pre-release manual result (2026-11-12):** The mixed slime/honey setup separated as expected on retraction, and machine contents remained intact.
 
 ---
 
@@ -432,7 +434,7 @@ This manual test checks more than one machine in the same sticky structure. Buil
 
 **Expected:** A valid 12-block structure moves. A 13th non-destroyable block makes the resolver reject the move. Side-attached blocks count toward the 12-block cap; this is a block count, not distance from the piston. A destroyable block in the push list may be destroyed under vanilla piston rules, as described in Test 16.
 
-**Manual result (2026-11-12):** The slime structure moved through the 12-block limit and stopped when the 13th block was added.
+**Pre-release manual result (2026-11-12):** The slime structure moved through the 12-block limit and stopped when the 13th block was added.
 
 ---
 
@@ -444,7 +446,7 @@ This manual test checks more than one machine in the same sticky structure. Buil
 
 **Expected:** One machine advances at a time. Modules and inventory remain intact after every move. No duplicate machine or failed restore appears in the log.
 
-**Manual result (2026-11-12):** Repeated pushes preserved the machine contents.
+**Pre-release manual result (2026-11-12):** Repeated pushes preserved the machine contents.
 
 ---
 
@@ -458,4 +460,4 @@ Quasi-connectivity is Java piston redstone behavior. A piston can detect power a
 
 **Expected:** The piston responds to quasi-connected power and preserves the machine data through movement.
 
-**Manual result (2026-11-12):** The piston pushed and pulled the machine through quasi-connectivity; contents were preserved.
+**Pre-release manual result (2026-11-12):** The piston pushed and pulled the machine through quasi-connectivity; contents were preserved.

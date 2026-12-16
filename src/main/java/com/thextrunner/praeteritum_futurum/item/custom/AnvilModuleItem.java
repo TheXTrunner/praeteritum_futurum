@@ -5,30 +5,29 @@ import com.thextrunner.praeteritum_futurum.Config;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.api.module.IConfigurableModule;
 import com.thextrunner.praeteritum_futurum.api.module.ITextInputModule;
+import com.thextrunner.praeteritum_futurum.api.module.ModuleSetting;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
 import net.minecraft.ChatFormatting;
-import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.tags.EnchantmentTags;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.inventory.AnvilMenu;
+import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.CustomData;
-import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
-import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.items.ItemStackHandler;
-import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -61,6 +60,12 @@ public class AnvilModuleItem extends ProcessingModuleItem implements IConfigurab
 
     public AnvilModuleItem(Properties properties) {
         super(properties);
+    }
+
+    @Override
+    public ModuleSetting<?> getModuleSetting(ResourceLocation id) {
+        ModuleSetting<?> setting = super.getModuleSetting(id);
+        return setting != null ? setting : ITextInputModule.super.getModuleSetting(id);
     }
 
     @Override
@@ -230,11 +235,10 @@ public class AnvilModuleItem extends ProcessingModuleItem implements IConfigurab
         List<Integer> inputSlots = resolved.inputs();
         List<Integer> outputSlots = resolved.outputs();
 
-        if (inputSlots.isEmpty() || outputSlots.isEmpty()) return;
+        if (inputSlots.isEmpty() || outputSlots.isEmpty() || !(level instanceof ServerLevel serverLevel)) return;
 
         ItemStackHandler itemHandler = blockEntity.getInventoryHandler();
 
-        // Find the main item and optional repair material/second item
         ItemStack mainItem = ItemStack.EMPTY;
         ItemStack secondItem = ItemStack.EMPTY;
         int mainSlot = -1;
@@ -256,303 +260,66 @@ public class AnvilModuleItem extends ProcessingModuleItem implements IConfigurab
 
         if (mainItem.isEmpty()) return;
 
-        // Check if the main item is damaged or can be combined
-        @Nullable ItemStack result = null;
+        int maxRepairCost = Config.getAnvilMaxRepairCost();
+        var processingPlayer = FakePlayerFactory.getMinecraft(serverLevel);
+        boolean previousInstabuild = processingPlayer.getAbilities().instabuild;
+        // A zero limit explicitly allows operations beyond vanilla's survival cost cap.
+        processingPlayer.getAbilities().instabuild = maxRepairCost == 0;
+        try {
+            if (maxRepairCost == 0 && !secondItem.is(Items.ENCHANTED_BOOK)
+                    && !supportsAllEnchantments(mainItem, secondItem)) return;
 
-        if (!secondItem.isEmpty()) {
-            // Try to repair or combine
-            result = repairOrCombine(level, mainItem, secondItem);
-        }
+            AnvilMenu menu = new AnvilMenu(0, processingPlayer.getInventory(), ContainerLevelAccess.create(level, pos));
+            menu.getSlot(AnvilMenu.INPUT_SLOT).set(mainItem.copy());
+            if (!secondItem.isEmpty()) {
+                menu.getSlot(AnvilMenu.ADDITIONAL_SLOT).set(secondItem.copy());
+            }
 
-        // Rename-only mode: if there's only one input and a name is configured, allow renaming
-        if (result == null && secondItem.isEmpty()) {
             String customNameText = getExistingText(stack);
             if (!customNameText.isEmpty()) {
-                result = mainItem.copy();
-                result.set(DataComponents.CUSTOM_NAME, Component.literal(customNameText));
-                // Increase repair cost for rename operation
-                int currentCost = mainItem.getOrDefault(DataComponents.REPAIR_COST, 0);
-                result.set(DataComponents.REPAIR_COST, currentCost + 1);
+                menu.setItemName(customNameText);
             }
-        }
 
-        if (result == null) return;
+            ItemStack result = menu.getSlot(AnvilMenu.RESULT_SLOT).getItem().copy();
+            if (result.isEmpty()) return;
 
-        // Check repair cost against config (0 = no limit)
-        int repairCost = result.getOrDefault(DataComponents.REPAIR_COST, 0);
-        int maxCost = Config.getAnvilMaxRepairCost();
-        if (maxCost > 0 && repairCost > maxCost) return; // Too expensive
+            int repairCost = result.getOrDefault(DataComponents.REPAIR_COST, 0);
+            if (maxRepairCost > 0 && repairCost > maxRepairCost) return;
 
-        // Apply custom name from config slot if a name is set
-        String customNameText = getExistingText(stack);
-        if (!customNameText.isEmpty()) {
-            result.set(DataComponents.CUSTOM_NAME, Component.literal(customNameText));
-        }
+            boolean stored = false;
+            for (int outSlot : outputSlots) {
+                if (outSlot == mainSlot || outSlot == secondSlot) continue;
 
-        // Try to output the result
-        for (int outSlot : outputSlots) {
-            if (outSlot == mainSlot || outSlot == secondSlot) continue;
-
-            ItemStack currentOut = itemHandler.getStackInSlot(outSlot);
-
-            if (currentOut.isEmpty()) {
-                itemHandler.setStackInSlot(outSlot, result.copy());
-                itemHandler.extractItem(mainSlot, 1, false);
-                if (secondSlot != -1) {
-                    itemHandler.extractItem(secondSlot, 1, false);
+                ItemStack currentOut = itemHandler.getStackInSlot(outSlot);
+                if (currentOut.isEmpty()) {
+                    itemHandler.setStackInSlot(outSlot, result.copy());
+                    stored = true;
+                    break;
                 }
-                return;
-            } else if (ItemStack.isSameItemSameComponents(currentOut, result) && currentOut.getCount() < currentOut.getMaxStackSize()) {
-                currentOut.grow(1);
-                itemHandler.extractItem(mainSlot, 1, false);
-                if (secondSlot != -1) {
-                    itemHandler.extractItem(secondSlot, 1, false);
-                }
-                return;
-            }
-        }
-    }
-
-    @Nullable
-    private ItemStack repairOrCombine(Level level, ItemStack mainItem, ItemStack secondItem) {
-        // Case 1: Enchanted book — apply book enchantments to the main item
-        if (secondItem.is(Items.ENCHANTED_BOOK)) {
-            return applyBookEnchantments(level, mainItem, secondItem);
-        }
-
-        // Case 2: Same item type — combine enchantments or repair
-        if (mainItem.is(secondItem.getItem())) {
-            return combineItems(mainItem, secondItem);
-        }
-
-        // Case 3: Repair material — repair the main item
-        if (isRepairMaterial(mainItem, secondItem)) {
-            return repairWithMaterial(mainItem, secondItem);
-        }
-
-        return null;
-    }
-
-    /**
-     * Applies enchanted book enchantments to an item, matching vanilla anvil behavior.
-     * Only enchantments supported by the item are applied.
-     */
-    @Nullable
-    private ItemStack applyBookEnchantments(Level level, ItemStack item, ItemStack book) {
-        List<Map.Entry<Holder<Enchantment>, Integer>> bookEnchantments;
-
-        // Try to get stored enchantments (for enchanted books)
-        if (book.has(DataComponents.STORED_ENCHANTMENTS)) {
-            ItemEnchantments stored = book.get(DataComponents.STORED_ENCHANTMENTS);
-            if (stored != null && !stored.isEmpty()) {
-                bookEnchantments = new ArrayList<>(stored.entrySet());
-            } else {
-                return null;
-            }
-        } else {
-            return null;
-        }
-
-        // Check if the book has any enchantments applicable to the item
-        boolean hasApplicable = false;
-        for (Map.Entry<Holder<Enchantment>, Integer> entry : bookEnchantments) {
-            if (isEnchantmentApplicable(entry.getKey(), item)) {
-                hasApplicable = true;
-                break;
-            }
-        }
-        if (!hasApplicable) return null;
-
-        ItemStack result = item.copy();
-        ItemEnchantments itemEnchantments = result.get(DataComponents.ENCHANTMENTS);
-        ItemEnchantments.Mutable mutable = new ItemEnchantments.Mutable(
-                itemEnchantments != null ? itemEnchantments : ItemEnchantments.EMPTY
-        );
-
-        // Apply each book enchantment
-        for (Map.Entry<Holder<Enchantment>, Integer> entry : bookEnchantments) {
-            Holder<Enchantment> enchantHolder = entry.getKey();
-            int bookLevel = entry.getValue();
-
-            // Skip enchantments not applicable to this item
-            if (!isEnchantmentApplicable(enchantHolder, result)) continue;
-
-            // Check if this enchantment already exists on the item
-            int currentLevel = 0;
-            ItemEnchantments currentEnchants = mutable.toImmutable();
-            for (Map.Entry<Holder<Enchantment>, Integer> existing : currentEnchants.entrySet()) {
-                if (existing.getKey().value() == enchantHolder.value()) {
-                    currentLevel = existing.getValue();
+                if (ItemStack.isSameItemSameComponents(currentOut, result)
+                        && currentOut.getCount() + result.getCount() <= currentOut.getMaxStackSize()) {
+                    currentOut.grow(result.getCount());
+                    stored = true;
                     break;
                 }
             }
 
-            if (currentLevel > 0) {
-                // Same enchantment already on item
-                if (bookLevel > currentLevel) {
-                    // Book has higher level — upgrade
-                    mutable.set(enchantHolder, bookLevel);
-                } else if (bookLevel == currentLevel) {
-                    // Same level — try to upgrade (capped by enchantment max level)
-                    int maxLevel = enchantHolder.value().definition().maxLevel();
-                    if (currentLevel < maxLevel) {
-                        mutable.set(enchantHolder, currentLevel + 1);
-                    }
-                    // Otherwise keep at max level
-                }
-                // If book level is lower, keep the item's higher level
-            } else {
-                // New enchantment — add it
-                mutable.set(enchantHolder, bookLevel);
+            if (!stored) return;
+
+            itemHandler.extractItem(mainSlot, Math.max(1, result.getCount()), false);
+            if (secondSlot != -1) {
+                itemHandler.extractItem(secondSlot, Math.max(1, menu.repairItemCountCost), false);
             }
+        } finally {
+            processingPlayer.getAbilities().instabuild = previousInstabuild;
         }
-
-        EnchantmentHelper.setEnchantments(result, mutable.toImmutable());
-
-        // Increase repair cost
-        int currentCost = item.getOrDefault(DataComponents.REPAIR_COST, 0);
-        result.set(DataComponents.REPAIR_COST, currentCost + 1);
-
-        return result;
     }
 
-    /**
-     * Checks if an enchantment can be applied to an item.
-     * Returns true for curse enchantments and enchantments that support the item.
-     */
-    private boolean isEnchantmentApplicable(Holder<Enchantment> enchantHolder, ItemStack item) {
-        Enchantment enchantment = enchantHolder.value();
-
-        // Curses can always be applied (they come from the source)
-        if (enchantHolder.is(EnchantmentTags.CURSE)) {
-            return true;
+    private boolean supportsAllEnchantments(ItemStack target, ItemStack source) {
+        for (var enchantment : EnchantmentHelper.getEnchantmentsForCrafting(source).entrySet()) {
+            if (!target.supportsEnchantment(enchantment.getKey())) return false;
         }
-
-        // Check if the enchantment supports this item via its definition's supported items
-        return enchantment.definition().supportedItems().stream()
-                .anyMatch(h -> h.value() == item.getItem());
+        return true;
     }
 
-    /**
-     * Combines two items of the same type, merging enchantments and repairing durability.
-     * Matches vanilla anvil behavior: same enchantments upgrade, different enchantments combine,
-     * and incompatible enchantments on the target are removed.
-     */
-    private ItemStack combineItems(ItemStack first, ItemStack second) {
-        ItemStack result = first.copy();
-
-        ItemEnchantments firstEnchantments = first.get(DataComponents.ENCHANTMENTS);
-        ItemEnchantments secondEnchantments = second.get(DataComponents.ENCHANTMENTS);
-
-        if (firstEnchantments != null || secondEnchantments != null) {
-            ItemEnchantments.Mutable mutable = new ItemEnchantments.Mutable(
-                    firstEnchantments != null ? firstEnchantments : ItemEnchantments.EMPTY
-            );
-
-            if (secondEnchantments != null) {
-                for (Map.Entry<Holder<Enchantment>, Integer> entry : secondEnchantments.entrySet()) {
-                    Holder<Enchantment> enchantHolder = entry.getKey();
-                    int secondLevel = entry.getValue();
-
-                    // Skip enchantments not applicable to this item
-                    if (!isEnchantmentApplicable(enchantHolder, result)) continue;
-
-                    // Check if this enchantment already exists on the first item
-                    int firstLevel = 0;
-                    ItemEnchantments currentEnchants = mutable.toImmutable();
-                    for (Map.Entry<Holder<Enchantment>, Integer> existing : currentEnchants.entrySet()) {
-                        if (existing.getKey().value() == enchantHolder.value()) {
-                            firstLevel = existing.getValue();
-                            break;
-                        }
-                    }
-
-                    if (firstLevel > 0) {
-                        // Same enchantment on both items
-                        if (secondLevel == firstLevel) {
-                            // Same level — upgrade (capped by max level)
-                            int maxLevel = enchantHolder.value().definition().maxLevel();
-                            if (firstLevel < maxLevel) {
-                                mutable.set(enchantHolder, firstLevel + 1);
-                            }
-                        } else if (secondLevel > firstLevel) {
-                            // Second has higher level — use it
-                            mutable.set(enchantHolder, secondLevel);
-                        }
-                        // If first level is higher, keep it
-                    } else {
-                        // New enchantment from second item — add it
-                        mutable.set(enchantHolder, secondLevel);
-                    }
-                }
-            }
-
-            EnchantmentHelper.setEnchantments(result, mutable.toImmutable());
-        }
-
-        // Repair durability from the second item
-        int maxDamage = result.getMaxDamage();
-        if (maxDamage > 0) {
-            int currentDamage = result.getDamageValue();
-            int secondDamage = second.getDamageValue();
-
-            // Repair amount: second item's remaining durability + 12% of max
-            int repairAmount = (maxDamage - secondDamage) + (int) (maxDamage * 0.12F);
-            int newDamage = Math.max(0, currentDamage - repairAmount);
-            result.setDamageValue(newDamage);
-        }
-
-        // Increase repair cost
-        int cost1 = first.getOrDefault(DataComponents.REPAIR_COST, 0);
-        int cost2 = second.getOrDefault(DataComponents.REPAIR_COST, 0);
-        int newCost = Math.max(cost1, cost2) + 1;
-        result.set(DataComponents.REPAIR_COST, newCost);
-
-        return result;
-    }
-
-    @Nullable
-    private ItemStack repairWithMaterial(ItemStack item, ItemStack material) {
-        int maxDamage = item.getMaxDamage();
-        int currentDamage = item.getDamageValue();
-        if (currentDamage <= 0) return null;
-
-        // Calculate repair amount based on material
-        int repairAmount;
-        if (material.is(Items.IRON_INGOT)) {
-            repairAmount = maxDamage / 9;
-        } else if (material.is(Items.GOLD_INGOT)) {
-            repairAmount = maxDamage / 9;
-        } else if (material.is(Items.DIAMOND)) {
-            repairAmount = maxDamage / 5;
-        } else if (material.is(Items.NETHERITE_INGOT)) {
-            repairAmount = maxDamage / 3;
-        } else if (material.is(item.getItem())) {
-            // Same material as the item itself
-            repairAmount = maxDamage / 2;
-        } else {
-            return null;
-        }
-
-        ItemStack result = item.copy();
-        int newDamage = Math.max(0, currentDamage - repairAmount);
-        result.setDamageValue(newDamage);
-
-        // Increase repair cost
-        int currentCost = item.getOrDefault(DataComponents.REPAIR_COST, 0);
-        result.set(DataComponents.REPAIR_COST, currentCost + 1);
-
-        return result;
-    }
-
-    private boolean isRepairMaterial(ItemStack item, ItemStack material) {
-        // Standard repair materials
-        if (material.is(Items.IRON_INGOT) || material.is(Items.GOLD_INGOT) ||
-                material.is(Items.DIAMOND) || material.is(Items.NETHERITE_INGOT)) {
-            return item.getMaxDamage() > 0;
-        }
-
-        // Same item type (e.g., pickaxe + pickaxe)
-        return material.is(item.getItem());
-    }
 }

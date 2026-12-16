@@ -1,6 +1,6 @@
 # Welcome to Praeteritum Futurum
 
-A modular machine, logistics, and redstone mod for Minecraft on NeoForge. Build custom automation pipelines with interchangeable modules and use redstone circuits to control machine operations.
+Build modular machines for automation, logistics, and redstone in Minecraft on NeoForge. Combine interchangeable modules to route items, process materials, and control machine operations with custom circuits.
 
 ## Quick Links
 
@@ -12,17 +12,18 @@ A modular machine, logistics, and redstone mod for Minecraft on NeoForge. Build 
 - [[Redstone]] - Build circuits and connect machine redstone signals
 - [[FAQ]] - Common questions and tips
 
-## For Developers
+## For Developers and Contributors
 
-Developer documentation is hosted in the [GitHub repository](https://github.com/TheXTrunner/praeteritum_futurum/tree/main/docs):
+Developer documentation lives in the project's [GitHub repository](https://github.com/TheXTrunner/praeteritum_futurum/tree/main/docs):
 
-- [Module API Guide](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/MODULE-API-GUIDE.md) - Create custom modules for your own mod
-- [Architecture](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/ARCHITECTURE.md) - Code structure and runtime flow
-- [Contributing](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/CONTRIBUTING.md) - Development setup and contribution guidelines
+- [Module API Guide](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/MODULE-API-GUIDE.md) - Learn how to create custom modules
+- [Architecture](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/ARCHITECTURE.md) - Explore the code structure and runtime flow
+- [Module Roadmap](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/MODULE-IDEAS.md) - Browse proposed modules and future ideas
+- [Contributing](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/CONTRIBUTING.md) - Set up a development environment and contribute
 
 ## Community
 
-Join the conversation on [GitHub Discussions](https://github.com/TheXTrunner/praeteritum_futurum/discussions) - ask questions, share builds, or suggest ideas.
+Join the conversation on [GitHub Discussions](https://github.com/TheXTrunner/praeteritum_futurum/discussions) to ask questions, share builds, or suggest ideas.
 
 ## Download
 

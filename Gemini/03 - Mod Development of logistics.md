@@ -98,7 +98,7 @@ Here is a structured look at how we can categorize your ideas, refine the mechan
 
 ## 1. Core System & Infrastructure Modules
 
-These modules define how internal signals, power, and physical items move across the 3x3x3 grid (or adjacent blocks).
+These modules define how internal signals, power, and physical items move across the 27-slot module grid, arranged in three rows of nine, or through adjacent blocks.
 
 - **IO Module (Directional Port):**
 
@@ -170,7 +170,7 @@ PNG+ 1
 - **Framework Tiers:**
 
 
-    - *Tier 1 (Basic Framework):* 27 slots (3x3 grid).
+    - *Tier 1 (Basic Framework):* 27 slots arranged in three rows of nine.
 
         MD
     - *Tier 2 (Heavy Industrial Casing):* 54 slots (double-chest grid) with higher base FE transfer limits.
@@ -231,7 +231,7 @@ Which category or specific module would you like to design next?
 
 That design choice makes complete sense. Requiring explicit IO modules to open up exterior block faces keeps the Machine Framework completely isolated by default, giving the player total control over external routing.
 
-Your diagram illustrating the IO module broadcasting outward to adjacent inventory slots in the 3x3 grid provides a very clear layout.
+Your diagram illustrating the IO module broadcasting outward to adjacent inventory slots in the 27-slot module grid provides a very clear layout.
 
 ## Technical Design: Directional IO Module
 
@@ -251,7 +251,7 @@ NORTH`):
     2. It checks if any installed **IO Module** is configured to listen to `Direction.
 
 NORTH`.
-    3. If an IO Module matches, it checks the adjacent slots in the 3x3 grid (Up, Down, Left, Right relative to the grid indices).
+    3. If an IO Module matches, it checks the adjacent slots in the 27-slot grid (up, down, left, and right relative to the grid indices).
     4. It aggregates the item handlers of all unlocked adjacent **Inventory Modules** into a unified wrapped handler (`CombinedInvWrapper`).
     5. External pipes can now push items directly into or pull items out of those specific adjacent inventory slots.
 
@@ -331,16 +331,16 @@ CustomData.customData(tag));
 }
 ```
 
-### Step 2: Spatial Adjacency Logic in the 3x3 Grid
+### Step 2: Spatial Adjacency Logic in the 27-Slot Grid
 
-We calculate horizontal and vertical neighbors for any slot index $0 \le i < 27$. For a single 3x3 front face grid (slots 0–8), adjacency is mapped as follows:
+We calculate horizontal and vertical neighbors for any slot index $0 \le i < 27$. The module grid has three rows and nine columns; adjacency is mapped as follows:
 
 ```
 public static int[] getAdjacentSlots(int slotIndex) {
     int row = slotIndex / 9;
     int col = slotIndex % 9;
 
-    // For a 3x3 panel in a 27-slot container (e.g., indices 0..8):
+    // For the 27-slot module grid, arranged in three rows of nine:
     List<Integer> neighbors = new ArrayList<>();
     if (col > 0) neighbors.add(slotIndex - 1); // Left
     if (col < 8) neighbors.add(slotIndex + 1); // Right
@@ -4875,7 +4875,7 @@ IO_MODULE.get())) {
 
 FaceMode> modes = IoModuleItem.getFaceModes(moduleStack);
 
-        // Center the 3x3 cross layout around the target slot coordinates
+        // Center the face-button cross around the target slot coordinates
         int cx = slotX;
         int cy = slotY;
 

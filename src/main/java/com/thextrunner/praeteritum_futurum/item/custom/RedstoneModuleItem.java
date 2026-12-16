@@ -3,6 +3,7 @@ package com.thextrunner.praeteritum_futurum.item.custom;
 import com.thextrunner.praeteritum_futurum.Config;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleMenuProvider;
+import com.thextrunner.praeteritum_futurum.api.module.ModuleFlowIndicator;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.RelativeSide;
 import com.thextrunner.praeteritum_futurum.block.custom.MachineFrameworkBlock;
@@ -97,6 +98,8 @@ import java.util.function.Consumer;
  */
 public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMenuProvider {
     public static final int GRID_SIZE = RedstoneCircuit.GRID_SIZE; // 54 slots
+    private static final ResourceLocation REDSTONE_LINK_ICON = ResourceLocation.fromNamespaceAndPath(
+            PraeteritumFuturumMod.MODID, "textures/gui/redstone/control_bolt.png");
 
     // Shared-wall signals advance one module-grid edge per round; allow one round per slot and
     // one extra round to observe stability. Feedback can still prevent the outputs from settling.
@@ -104,6 +107,54 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
 
     public RedstoneModuleItem(Properties properties) {
         super(properties);
+    }
+
+    @Override
+    public boolean shouldParticipateInModuleTick(Level level, BlockPos pos,
+                                                  MachineFrameworkBlockEntity blockEntity,
+                                                  int slotIndex, ItemStack stack) {
+        return false;
+    }
+
+    @Override
+    public List<ModuleFlowIndicator> getModuleFlowIndicators(
+            ItemStack stack, MachineFrameworkBlockEntity blockEntity, int slotIndex) {
+        if (blockEntity == null || slotIndex < 0 || slotIndex >= MachineFrameworkBlockEntity.GRID_SIZE) {
+            return List.of();
+        }
+
+        List<ModuleFlowIndicator> indicators = new ArrayList<>();
+        for (GridDirection direction : GridDirection.VALUES) {
+            int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex);
+            if (adjacentSlot < 0) continue;
+
+            ItemStack adjacentStack = blockEntity.getModuleHandler().getStackInSlot(adjacentSlot);
+            if (adjacentStack.getItem() instanceof RedstoneModuleItem || hasEnabledRedstoneIoFace(adjacentStack)) {
+                indicators.add(new ModuleFlowIndicator(direction,
+                        ModuleFlowIndicator.FlowDirection.NONE,
+                        ModuleFlowIndicator.Shape.SIGNAL_LINK, 0xFFFF2020, REDSTONE_LINK_ICON));
+                continue;
+            }
+
+            if (!(adjacentStack.getItem() instanceof BaseModuleItem adjacentModule)
+                    || !adjacentModule.supportsRedstoneControl()
+                    || adjacentModule.getRedstoneControlMode(adjacentStack) == RedstoneControlMode.IGNORE) {
+                continue;
+            }
+
+            indicators.add(new ModuleFlowIndicator(direction,
+                    ModuleFlowIndicator.FlowDirection.OUT_OF_MODULE,
+                    ModuleFlowIndicator.Shape.CHEVRON, 0xFFFF5555));
+        }
+        return indicators;
+    }
+
+    private static boolean hasEnabledRedstoneIoFace(ItemStack stack) {
+        if (!(stack.getItem() instanceof IoModuleItem ioModule)) return false;
+        return ioModule.getFaceModes(stack).values().stream()
+                .anyMatch(mode -> mode == IoModuleItem.FaceMode.INPUT
+                        || mode == IoModuleItem.FaceMode.OUTPUT
+                        || mode == IoModuleItem.FaceMode.OPEN);
     }
 
     @Override

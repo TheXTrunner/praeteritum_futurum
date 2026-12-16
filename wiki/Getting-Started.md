@@ -14,18 +14,17 @@
 
 ## What is Praeteritum Futurum?
 
-Praeteritum Futurum lets you create customizable automation systems. Place a **Machine Framework** block, then configure each slot with modules to dictate what goes where and how items get processed. You can also build a redstone circuit inside a Redstone Module and use signals to control compatible modules or connect machines.
+Praeteritum Futurum lets you build custom automation systems. Place a **Machine Framework** block and fill its slots with modules to route and process items. You can also build circuits inside a Redstone Module to control compatible modules or connect machines with redstone signals.
 
-The mod also includes exploration elements. Discover **Ruined Outpost** structures scattered across the Overworld using the **Anomaly Compass**, and salvage rare materials using specialized tools.
+The mod also adds exploration content. Use an **Anomaly Compass** to find **Ruined Outposts** across the Overworld, then salvage materials with specialized tools.
 
 ## Machine Framework Basics
 
-- **27-slot modular grid** - configure each slot with a different module
-- **Modular design** - mix and match modules to create custom automation pipelines
-- **Blueprint system** - copy configurations across machines; Survival pasting consumes the required modules and Redstone Module components, while Creative pasting is free
-- **Public/Private access (work in progress)** - visitors can use operational item slots, but only the owner or a server operator can change configuration. The feature is still being developed and is not complete world protection; see [[Modules]] for details and how to share feedback
-- **Data Cleaning recipe** - clears saved module or Blueprint data. Components inside a Redstone Module return to your inventory; any overflow drops nearby
-- **Redstone Module** - build vanilla-inspired circuits in a 9-by-6 grid and connect them to machine modules or world redstone through I/O faces
+- **27-slot grid:** Combine modules to build an automation setup that fits your needs.
+- **Blueprints:** Copy a machine's configuration. In Survival, pasting consumes the required clean modules and Redstone Module components; in Creative, it is free.
+- **Public and private access:** Private machines still allow visitors to use operational slots, but only the owner or a server operator can change their configuration. This work-in-progress feature is not complete world protection; see [[Modules]] for details.
+- **Data Cleaning recipe:** Clear saved data from a module or Blueprint. Components stored in a Redstone Module return to your inventory, with overflow dropped nearby.
+- **Redstone circuits:** Build vanilla-inspired circuits in a 9-by-6 grid and connect them to machine modules or world redstone through I/O faces.
 
 ## What to Do Next
 

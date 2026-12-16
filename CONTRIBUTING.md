@@ -55,14 +55,17 @@ Generated files in `src/generated/resources/` are ignored by Git and should not 
 
 - Write player-facing instructions and behavior descriptions in the [GitHub Wiki](https://github.com/TheXTrunner/praeteritum_futurum/wiki).
 - Write implementation details, architecture notes, test scenarios, and contributor guidance in `docs/`; keep its [README](docs/README.md) index current when adding a guide.
-- Document non-obvious class responsibilities and public or protected method contracts with KDoc/Javadoc in the source. Explain assumptions, side effects, and failure behavior rather than repeating the method name.
+- Document non-obvious class responsibilities and public or protected method contracts with Javadoc in the source. Explain assumptions, side effects, and failure behavior rather than repeating the method name.
 - When behavior changes, update the relevant player guide and developer reference, and add or update tests where they define an important compatibility or regression boundary.
 
 ## Module API
-The mod uses a modular API for extensibility:
-- `IConfigurableModule`: for modules with configuration screens
-- `IModuleMenuProvider`: for modules that provide container menus
-- `ICustomScreenProvider`: for modules with custom GUI screens
+The module API is composed of optional contracts. Implement only the roles your module needs:
+- `IModuleTickHandler` and `IModuleIoHandler`: participate in the machine's processing and I/O phases.
+- `IItemHandlerModule`: expose module-owned item storage to I/O automation.
+- `IModuleSettingProvider` and `IModulePanelProvider`: provide typed settings and larger inline configuration panels.
+- `IConfigurableModule`, `IModuleMenuProvider`, and `ICustomScreenProvider`: provide dedicated configuration menus and screens.
+
+These interfaces can be implemented directly by an `Item` where applicable. `BaseModuleItem`, `ProcessingModuleItem`, and `LogisticsModuleItem` are optional convenience classes for standard overlays, direction controls, and processing or logistics behavior; they are not prerequisites for every API contract.
 
 The module API is experimental and still evolving; source and binary compatibility are not guaranteed between releases. See the [Module API Guide](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/MODULE-API-GUIDE.md) for current extension points and compatibility guidance, and existing implementations (`IoModuleItem`, `ProcessingModuleItem`, `FilterModuleItem`) for examples.
 

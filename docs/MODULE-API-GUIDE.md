@@ -2,7 +2,7 @@
 
 [Documentation index](README.md) | [Project README](../README.md) | [Contributing guide](../CONTRIBUTING.md)
 
-This guide walks through creating custom modules for the **Praeteritum Futurum** Machine Framework. Modules are items placed in its 27-slot grid, each providing specialized functionality (smelting, filtering, IO control, etc.). Start with dependency setup, then follow the base-class and complete-module examples. The guide targets third-party mod developers familiar with Java, Gradle, and NeoForge.
+This guide walks through creating custom modules for the **Praeteritum Futurum** Machine Framework. Modules are items placed in its 27-slot grid, each providing specialized functionality (smelting, filtering, IO control, etc.). Start with dependency setup, then choose direct interface composition or a base class according to the behavior and UI your module needs. The guide targets third-party mod developers familiar with Java, Gradle, and NeoForge.
 
 > **API status: experimental and unsettled.** The extension surface described here is still being designed and has not been declared stable. There is currently no backward-compatibility or deprecation-period guarantee: documented types, method signatures, and behavior may change incompatibly or be removed between releases. Where practical, breaking changes will be called out in release notes or updated documentation, but add-on authors should expect to review and adapt their code as the mod evolves. Do not infer API stability from a type being `public`, appearing in this guide, or being accepted by a dependency version range.
 
@@ -47,13 +47,13 @@ dependencies {
 
 ### Declaring the Dependency in `neoforge.mods.toml`
 
-Tell NeoForge that your mod requires Praeteritum Futurum. Set the version range to releases your add-on has actually tested with. This example pins the latest published release, `0.2.2`; update it to match the releases you test. `0.3.0` is still unreleased, so use that version only when testing against a local development build, and update the add-on's declared range when it becomes available. An open-ended upper bound lets NeoForge accept later releases, but does not establish that your add-on is compatible with them.
+Tell NeoForge that your mod requires Praeteritum Futurum. Set the version range to releases your add-on has actually tested with. This example pins the latest published release, `0.3.0`; update it to match the releases you test. `0.4.0` is still unreleased, so use that version only when testing against a local development build, and update the add-on's declared range when it becomes available. An open-ended upper bound lets NeoForge accept later releases, but does not establish that your add-on is compatible with them.
 
 ```toml
 [[dependencies.your_mod_id]]
     modId="praeteritum_futurum"
     type="required"
-    versionRange="[0.2.2]"
+    versionRange="[0.3.0]"
     ordering="NONE"
     side="BOTH"
 ```
@@ -67,7 +67,14 @@ These are the current documented extension points for custom modules:
 - `com.thextrunner.praeteritum_futurum.item.custom.ProcessingModuleItem`
 - `com.thextrunner.praeteritum_futurum.item.custom.LogisticsModuleItem`
 
-They are the intended route for add-on modules today, but remain experimental and are not a stable compatibility contract.
+The interfaces and base classes are complementary options, not a required inheritance chain. They are experimental and are not a stable compatibility contract.
+
+### Choosing an extension path
+
+- **Direct `Item` composition:** Use public interfaces such as `IModuleTickHandler`, `IModuleIoHandler`, `IItemHandlerModule`, and `IModuleSettingProvider` when you need those specific roles without the built-in overlay or direction-control behavior. The [lifecycle and IO section](#module-lifecycle-and-io-participation) and [add-on-shaped composition example](#add-on-shaped-composition-example) demonstrate this path.
+- **A module base class:** Extend `BaseModuleItem` when you need the standard inline overlay, direction controls, redstone helpers, or the `getModuleFlowIndicators()` hook. Choose `ProcessingModuleItem` or `LogisticsModuleItem` when their processing or logistics conventions fit; see [Base Classes](#2-base-classes).
+- **A larger inline view:** Use the generic [module-owned panel extension](#module-owned-inline-panels) for a substantial configuration view hosted inside the Machine Framework screen. It is separate from the compact overlay provided by `BaseModuleItem`.
+- **A dedicated configuration screen:** Use the menu and screen contracts described under [API Interfaces](#3-api-interfaces) when the module needs its own container menu or full screen.
 
 Some examples also integrate directly with implementation-facing types, including `MachineFrameworkBlockEntity`, `GenericModuleConfigMenu`, and `GenericModuleConfigScreen` in the `block.entity` and `screen` packages. These types are not independently promised as stable API; their signatures and behavior may change as the framework evolves. Avoid depending on them unless your module needs that integration, and expect to update your add-on when they change.
 
@@ -75,15 +82,16 @@ Some examples also integrate directly with implementation-facing types, includin
 
 ## 2. Base Classes
 
-There are three base classes you can extend, depending on your module's purpose:
+There are three optional base classes you can extend, depending on your module's purpose. A module does not have to inherit from this hierarchy to implement the public interfaces described in this guide.
 
 ### `BaseModuleItem`
-**Root class for all modules.** Use this if your module doesn't fit the processing or logistics patterns.
+**Root of the built-in module base-class hierarchy.** Use this if your module needs its common overlay and module-grid interaction behavior but does not fit the processing or logistics patterns.
 
 - Provides: overlay rendering, click handling, slot hiding, face modes, tick hooks, adjacent module detection, overlay slot index management, NBT helpers
 - Constructor: `public BaseModuleItem(Properties properties)`
 - Key methods to override:
   - `renderModuleOverlay()` - draws visual indicators on the module slot
+  - `getModuleFlowIndicators()` - declares visual-only directional links to neighboring grid slots for the machine overview, including item flow and module effects
   - `handleCustomClick()` - handles clicks on the module's overlay
   - `tickModule()` - dispatched by `MachineFrameworkBlockEntity` on server ticks; redstone-controlled modules can be skipped when their policy denies operation
   - `isInsideOverlay()` - defines the clickable area of the overlay
@@ -105,13 +113,53 @@ There are three base classes you can extend, depending on your module's purpose:
 
 `BaseModuleItem` includes an opt-in run-control hook. It does not affect a module unless `supportsRedstoneControl()` returns `true`. `ProcessingModuleItem` opts in by default, while a subclass can opt out; `EjectionModuleItem` opts in separately. The basic Filter, I/O, Inventory, Redstone, and Jukebox modules do not use this control.
 
-- `getRedstoneControlSignal(blockEntity, slotIndex)` returns a signal from 0 to 15. It combines the strongest world input from I/O faces in `INPUT` or `OPEN` mode with the strongest facing-edge output from any immediately adjacent Redstone Module. It does not expose a particular circuit slot.
+- `getRedstoneControlSignal(blockEntity, slotIndex)` returns a signal from 0 to 15. It combines the strongest world input from I/O faces in `INPUT` or `OPEN` mode with the strongest facing-edge output from any immediately adjacent Redstone Module. It does not expose a particular circuit slot. The stack-aware overload can apply a module's source-selection policy.
 - `RedstoneControlMode.IGNORE`, `HIGH`, and `LOW` mean always allow, allow while powered, and allow while unpowered. The default stored policy is `IGNORE`.
 - `getSupportedRedstoneControlModes()` declares which modes the module exposes. Override it for module-specific options, and use `setRedstoneControlMode()` or `cycleRedstoneControlMode()` to update the per-stack setting.
 - `isRedstoneControlSatisfied(stack, blockEntity, slotIndex)` applies the selected policy. The machine uses this to gate the module's normal tick, not separate machine phases such as I/O item transfers.
-- `PULSE` is available in the shared enum, but `allowsSignal()` only reports whether the current level is nonzero for this mode. A module that offers `PULSE` must track signal transitions and implement its own event handling. The Ejection Module queues ejection passes, while the Block Manipulator queues an operation pass across its configured IO faces.
+- `PULSE` is available in the shared enum, but `allowsSignal()` only reports whether the current level is nonzero for this mode. `RedstonePulseTracker` provides saved rising-edge detection and pending-pulse helpers for modules that queue work. Call `update()` on every control check, including outside PULSE mode, to keep the remembered signal current; consume a pulse only when the corresponding operation actually starts. Ejection and Block Manipulator show the module-specific usage pattern.
 
 The common configuration overlay shows a redstone-dust control button for opted-in modules. Click cycles supported policies forward; Shift-click cycles backward. This hook controls module behavior, not the internal redstone circuit solver.
+
+Modules that need independent control-source selection can also override `supportsRedstoneControlSourceSelection()`. When enabled, small badges appear on adjacent I/O and Redstone Module direction buttons; right-clicking a badge toggles only that neighbor's control contribution, leaving its operational route or circuit settings unchanged. Use `getRedstoneControlSignal(stack, blockEntity, slotIndex)` wherever the module reads its control signal so exclusions affect both run gating and pulse-edge detection. With no exclusions, the overload preserves the existing machine-wide I/O input and adjacent Redstone Module behavior. Ejection and Block Manipulator are the built-in examples.
+
+#### Machine overview flow indicators
+
+Override `getModuleFlowIndicators(ItemStack stack, MachineFrameworkBlockEntity blockEntity, int slotIndex)` when your module should show connections in the Machine Framework overview. Use arrows for item movement or directional control, `EFFECT_LINK` for a non-directional relationship such as a Filter affecting an adjacent route, and `SIGNAL_LINK` for adjacent modules that exchange redstone signals. The default returns an empty list. The hook is a visual hint only: it does not transfer items, change module behavior, or confirm that an external inventory currently contains items. It is called while the overview screen renders with configuration overlays closed, so implementations should be read-only and return indicators only for configured, meaningful adjacent connections.
+
+Each `ModuleFlowIndicator` identifies a neighboring `GridDirection`, a direction relative to the module returning it, a visual shape, and an ARGB color. `INTO_MODULE` points from the neighboring slot toward this module; `OUT_OF_MODULE` points from this module toward the neighbor. `EFFECT_LINK` and `SIGNAL_LINK` use `NONE` because they do not represent item movement in one direction; by default, these use the shared effect and signal markers. For module-specific connection art, use the five-argument constructor and provide a `linkIconTexture` resource location. The renderer draws that 16-by-16 texture centered on the shared slot edge, rotates it for vertical neighbors, and tints it with the indicator color. This option is only valid for undirected `EFFECT_LINK` or `SIGNAL_LINK` indicators; the four-argument constructor keeps the default marker. `DOUBLE_ARROW` draws both arrowheads and can represent bidirectional item flow. Grid directions refer to the 9-by-3 module layout, not the block's world-facing sides.
+
+```java
+@Override
+public List<ModuleFlowIndicator> getModuleFlowIndicators(
+        ItemStack stack, MachineFrameworkBlockEntity blockEntity, int slotIndex) {
+    int neighbor = GridDirection.RIGHT.getAdjacentSlotIndex(slotIndex);
+    if (neighbor < 0 || !blockEntity.hasInventoryModule(neighbor)) {
+        return List.of();
+    }
+
+    return List.of(new ModuleFlowIndicator(
+            GridDirection.RIGHT,
+            ModuleFlowIndicator.FlowDirection.INTO_MODULE,
+            ModuleFlowIndicator.Shape.ARROW,
+            0xFF3366CC));
+}
+```
+
+To provide your own icon for a non-directional connection, pass a texture resource location as the fifth argument:
+
+```java
+new ModuleFlowIndicator(
+        GridDirection.LEFT,
+        ModuleFlowIndicator.FlowDirection.NONE,
+        ModuleFlowIndicator.Shape.EFFECT_LINK,
+        0xFFFFC1D6,
+        ResourceLocation.fromNamespaceAndPath("my_mod", "textures/gui/my_effect_link.png"));
+```
+
+`ProcessingMode` provides defaults for processing modules: `INPUT` points into the module, `OUTPUT` points outward, and `DISABLED`/`OTHER` produce no arrow. Its default shape is `ARROW` and default color is `getColor()`. Override `getFlowDirection()`, `getFlowShape()`, or `getFlowColor()` when a mode's visual flow differs from its generic slot role, such as a potion input slot whose contents are transformed in place and then shown flowing outward. Logistics modules can instead override `BaseModuleItem.getModuleFlowIndicators()` based on their own rules. A Filter should use `EFFECT_LINK` for adjacent routes it affects, while a Redstone Module can use `SIGNAL_LINK` for adjacent enabled I/O bridges and Redstone circuit neighbors, and an arrow or chevron for modules it actively controls. Module-owned icons let third-party modules supply connection art without adding module-specific rendering branches to `ModuleScreenRenderer`.
+
+The built-in I/O Module uses a red `SIGNAL_LINK` to an adjacent processing module when it has an `INPUT` or `OPEN` face and that processing module has a redstone policy other than `IGNORE`. The built-in Block Manipulator uses arrows into PLACE inventories and out toward BREAK inventories, plus an `EFFECT_LINK` to its selected I/O Module. The Ejection Module marks the active adjacent I/O Module and shows arrows for configured dispense/drop sources and catch destinations.
 
 ### `ProcessingModuleItem` (extends `BaseModuleItem`)
 **For modules that transform items over time.** Use this for smelting-like, brewing-like, crafting-like operations.
@@ -144,6 +192,26 @@ The common configuration overlay shows a redstone-dust control button for opted-
 - **Must override:**
   - `openConfiguration()` - opens a server-side container menu for configuration
 
+### Module lifecycle and IO participation
+
+Implement `IModuleTickHandler` to participate in the machine's logical-server per-module tick phase. The framework owns cadence and ordering; callbacks own the module's input and processing behavior. `BaseModuleItem` already implements this contract; a module extending `Item` directly can implement it without inheriting the built-in module hierarchy.
+
+- Each game tick, after due IO pulls, the machine visits module slots in grid order and calls `shouldParticipateInModuleTick(...)`.
+- If it returns `true`, `tickModuleInput(...)` runs before redstone gating. Use it for collection that should continue while processing is paused.
+- `isRedstoneControlSatisfied(...)` then decides whether `tickModule(...)` runs; the default allows work. A denied gate skips only normal processing, not the input callback.
+- `shouldParticipateInModuleTick(...)` can return `false` when the module is handled in a separate grouped phase, as the Redstone Module is.
+- Callbacks receive the currently installed module `ItemStack`; do not retain that reference after the callback. The machine writes it back after `tickModule(...)` completes. If `tickModuleInput(...)` or `isRedstoneControlSatisfied(...)` changes the stack and later processing is skipped, explicitly write the stack back through `blockEntity.getModuleHandler().setStackInSlot(slotIndex, stack)` or store the state in module data channels. `shouldParticipateInModuleTick(...)` should be a side-effect-free check.
+
+Implement `IModuleIoHandler` to receive `tickInputs(...)` and `tickOutputs(...)` during the configured IO transfer cadence. On due transfer ticks, all input callbacks run before module callbacks; all output callbacks run after module processing and redstone circuit evaluation. Callbacks run server-side in module-grid order. The machine retains responsibility for phase order, cadence, and chunk-ticking checks, while modules own their transfer behavior and item-safety rules. The module stack is not automatically written back after an IO callback, so explicitly persist any stack mutation and do not retain the stack reference.
+
+### Add-on-shaped composition example
+
+The framework dispatches lifecycle interfaces independently of `BaseModuleItem`. A module that needs server-side ticking, IO callbacks, or an exposed item handler can extend Minecraft's `Item` directly and implement the corresponding interfaces. To make the item insertable in the machine grid, include it in the `praeteritum_futurum:machine_modules` item tag. A direct item can also implement `ITextInputModule`, which provides a typed `ModuleSetting` through `IModuleSettingProvider`; use a menu implementing `IModuleSettingMenu` to authorize updates. The built-in `TextInputModuleMenu` is one option for that setting flow.
+
+The registered [standalone API GameTest fixture](../src/main/java/com/thextrunner/praeteritum_futurum/gametest/machine/StandaloneModuleLifecycleGameTests.java) demonstrates this composition without inheriting `BaseModuleItem`. Its tests verify lifecycle ordering, a setting update through `ModulePacketHandler` including validation rejection, and external machine-handler aggregation of an `IItemHandlerModule` backed by a machine inventory slot. The `IModuleSettingMenu` contract is that each menu must authorize only its own module stack and slot; the shared packet path separately checks distance, machine permission, setting identity, and value validation.
+
+The direct-item route is not a replacement for the base class when you need its inline overlay, common direction controls, redstone helpers, or `getModuleFlowIndicators(...)` hook. Player interaction with a module's real internal inventory slot also currently requires `BaseModuleItem` to opt in through `hasInteractableInventorySlot()`. For those features, extend `BaseModuleItem` or a more specialized base class. The Crafter module and its GameTests are the working reference for a module-provided panel, while `ModuleFlowIndicatorGameTests` covers module-owned connection indicators.
+
 ---
 
 ## 3. API Interfaces
@@ -151,7 +219,7 @@ The common configuration overlay shows a redstone-dust control button for opted-
 All interfaces are in `com.thextrunner.praeteritum_futurum.api.module`.
 
 ### `IConfigurableModule`
-Marker interface for modules with config screens. Implement this to define how your module opens its configuration.
+Configuration hook for modules with module-specific configuration. Implement this to define how your module opens that configuration.
 
 ```java
 void openConfiguration(ServerPlayer player, ItemStack moduleStack, int slotIndex, BlockPos blockPos)
@@ -201,6 +269,69 @@ void setText(ItemStack stack, String text)  // called when player saves text
 ```
 
 **No custom screen code is needed.** `MachineInfoScreen` automatically provides the inline panel when it detects an `ITextInputModule` in a config slot. Just make sure `hasConfigSlot()` returns `true`.
+
+### `IModuleSettingProvider` and `ModuleSetting<T>`
+
+Use the typed settings contract when a module exposes a value that should be updated through the shared serverbound path. The module owns its setting ID, codec, read behavior, validation, writer, and persistent representation; the framework owns packet decoding, module lookup, permission checks, and synchronization.
+
+```java
+private static final ResourceLocation POWER_SETTING_ID =
+        ResourceLocation.fromNamespaceAndPath("my_mod", "power");
+private static final ModuleSetting<Integer> POWER_SETTING = new ModuleSetting<>(
+        POWER_SETTING_ID,
+        Codec.intRange(0, 15),
+        (stack, context) -> readPower(stack),
+        (stack, value, context) -> value >= 0 && value <= 15,
+        (stack, value, context) -> writePower(stack, value));
+
+@Override
+@Nullable
+public ModuleSetting<?> getModuleSetting(ResourceLocation id) {
+    return POWER_SETTING_ID.equals(id) ? POWER_SETTING : null;
+}
+```
+
+Use a mod-namespaced `ResourceLocation` for each setting. A descriptor's codec defines the value's wire representation; its validator should still enforce module-specific rules, and the writer should update the module's existing saved data rather than relying on framework-owned persistence. Readers should not mutate the stack. The framework calls the writer only after decoding and validation succeed, then synchronizes the machine's updated module data. `ModuleSettingContext` exposes the player, machine position, module slot, and registry access, but not the concrete machine block entity. The framework separately checks menu ownership, range, module identity, and machine edit permission.
+
+For example, an add-on can provide one typed setting from its module item and keep its existing NBT layout in module-local helpers:
+
+```java
+public final class CalibratorModuleItem extends Item implements IModuleSettingProvider {
+    private static final ResourceLocation POWER_ID =
+            ResourceLocation.fromNamespaceAndPath("my_addon", "power");
+    private static final ModuleSetting<Integer> POWER = new ModuleSetting<>(
+            POWER_ID,
+            Codec.intRange(0, 15),
+            (stack, context) -> readPower(stack),
+            (stack, value, context) -> value >= 0 && value <= 15,
+            (stack, value, context) -> writePower(stack, value));
+
+    public CalibratorModuleItem(Properties properties) {
+        super(properties);
+    }
+
+    @Override
+    public ModuleSetting<?> getModuleSetting(ResourceLocation id) {
+        return POWER_ID.equals(id) ? POWER : null;
+    }
+
+    // readPower and writePower own this module's existing CustomData representation; helpers omitted.
+}
+```
+
+Use `context.machinePos()`, `context.moduleSlot()`, `context.player()`, or `context.registries()` only when a rule genuinely needs that context. The shared packet path does not choose UI widgets; a module screen still decides how to present and submit its setting.
+
+From a client screen, encode the new typed value with the client's registry access and send the shared packet:
+
+```java
+PacketDistributor.sendToServer(new ServerboundSetModuleSettingPacket(
+        blockPos,
+        moduleSlot,
+        POWER_SETTING.id(),
+        POWER_SETTING.encodeValue(newPower, minecraft.level.registryAccess())));
+```
+
+The server accepts updates only while the player has an `IModuleSettingMenu` open for the target module, is within interaction range, and may edit the machine. Implement `matchesModuleSettingTarget()` in a custom menu to verify the block position, module slot, and module item; this is the opt-in boundary for third-party custom menus. The built-in Machine Info, generic module config, and text input menus implement this contract. Unknown setting IDs, malformed values, and values rejected by the module validator are ignored without calling the writer. `ITextInputModule` supplies a `Codec.STRING` descriptor with the existing maximum-length rule; `ProcessingModuleItem` supplies a one-item config-filter descriptor when its default config-slot click behavior is enabled. If a module extends `ProcessingModuleItem` and implements `ITextInputModule`, override `getModuleSetting()` to combine both providers, as `AnvilModuleItem` does.
 
 ### `ICustomScreenProvider`
 For modules that provide custom container screens. Implement this to create a dedicated screen for your module's config menu. When a module implements this interface, the machine config screen will use the returned screen instance instead of the default `GenericModuleConfigScreen`.
@@ -1148,6 +1279,24 @@ When a player clicks a module slot that has an inline overlay, this is the call 
 3. **`renderCustomOverlay(graphics, slotX, slotY, stack, blockEntity, font)`** - called every render frame while the overlay is open. Draw your buttons, labels, and indicators here.
 4. **`isCloseButton(mouseX, mouseY, slotX, slotY)`** - called to detect clicks on the close (X) button. All modules use the same standard position above the center slot.
 
+### Module-owned inline panels
+
+Use a module-owned panel when a setting needs a larger inline view than the normal direction overlay, but should remain inside the Machine Framework screen. Implement `IModulePanelProvider` on the module item and return a stable, server-safe `ModulePanel` definition. Register that definition once with `ModulePanelRegistry` during common mod setup, before machine menus can be opened, and register the corresponding `ModulePanelClientView` in `ModulePanelClientRegistry` during client setup. The machine screen hosts the panel and handles modal boundaries; the module's definition owns state and slots, while its client view owns rendering and interactions. The Crafter Module uses this extension for its Recipe/Contents popup.
+
+`ModulePanel` provides these extension points:
+
+- `getBounds()` defines the panel rectangle in GUI pixels relative to the machine GUI origin.
+- `createMenuSlots(MenuContext)` declares module-owned `IItemHandler` slots. It runs on both logical sides, so return stable slot IDs, handler order, and coordinates. `SlotDefinition.panelSlot` is panel-local, `handlerSlot` indexes the supplied handler, and `x`/`y` are relative to the GUI origin. The menu reserves one shared slot bank per registered panel type, even if no matching module is installed yet.
+- `MenuContext` exposes the active module slot and stack, registry access, edit permission, active-slot checks, and a shared persistent-handler factory. It intentionally hides `MachineInfoMenu` and `MachineFrameworkBlockEntity`. A slot handler may use the context dynamically because the module can be inserted after the menu was opened.
+- `getInitialState()` and `isValidState(int)` declare transient panel state. `isMenuSlotActive(panelSlot, state)` controls which panel slots are interactive in each state. State changes made through the host callback update the local menu and are sent to the server for active-menu, module, and state validation; this UI state is not stored on the module or broadcast to other players' menus.
+- `ModulePanelClientView.render(Context)` draws panel content. Use `Context.renderMenuSlot(slot)` for ordinary menu slot rendering and `Context.panelX()` / `Context.panelY()` for absolute panel coordinates. Its context provides the machine position, carried stack, panel-slot lookup, and host callbacks without exposing the concrete menu or block entity.
+- `ModulePanelClientView.mouseClicked(Context)` handles module-specific controls and returns whether the click was consumed. The context provides callbacks to change transient state or close the panel.
+- `allowsMenuSlotTooltip(...)` and `getTooltip(...)` control tooltips without exposing tooltips from covered machine controls.
+
+`MachineInfoMenu` reserves panel slots from registered definitions so panels still have slots when a player inserts the module after opening the menu. The common `ModulePanel` definition must not reference client-only classes: the machine menu constructs it on both physical sides. Register its client view separately in the client entry point using the same panel ID. The machine host forwards clicks only to the active panel's active slots and the player's inventory; covered machine slots remain blocked. Use a serverbound packet for changes to module data and validate the machine, selected module, panel state, and configuration permission on the server. The host's state callback only changes the transient panel state and does not replace module-specific setting packets.
+
+The provider should return a stable panel definition. Keep rendering and click handling on the client side, treat the carried stack as display data, and enforce item or configuration rules again in the module's item handler or server packet handler. The host checks slot activity and edit permission, but modules still validate item acceptance and any custom packet payload. This API is experimental and may change.
+
 ### Center Slot Management
 
 The center slot (the module slot itself) can serve different purposes depending on the module. The system provides hooks to control its behavior:
@@ -1350,11 +1499,11 @@ protected void processModule(Level level, BlockPos pos, MachineFrameworkBlockEnt
 
 ## Module Implementation Checklist
 
-- [ ] Extend the appropriate base class (`ProcessingModuleItem`, `LogisticsModuleItem`, or `BaseModuleItem`)
-- [ ] Override the required methods
+- [ ] Choose direct `Item` composition with the needed interfaces, or extend a suitable base class for its shared behavior
+- [ ] Implement the callbacks and override the hooks required by the chosen interfaces and base class
 - [ ] Register the item with NeoForge registry
 - [ ] Create item texture (`textures/item/<name>.png`)
-- [ ] Create overlay texture (`textures/gui/container/<name>_overlay.png`)
+- [ ] Add an overlay texture (`textures/gui/container/<name>_overlay.png`) only if the chosen UI uses one
 - [ ] Create item model JSON
 - [ ] Add language keys
 - [ ] Add to `praeteritum_futurum:machine_modules` tag

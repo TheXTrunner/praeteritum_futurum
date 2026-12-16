@@ -1,6 +1,7 @@
 package com.thextrunner.praeteritum_futurum.item.custom;
 
 import com.thextrunner.praeteritum_futurum.api.module.ProcessingMode;
+import com.thextrunner.praeteritum_futurum.api.module.ModuleFlowIndicator;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
@@ -33,7 +34,11 @@ public class BlastModuleItem extends ProcessingModuleItem {
     public enum SlotMode implements ProcessingMode {
         DISABLED("D", 0xFF555555, "This slot is ignored", Role.DISABLED),
         INPUT("I", 0xFF3366CC, "Pull items from the adjacent inventory for processing", Role.INPUT),
-        FUEL("F", 0xFFCC9933, "Use items from the adjacent inventory as fuel", Role.OTHER),
+        FUEL("F", 0xFFCC9933, "Use items from the adjacent inventory as fuel", Role.OTHER) {
+            @Override public ModuleFlowIndicator.FlowDirection getFlowDirection() {
+                return ModuleFlowIndicator.FlowDirection.INTO_MODULE;
+            }
+        },
         OUTPUT("O", 0xFFCC3333, "Send processed items to the adjacent inventory", Role.OUTPUT);
 
         private final String labelChar;
@@ -75,23 +80,19 @@ public class BlastModuleItem extends ProcessingModuleItem {
                 16, 16,
                 16, 16
         );
+    }
 
+    @Override
+    public void renderModuleStatusOverlay(GuiGraphics graphics, int slotX, int slotY, ItemStack stack,
+                                          MachineFrameworkBlockEntity blockEntity, int slotIndex) {
         if (blockEntity != null) {
-            int slotIndex = slot.index;
             int burnTime = blockEntity.getModuleData(slotIndex, 0);
             int burnTimeTotal = blockEntity.getModuleData(slotIndex, 1);
             int cookTime = blockEntity.getModuleData(slotIndex, 2);
             int cookTimeTotal = blockEntity.getModuleData(slotIndex, 3);
 
-            if (burnTime > 0 && burnTimeTotal > 0) {
-                int burnHeight = Math.min(14, (burnTime * 14) / burnTimeTotal);
-                graphics.fill(slot.x + 1, slot.y + 15 - burnHeight, slot.x + 3, slot.y + 15, 0xFFFF6600);
-            }
-
-            if (cookTime > 0 && cookTimeTotal > 0) {
-                int cookWidth = Math.min(12, (cookTime * 12) / cookTimeTotal);
-                graphics.fill(slot.x + 3, slot.y + 13, slot.x + 3 + cookWidth, slot.y + 15, 0xFF00FFCC);
-            }
+            renderInsetProgressBar(graphics, slotX + 3, slotY + 7, burnTime, burnTimeTotal, 0xFFFF6600);
+            renderInsetProgressBar(graphics, slotX + 3, slotY + 8, cookTime, cookTimeTotal, 0xFF00FFCC);
         }
     }
 

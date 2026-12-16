@@ -4,6 +4,7 @@ import com.thextrunner.praeteritum_futurum.Config;
 import com.thextrunner.praeteritum_futurum.ModTags;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.api.module.CyclingMode;
+import com.thextrunner.praeteritum_futurum.api.module.ModuleFlowIndicator;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.block.RelativeSide;
@@ -43,8 +44,9 @@ import java.util.*;
  * a vanilla jukebox. The player can manually place/remove discs via the config overlay
  * center slot.
  * <p>
- * Configuration: one direction button points to THE IO module. Clicking that button
- * cycles the mode: DISABLED → QUEUE → SHUFFLE. Mode change resets the playlist position.
+ * Configuration: one direction button points to the IO module. Clicking a connection
+ * starts QUEUE mode; Shift-click starts SHUFFLE. Clicking the active connection cycles
+ * between those modes and DISABLED. Mode changes reset the playlist position.
  * <p>
  * Playlist building: scans all OPEN faces of the configured IO module in order
  * (UP → FRONT → BACK → LEFT → RIGHT → DOWN), then slot index (0 → 1 → 2...).
@@ -205,6 +207,26 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
         return NBT_KEY;
     }
 
+    @Override
+    public List<ModuleFlowIndicator> getModuleFlowIndicators(
+            ItemStack stack, MachineFrameworkBlockEntity blockEntity, int slotIndex) {
+        GridDirection direction = getConfigDirection(stack);
+        if (direction == null || getMode(stack) == JukeboxMode.DISABLED
+                || slotIndex < 0 || slotIndex >= MachineFrameworkBlockEntity.GRID_SIZE) {
+            return List.of();
+        }
+
+        int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex);
+        if (adjacentSlot < 0
+                || !blockEntity.getModuleHandler().getStackInSlot(adjacentSlot).is(ModItems.IO_MODULE.get())) {
+            return List.of();
+        }
+
+        return List.of(new ModuleFlowIndicator(direction,
+                ModuleFlowIndicator.FlowDirection.INTO_MODULE,
+                ModuleFlowIndicator.Shape.DOUBLE_ARROW, getMode(stack).getColor()));
+    }
+
     /* ==================================================================== */
     /* NBT configuration helpers — single direction + mode                   */
     /* ==================================================================== */
@@ -324,8 +346,14 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
     private void clearDirectionConfiguration(ItemStack stack, MachineFrameworkBlockEntity be, int slotIndex) {
         saveConfigDirection(stack, null);
         saveMode(stack, JukeboxMode.DISABLED);
+        resetPlaylistPosition(be, slotIndex);
+    }
+
+    private void resetPlaylistPosition(MachineFrameworkBlockEntity be, int slotIndex) {
         be.setModuleData(slotIndex, 2, 0);
         be.setModuleData(slotIndex, 3, 0);
+        be.setModuleData(slotIndex, 5, 0);
+        be.setModuleObject(slotIndex + 100, null);
     }
 
     /* ==================================================================== */
@@ -344,22 +372,29 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
 
     @Override
     public void toggleDirectionMode(ItemStack stack, GridDirection direction, MachineFrameworkBlockEntity be, int slotIndex, boolean shiftHeld) {
-        // Server-side: mirror the client's click
+        applyDirectionMode(stack, direction, be, slotIndex, shiftHeld);
+    }
+
+    private void applyDirectionMode(ItemStack stack, GridDirection direction,
+                                    MachineFrameworkBlockEntity be, int slotIndex, boolean shiftHeld) {
         if (!isAdjacentModuleAllowed(getAdjacentModuleType(be, slotIndex, direction))) return;
 
-        GridDirection cfgDir = getConfigDirection(stack);
-        if (cfgDir == direction) {
-            // Cycle mode (shift-click cycles in reverse)
-            JukeboxMode next = shiftHeld ? getMode(stack).previous() : getMode(stack).next();
-            saveMode(stack, next);
-            // Reset playlist position and clear all shuffle state on mode change
-            be.setModuleData(slotIndex, 2, 0);
-            be.setModuleData(slotIndex, 5, 0); // clear shuffle cycle flag
-            be.setModuleObject(slotIndex + 100, null); // clear shuffle order list
-        } else {
-            // Set as configured direction
-            saveConfigDirection(stack, direction);
+        GridDirection configuredDirection = getConfigDirection(stack);
+        JukeboxMode currentMode = getMode(stack);
+        if (configuredDirection == direction && currentMode != JukeboxMode.DISABLED) {
+            JukeboxMode nextMode = shiftHeld ? currentMode.previous() : currentMode.next();
+            if (nextMode == JukeboxMode.DISABLED) {
+                clearDirectionConfiguration(stack, be, slotIndex);
+            } else {
+                saveMode(stack, nextMode);
+                resetPlaylistPosition(be, slotIndex);
+            }
+            return;
         }
+
+        saveConfigDirection(stack, direction);
+        saveMode(stack, shiftHeld ? JukeboxMode.SHUFFLE : JukeboxMode.QUEUE);
+        resetPlaylistPosition(be, slotIndex);
     }
 
     @Override
@@ -376,13 +411,7 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
             mc.player.playNotifySound(net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK.value(),
                     net.minecraft.sounds.SoundSource.PLAYERS, 0.5F, 1.0F);
 
-            GridDirection cfgDir = getConfigDirection(stack);
-            if (cfgDir == clicked) {
-                // Client-side preview — server will cycle the actual mode
-                saveMode(stack, isShiftHeld() ? getMode(stack).previous() : getMode(stack).next());
-            } else {
-                saveConfigDirection(stack, clicked);
-            }
+            applyDirectionMode(stack, clicked, be, slotIndex, isShiftHeld());
             net.neoforged.neoforge.network.PacketDistributor.sendToServer(
                     new com.thextrunner.praeteritum_futurum.network.ServerboundToggleModuleDirectionPacket(
                             slotIndex, clicked, be.getBlockPos(), isShiftHeld()));
@@ -459,18 +488,14 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
         }
 
         GridDirection configuredDirection = getConfigDirection(stack);
-        boolean selected = configuredDirection == direction;
-        JukeboxMode mode = selected ? getMode(stack) : JukeboxMode.DISABLED;
+        boolean selected = configuredDirection == direction && getMode(stack) != JukeboxMode.DISABLED;
+        JukeboxMode mode = selected ? getMode(stack) : JukeboxMode.QUEUE;
         String modeKey = "module.praeteritum_futurum.jukebox_module.mode." +
                 mode.name().toLowerCase(java.util.Locale.ROOT);
 
         List<Component> lines = new ArrayList<>();
         lines.add(Component.translatable("tooltip.praeteritum_futurum.grid_direction_io_connection",
                 gridDirectionName(direction)).withStyle(ChatFormatting.AQUA));
-        lines.add(tooltipValue("tooltip.praeteritum_futurum.label.selection",
-                Component.translatable(selected ? "tooltip.praeteritum_futurum.selected"
-                        : "tooltip.praeteritum_futurum.not_selected"),
-                selected ? 0xFF33CC66 : 0xFF888888));
         lines.add(tooltipValue("tooltip.praeteritum_futurum.label.playlist_mode",
                 Component.translatable(modeKey), mode.getColor()));
         lines.add(Component.translatable(modeKey + ".description").withStyle(ChatFormatting.GRAY));
@@ -485,7 +510,7 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
         g.fill(x - 8, y - 8, x + 8, y + 8, 0xFF888888); // border
 
         boolean hasIo = isAdjacentModuleAllowed(getAdjacentModuleType(be, slotIndex, dir));
-        boolean selected = cfgDir == dir;
+        boolean selected = cfgDir == dir && mode != JukeboxMode.DISABLED;
 
         if (hasIo) {
             if (selected) {
@@ -1040,11 +1065,11 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
 
     /**
      * Renders the module overlay in the machine screen.
-     * Hides the disc item with a solid background, then draws the overlay texture and progress bar.
+     * Hides the disc item with a solid background, then draws the overlay texture.
+     * The progress bar is drawn separately with the module status indicators.
      */
     @Override
     public void renderModuleOverlay(GuiGraphics graphics, Slot slot, ItemStack stack, MachineFrameworkBlockEntity blockEntity) {
-        float progress = getProgressPercent(stack, blockEntity, slot.index);
         // Solid fill to fully hide the disc item underneath
         graphics.fill(slot.x, slot.y, slot.x + 16, slot.y + 16, 0xFF444444);
         // Render the overlay texture on top of the solid background
@@ -1054,11 +1079,17 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
                 0.0f, 0.0f,
                 16, 16, 16, 16
         );
+    }
+
+    @Override
+    public void renderModuleStatusOverlay(GuiGraphics graphics, int slotX, int slotY, ItemStack stack,
+                                          MachineFrameworkBlockEntity blockEntity, int slotIndex) {
+        float progress = getProgressPercent(stack, blockEntity, slotIndex);
         // Draw horizontal progress bar (left to right) at the bottom of the slot
         if (progress > 0.0F) {
             int barWidth = (int) (progress * 14.0F);
-            graphics.fill(slot.x + 1, slot.y + 13, slot.x + 15, slot.y + 15, 0xFF222222);
-            graphics.fill(slot.x + 1, slot.y + 13, slot.x + 1 + barWidth, slot.y + 15, 0xFF33CC33);
+            graphics.fill(slotX + 1, slotY + 13, slotX + 15, slotY + 15, 0xFF222222);
+            graphics.fill(slotX + 1, slotY + 13, slotX + 1 + barWidth, slotY + 15, 0xFF33CC33);
         }
     }
 }

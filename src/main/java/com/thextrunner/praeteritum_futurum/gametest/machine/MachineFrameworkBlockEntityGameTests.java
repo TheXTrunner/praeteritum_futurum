@@ -3,6 +3,8 @@ package com.thextrunner.praeteritum_futurum.gametest.machine;
 import com.thextrunner.praeteritum_futurum.block.ModBlocks;
 import com.thextrunner.praeteritum_futurum.block.RelativeSide;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleIoHandler;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleTickHandler;
 import com.thextrunner.praeteritum_futurum.inventory.ModuleAwareSlotItemHandler;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.item.custom.IoModuleItem;
@@ -214,6 +216,31 @@ public class MachineFrameworkBlockEntityGameTests {
     }
 
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void builtInModulesDeclareLifecycleParticipation(GameTestHelper helper) {
+        BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
+        helper.getLevel().setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
+        if (!(helper.getLevel().getBlockEntity(machinePos) instanceof MachineFrameworkBlockEntity machine)) {
+            helper.fail("Machine framework block must create its block entity");
+            return;
+        }
+
+        if (!(ModItems.CRAFTER_MODULE.get() instanceof IModuleTickHandler)
+                || !(ModItems.IO_MODULE.get() instanceof IModuleIoHandler)) {
+            helper.fail("Built-in processing and IO modules should declare their public lifecycle roles");
+            return;
+        }
+
+        IModuleTickHandler redstoneModule = ModItems.REDSTONE_MODULE.get();
+        if (redstoneModule.shouldParticipateInModuleTick(helper.getLevel(), machinePos, machine,
+                0, new ItemStack(ModItems.REDSTONE_MODULE.get()))) {
+            helper.fail("Redstone modules should remain in their grouped circuit phase");
+            return;
+        }
+
+        helper.succeed();
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void effectiveFaceModeMergesExplicitly(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
         helper.getLevel().setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
@@ -261,4 +288,5 @@ public class MachineFrameworkBlockEntityGameTests {
 
         helper.succeed();
     }
+
 }

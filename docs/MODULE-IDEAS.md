@@ -1,12 +1,12 @@
 # Module Ideas
 
-This is a public pool of module concepts and open design questions, not a committed roadmap or promise that every idea will ship. The sections distinguish ideas by planning horizon: pre-1.0.0 concepts could be explored before the first stable release, while post-1.0.0 ideas are deferred until afterward. Ideas may change; check [GitHub Issues](https://github.com/TheXTrunner/praeteritum_futurum/issues) for proposals being actively tracked and the changelog for implemented features. The Redstone Module and its current circuit behavior are implemented; see [REDSTONE-MODULE.md](REDSTONE-MODULE.md) for the developer reference. The circuit model is internal, and custom redstone component registration is not currently an add-on API.
+This is a public pool of module concepts and open design questions, not a committed roadmap or promise that every idea will ship. The sections distinguish ideas by planning horizon, not by mechanic type: pre-1.0.0 concepts could be explored before the first stable release, while post-1.0.0 ideas are deferred until afterward. Pre-1.0.0 proposals generally focus on automating existing vanilla mechanics; deferred proposals can include either custom systems or complex extensions of vanilla mechanics. Ideas may change; check [GitHub Issues](https://github.com/TheXTrunner/praeteritum_futurum/issues) for proposals being actively tracked and the changelog for implemented features. The Redstone Module and its current circuit behavior are implemented; see [REDSTONE-MODULE.md](REDSTONE-MODULE.md) for the developer reference. The circuit model is internal, and custom redstone component registration is not currently an add-on API.
 
 ---
 
-## Pre-1.0.0: Vanilla Module Ideas
+## Pre-1.0.0 Ideas
 
-These are pre-1.0.0 candidates that automate existing vanilla Minecraft mechanics. This is a planning group, not a committed release sequence; item order does not imply priority.
+These are candidates for exploration before 1.0.0, generally focused on automating existing vanilla Minecraft mechanics. This is a planning group, not a committed release sequence; item order does not imply priority.
 
 ### Trader Module
 
@@ -20,17 +20,6 @@ These are pre-1.0.0 candidates that automate existing vanilla Minecraft mechanic
 - Allows rerolling trades with a single button.
 
 **Notes:** Complex implementation, requires villager capture mechanics and job station detection.
-
-### Crafter Module
-
-**GitHub Issue:** [#9](https://github.com/TheXTrunner/praeteritum_futurum/issues/9)
-
-**Summary:** Automates the auto-crafting behavior of vanilla Crafter blocks.
-
-**Proposed mechanics:**
-- Interfaces with vanilla Crafter auto-crafting behavior.
-- May include filtering for inputs and outputs.
-- Will likely require a custom UI.
 
 ### Enchanting Module
 
@@ -60,6 +49,7 @@ These are pre-1.0.0 candidates that automate existing vanilla Minecraft mechanic
 **Proposed mechanics:**
 - Accept animal food through the machine's inventory and feed eligible animals using their vanilla breeding behavior.
 - Let players configure which animal types to feed and optionally limit the population or feeding rate.
+- Feed flowers to adult brown Mooshrooms so the Ejection Module can collect their one-time flower-effect suspicious stew with a bowl.
 - Complement the Ejection Module, which already handles shearing and milk collection; focus this concept on feeding and breeding instead.
 
 **Open design questions:**
@@ -84,30 +74,6 @@ These are pre-1.0.0 candidates that automate existing vanilla Minecraft mechanic
 - Should leaf, saplings, and other tree drops be handled by the module or left to existing item collection systems?
 - What prevents the module from damaging nearby blocks or harvesting trees outside its configured area?
 
-
-### More Logistic Modules
-
-**GitHub Issue:** [#6](https://github.com/TheXTrunner/praeteritum_futurum/issues/6)
-
-**Summary:** Modules to handle liquids, piping of items and liquids, and advanced IO/Filter modules.
-
-**Proposed mechanics:**
-- Expand automation by utilizing the grid itself as a logistic chain.
-- Liquid handling and piping.
-- The basic Filter Module currently allows or denies item types and ignores item components and block-entity data. Advanced filters can add richer matching rules, such as tags or selected data components; the exact rule set remains to be decided.
-- Advanced IO modules can select which inventory module or redstone activation module receives a push, instead of pushing in all four directions.
-
-#### Entity Inventory Detection
-
-**GitHub Issue:** [#57](https://github.com/TheXTrunner/praeteritum_futurum/issues/57)
-
-**Summary:** Allow IO modules to detect and interact with entity inventories (e.g., minecarts with chests, hoppers on minecarts) in addition to block inventories.
-
-**Proposed mechanics:**
-- IO modules query entity capabilities at adjacent positions, not just block capabilities.
-- Supports minecarts with chests, hoppers on minecarts, and other entity inventories.
-
-**Notes:** IO modules will query entity capabilities at adjacent positions in addition to block capabilities, requiring changes to the existing adjacency detection logic.
 
 ### Fluid/Block Interaction Module
 
@@ -153,9 +119,21 @@ These are pre-1.0.0 candidates that automate existing vanilla Minecraft mechanic
 
 **Notes:** Will hook into the Redstone Module's circuit system (🔴) for programmable melody sequences. Note blocks are a vanilla Minecraft mechanic.
 
-## Post-1.0.0: Non-Vanilla Module Ideas
+## Post-1.0.0 Ideas
 
-These concepts are deferred until after 1.0.0 because they require new items, non-vanilla mechanics, or custom design beyond what vanilla Minecraft provides. Their order does not imply priority.
+These concepts are deferred until after 1.0.0 because of scope, complexity, or unresolved design. Some propose custom systems, while others extend vanilla mechanics; their order does not imply priority.
+
+### More Logistic Modules (Advanced Custom Logistics)
+
+**GitHub Issue:** [#6](https://github.com/TheXTrunner/praeteritum_futurum/issues/6)
+
+**Summary:** Modules to handle liquids, piping of items and liquids, and advanced IO/Filter behavior beyond hopper-like vanilla automation.
+
+**Proposed mechanics:**
+- Expand automation by utilizing the grid itself as a logistic chain.
+- Add liquid handling and piping.
+- The basic Filter Module currently allows or denies item types and ignores item components and block-entity data. Advanced filters could add richer matching rules, such as tags or selected data components; the exact rule set remains to be decided.
+- Advanced IO modules could select which inventory module or redstone activation module receives a push, instead of pushing in all four directions.
 
 ### Fletching Module
 
@@ -208,7 +186,7 @@ These concepts are deferred until after 1.0.0 because they require new items, no
 - Requires a Redstone Module circuit to send a signal directly to the Self-Destruct Module; any signal strength detonates it, while an IO module input alone cannot trigger it.
 - Detonates without a fuse, with the power of a normal TNT explosion. The blast destroys the Machine Framework's contents, including installed modules and stored items, without dropping them.
 
-### Multi-head Piston Module
+### Multi-head Piston Module (Vanilla Piston Extension)
 
 **GitHub Issue:** [#8](https://github.com/TheXTrunner/praeteritum_futurum/issues/8)
 

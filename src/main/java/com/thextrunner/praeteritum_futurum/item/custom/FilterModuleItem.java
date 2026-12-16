@@ -3,6 +3,8 @@ package com.thextrunner.praeteritum_futurum.item.custom;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleMenuProvider;
+import com.thextrunner.praeteritum_futurum.api.module.ModuleFlowIndicator;
+import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.screen.GenericModuleConfigMenu;
 import net.minecraft.client.gui.GuiGraphics;
@@ -26,6 +28,7 @@ import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.items.SlotItemHandler;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -97,6 +100,38 @@ public class FilterModuleItem extends LogisticsModuleItem implements IModuleMenu
                 16, 16,
                 16, 16
         );
+    }
+
+    @Override
+    public List<ModuleFlowIndicator> getModuleFlowIndicators(
+            ItemStack stack, MachineFrameworkBlockEntity blockEntity, int slotIndex) {
+        if (blockEntity == null || slotIndex < 0 || slotIndex >= MachineFrameworkBlockEntity.GRID_SIZE) {
+            return List.of();
+        }
+
+        List<ModuleFlowIndicator> indicators = new ArrayList<>();
+        for (GridDirection direction : GridDirection.VALUES) {
+            int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex);
+            if (adjacentSlot < 0) continue;
+
+            ItemStack adjacentStack = blockEntity.getModuleHandler().getStackInSlot(adjacentSlot);
+            if (!canAffectAdjacentModule(adjacentStack)) continue;
+
+            indicators.add(new ModuleFlowIndicator(direction,
+                    ModuleFlowIndicator.FlowDirection.NONE,
+                    ModuleFlowIndicator.Shape.FILTER_LINK, 0xFFFFC1D6));
+        }
+        return indicators;
+    }
+
+    private static boolean canAffectAdjacentModule(ItemStack stack) {
+        if (stack.isEmpty()) return false;
+        if (stack.is(ModItems.INVENTORY_MODULE.get())
+                || stack.is(ModItems.IO_MODULE.get())
+                || stack.is(ModItems.EJECTION_MODULE.get())
+                || stack.is(ModItems.BLOCK_MANIPULATOR_MODULE.get())
+                || stack.is(ModItems.JUKEBOX_MODULE.get())) return true;
+        return false;
     }
 
     @Override

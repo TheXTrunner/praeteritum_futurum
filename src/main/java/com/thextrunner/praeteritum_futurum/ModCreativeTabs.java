@@ -53,25 +53,29 @@ public class ModCreativeTabs {
                         output.accept(ModItems.REFINED_SCRAP.get());
                         output.accept(ModItems.STRANGE_ARTIFACT.get());
 
-                        // Modules
+                        // Logistic Modules
                         output.accept(ModItems.INVENTORY_MODULE.get());
                         output.accept(ModItems.IO_MODULE.get());
                         output.accept(ModItems.FILTER_MODULE.get());
+                        output.accept(ModItems.EJECTION_MODULE.get());
+                        output.accept(ModItems.BLOCK_MANIPULATOR_MODULE.get());
+                        output.accept(ModItems.REDSTONE_MODULE.get());
+                        // Redstone Module Components
+                        output.accept(ModItems.SIGNAL_SOURCE.get());
+                        output.accept(ModItems.BLOCK_DETECTOR.get());
+
+                        // Processing Modules
                         output.accept(ModItems.SMELTING_MODULE.get());
                         output.accept(ModItems.BLAST_MODULE.get());
                         output.accept(ModItems.SMOKER_MODULE.get());
                         output.accept(ModItems.STONECUTTER_MODULE.get());
+                        output.accept(ModItems.CRAFTER_MODULE.get());
                         output.accept(ModItems.COMPOSTER_MODULE.get());
                         output.accept(ModItems.GRINDSTONE_MODULE.get());
                         output.accept(ModItems.CARTOGRAPHY_MODULE.get());
                         output.accept(ModItems.ANVIL_MODULE.get());
                         output.accept(ModItems.BREWING_MODULE.get());
-                        output.accept(ModItems.EJECTION_MODULE.get());
-                        output.accept(ModItems.BLOCK_MANIPULATOR_MODULE.get());
                         output.accept(ModItems.JUKEBOX_MODULE.get());
-                        output.accept(ModItems.REDSTONE_MODULE.get());
-                        output.accept(ModItems.SIGNAL_SOURCE.get());
-                        output.accept(ModItems.BLOCK_DETECTOR.get());
 
                         // Utility items
                         output.accept(ModItems.BLUEPRINT.get());
