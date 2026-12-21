@@ -5,7 +5,7 @@ All notable changes to Praeteritum Futurum will be documented in this file.
 
 [Project README](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/README.md) | [Documentation index](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/README.md)
 
-## [0.5.0]
+## [0.5.0] - 2026-12-21
 
 ### Added
 - **Feeder Module** attracts selected common livestock to selected adjacent I/O Modules' `OUTPUT`/`OPEN` faces and uses vanilla food interactions to breed adults or accelerate baby growth. Its center-button panel toggles supported species and sets a per-Feeder attraction range up to the server-configured maximum; inline direction controls configure I/O links and Inventory Module food sources. Supports shared `IGNORE`, `HIGH`, and `LOW` redstone control; the local per-species population limit remains in Machine config.
