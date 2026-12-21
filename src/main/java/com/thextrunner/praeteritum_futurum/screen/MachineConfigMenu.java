@@ -20,7 +20,7 @@ import org.jetbrains.annotations.NotNull;
  * Handles item placement, module configuration, and IO face toggling.
  * Opened when the player right-clicks the Machine Framework with a Yool.
  */
-public class MachineConfigMenu extends BaseMachineContainerMenu {
+public class MachineConfigMenu extends BaseMachineContainerMenu implements MachineAccessMenu {
     /** Whether this menu is displaying the module grid (true) or module item slots (false). */
     private final boolean isConfigMode;
     private final MachineFrameworkBlockEntity blockEntity;

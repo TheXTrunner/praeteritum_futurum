@@ -61,9 +61,4 @@ public class RedstoneConfigMenu extends GenericModuleConfigMenu {
         return new int[]{140, 198};
     }
 
-    @Override
-    protected int getModuleSlotCount() {
-        // Redstone module has 54 slots (9×6 grid), matching a vanilla double chest
-        return 54;
-    }
 }

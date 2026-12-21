@@ -2,6 +2,7 @@ package com.thextrunner.praeteritum_futurum.item.custom;
 
 import com.thextrunner.praeteritum_futurum.Config;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleAnalogOutput;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleFlowIndicator;
 import com.thextrunner.praeteritum_futurum.api.module.RedstonePulseTracker;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
@@ -87,6 +88,23 @@ public class BlockManipulatorModuleItem extends ProcessingModuleItem {
 
     public BlockManipulatorModuleItem(Properties properties) {
         super(properties);
+    }
+
+    @Override
+    public int getComparatorOutputSignal(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity,
+                                         int slotIndex, ItemStack moduleStack) {
+        if (blockEntity == null || slotIndex < 0 || slotIndex >= MachineFrameworkBlockEntity.GRID_SIZE) return 0;
+        List<Integer> linkedInventorySlots = new ArrayList<>();
+        Map<Direction, ManipulatorMode> modes = getManipulatorModes(moduleStack, getModuleConfigKey());
+        for (GridDirection direction : GridDirection.VALUES) {
+            int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex);
+            ManipulatorMode mode = modes.get(toWorldDirection(direction));
+            if (adjacentSlot >= 0 && mode != ManipulatorMode.DISABLED
+                    && blockEntity.hasInventoryModule(adjacentSlot)) {
+                linkedInventorySlots.add(adjacentSlot);
+            }
+        }
+        return IModuleAnalogOutput.getItemHandlerSignal(blockEntity.getInventoryHandler(), linkedInventorySlots);
     }
 
     @Override

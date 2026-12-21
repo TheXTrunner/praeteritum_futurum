@@ -8,7 +8,7 @@ For module setup and machine controls, see [[Modules]].
 
 ## The Circuit Grid
 
-The grid has 54 component slots: 9 columns by 6 rows. Place redstone items with Config Mode off. To configure a component without moving it, use either method:
+The grid has 54 component slots: 9 columns by 6 rows. Place redstone items with Config Mode off. The Block Detector and Entity Detector are experimental components. To configure a component without moving it, use either method:
 
 - Hold the rebindable **Configure Redstone Component** key (Left Alt by default) while clicking the component.
 - Click the status-light button in the upper-right corner of the title row to turn on persistent Config Mode. While it is on, grid clicks configure components instead of moving them. Hover over the light to see its state and key hint.
@@ -33,7 +33,9 @@ Use the configure key or turn on Config Mode to use these component actions. The
 | Torch | No action | Cycle through nearby supports and standing mode |
 | Button | Press | Cycle attachment direction |
 | Observer | No action | Rotate watched direction |
-| Block Detector | Set target to the held block item; with an empty cursor, clear target | Switch sensing side when two I/O Modules are adjacent |
+| Block Detector | Set target to the held block item; with an empty cursor, clear target and detect any non-air block | Switch sensing side when two I/O Modules are adjacent |
+| Item Detector | Set target to the held item; with an empty cursor, clear target and detect any item | Switch sensing side when two Inventory Modules are adjacent |
+| Entity Detector (experimental) | Optionally hold a spawn egg to filter by type; with an empty cursor, clear the filter and detect any living entity, including players | Switch sensing side when two I/O Modules are adjacent |
 | Signal Source | Open or update its strength editor | No action |
 
 The Signal Source editor has a slider and `-` and `+` buttons for choosing an exact strength from 0 to 15. New Signal Sources start at 0, so they do not power the circuit until changed.
@@ -42,17 +44,47 @@ The Signal Source editor has a slider and `-` and `+` buttons for choosing an ex
 
 - **Redstone Dust:** Connects automatically to eligible neighboring components. Signal strength decreases by one when passing from one dust slot to another. The grid chooses the wire shape automatically.
 - **Repeater:** Sends a full-strength signal in one direction after its selected delay. One setting is one redstone tick, or two game ticks, so the four settings are 2, 4, 6, and 8 game ticks. A repeater can be locked by a powered repeater or comparator output at its side.
-- **Comparator:** Reads its rear input and side inputs. Side wire contributes its current strength; a side repeater or comparator must point into the comparator; strongly powered walls and adjacent redstone blocks also count. Torches and levers do not count directly. Compare mode passes the rear strength when it is at least as strong as the side input; Subtract mode outputs the rear strength minus the strongest side input, down to zero. Output changes are scheduled two game ticks later.
+- **Comparator:** Reads its rear input and side inputs. Side wire contributes its current strength; a side repeater or comparator must point into the comparator; strongly powered walls and adjacent redstone blocks also count. Torches and levers do not count directly. A comparator at a circuit boundary can also read the analog output of the machine module directly behind its rear input; if both sources are present, the stronger value is used, not their sum. Compare mode passes the rear strength when it is at least as strong as the side input; Subtract mode outputs the rear strength minus the strongest side input, down to zero. Output changes are scheduled two game ticks later.
 - **Redstone Torch:** A standing torch is always on in this grid. An attached torch reads the block or grid border it is attached to and inverts its power state. Attached torches have scheduled transitions and can burn out after repeated rapid toggles.
 - **Lever:** A toggleable signal source. When attached to a wall, it also strongly powers that support; it can still power eligible neighboring circuit components.
 - **Button:** A momentary signal source. Stone and polished blackstone buttons pulse for 20 game ticks. Wooden buttons pulse for 30 game ticks. The selected support can be a nearby wall or the grid border, or the button can be floor-perched.
 - **Observer:** Watches the adjacent slot in its selected direction. A watched change produces a delayed pulse lasting two game ticks. The grid compares a simplified slot state rather than every vanilla block update.
 - **Redstone Block:** A constant strength-15 source.
 - **Scrap Block wall:** Acts as the grid's abstract wall cell. A powered wall can pass strong power to adjacent dust, but it does not represent every vanilla block's conductivity.
-- **Block Detector (experimental):** Checks for a selected block through an adjacent I/O Module's `INPUT` or `OPEN` face. Its signal enters the inner circuit, not the outer edge. At a corner with two adjacent I/O Modules, it stays inactive until you choose which one to sense; see the setup below.
+- **Block Detector:** Checks for a selected block, or any non-air block when no target is set, through an adjacent I/O Module's `INPUT` or `OPEN` face. Its signal enters the inner circuit, not the outer edge. At a corner with two adjacent I/O Modules, it stays inactive until you choose which one to sense; see the setup below.
+- **Item Detector:** Checks an adjacent Inventory Module's machine-storage slot for any item or a selected item type. Its signal enters the inner circuit, not the outer edge. At a corner with two adjacent Inventory Modules, choose which one to sense.
+- **Entity Detector (experimental):** Checks for any living entity, including players, or a selected entity type configured with an available spawn egg, in the block outside an adjacent I/O Module's `INPUT` or `OPEN` face. No egg is needed for unfiltered detection. Its signal enters the inner circuit. At a corner with two adjacent I/O Modules, choose which one to sense. Its behavior and configuration may change.
 - **Signal Source:** A custom analog source that emits the chosen strength from 0 to 15.
 
+### Module Comparator Outputs
+
+A comparator at a Redstone Module circuit edge can read the analog output of the module directly behind its rear input. The table lists the built-in module outputs. Values are from 0 to 15 unless noted otherwise.
+
+| Adjacent module | Comparator output |
+|---|---|
+| Inventory | Vanilla-style fullness of this module's corresponding machine-storage stack. An empty stack is 0; a non-empty stack ranges from 1 to 15 based on its count. |
+| Anvil, Blast, Brewing, Cartography, Grindstone, Smelting, Smoker, Stonecutter | Vanilla-style fullness averaged across adjacent Inventory Modules enabled in this module's input/output links. Every enabled inventory slot is included in the average, even when empty. |
+| Feeder | Vanilla-style fullness averaged across adjacent Inventory Modules configured as food sources. Empty linked inventory slots are included in the average. |
+| Ejection | Vanilla-style fullness averaged across adjacent Inventory Modules configured for `DISPENSE` or `DROP`. `CATCH` links are not included. Empty linked inventory slots are included in the average. |
+| Block Manipulator | Vanilla-style fullness averaged across adjacent Inventory Modules enabled in its direction settings. Empty linked inventory slots are included in the average. |
+| Crafter | Vanilla-style fullness of its internal ingredient and result inventory, including empty slots in the average. |
+| Grinder | Vanilla-style fullness of its internal queued-drop buffer. |
+| Filter | Vanilla-style fullness averaged across the 27 configured filter slots. |
+| Composter | Current compost level from 0 to 7; a full level 7 reports 8, matching vanilla composter output. |
+| Jukebox | The comparator value of the disc currently in its module slot, or 0 when there is no disc. |
+| I/O | The strongest current signal reported across its six face channels. |
+| Redstone | The strongest current signal across its four circuit edges. |
+| Other modules | 0 when the module does not provide an analog output. Add-on modules can implement the experimental `IModuleAnalogOutput` API. |
+
+For fullness-based outputs, the module averages the fullness of the relevant slots and converts it to a vanilla-style 0 to 15 signal. Empty slots count in the average; if all relevant slots are empty, the output is 0. The Redstone Module clamps module outputs to 0 through 15.
+
+In the Machine Mode screen, a small cyan marker appears on the connector between a Redstone Module and an adjacent analog-output module when a boundary comparator is configured to read that module and its current output is nonzero. The marker is separate from the circuit editor and does not change the usual redstone connector displays.
+
 For a corner Block Detector with two adjacent I/O Modules, configure the detector to choose which I/O face to sense. Set that face to `INPUT` and the other to `OUTPUT`, then connect the detector through the circuit to the output edge. Place a repeater or comparator at that edge facing the output I/O Module; a border wire alone does not send a signal through the I/O Module. The detector's tooltip shows its selected sensing side. An `OPEN` face can still participate in feedback. Weak outside dust is ignored at the Redstone Module port, while a repeater or comparator aimed into the face deliberately carries its signal to the matching circuit edge.
+
+For a corner Item Detector with two adjacent Inventory Modules, right-click to select the inventory slot it checks. The detector matches item type, not stack count or item components. With no target item set, any non-empty slot activates it.
+
+For a corner Entity Detector with two adjacent I/O Modules, right-click in Config Mode to select which I/O Module to sense. Set that module's relevant world face to `INPUT` or `OPEN`; an entity in the block just outside the face activates the detector. In Config Mode, left-click while holding a spawn egg to filter by that entity type, or use an empty cursor to clear the filter and detect any living entity, including players. To send the detector's signal outside the machine, route it to a circuit edge and place a repeater or comparator there facing an output I/O Module; a border wire alone does not send the signal through the I/O Module.
 
 ## I/O Module and World Redstone
 

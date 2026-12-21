@@ -1,13 +1,18 @@
 package com.thextrunner.praeteritum_futurum.gametest.machine;
 
 import com.mojang.serialization.Codec;
+import com.thextrunner.praeteritum_futurum.Config;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleMenuContext;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleMenuProvider;
 import com.thextrunner.praeteritum_futurum.api.module.ITextInputModule;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleSetting;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleSettingContext;
 import com.thextrunner.praeteritum_futurum.block.ModBlocks;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
+import com.thextrunner.praeteritum_futurum.item.custom.BaseModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.FilterModuleItem;
+import com.thextrunner.praeteritum_futurum.item.custom.FeederModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.ProcessingModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.RedstoneModuleItem;
 import com.thextrunner.praeteritum_futurum.network.ModulePacketHandler;
@@ -18,14 +23,17 @@ import com.thextrunner.praeteritum_futurum.screen.ModMenuTypes;
 import com.thextrunner.praeteritum_futurum.screen.RedstoneConfigMenu;
 import com.thextrunner.praeteritum_futurum.screen.TextInputModuleMenu;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
@@ -34,6 +42,7 @@ import net.neoforged.neoforge.items.ItemStackHandler;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 @PrefixGameTestTemplate(false)
 public class ModuleMenuProviderGameTests {
@@ -280,6 +289,121 @@ public class ModuleMenuProviderGameTests {
             helper.fail("A visitor without machine edit permission must not update module settings");
             return;
         }
+
+        ItemStack feederStack = new ItemStack(ModItems.FEEDER_MODULE.get());
+        machine.getModuleHandler().setStackInSlot(0, feederStack);
+        owner.containerMenu = machineMenu;
+        if (!machineMenu.setActiveModuleSettingTarget(0)) {
+            helper.fail("The Feeder should be selectable for its range setting");
+            return;
+        }
+        FeederModuleItem feederModule = (FeederModuleItem) feederStack.getItem();
+        ModuleSetting<Integer> feederRangeSetting = feederModule.getAttractionRangeSetting();
+        int maximumRange = Config.Machine.FEEDER_MAX_ATTRACTION_RANGE.get();
+        int selectedRange = FeederModuleItem.MIN_ATTRACTION_RANGE;
+        ModulePacketHandler.applySettingUpdate(owner, machinePos, 0, feederRangeSetting.id(),
+                feederRangeSetting.encodeValue(selectedRange, owner.registryAccess()));
+        if (feederModule.getAttractionRange(machine.getModuleHandler().getStackInSlot(0)) != selectedRange) {
+            helper.fail("A valid per-Feeder range setting should be applied through the shared packet path");
+            return;
+        }
+        ModulePacketHandler.applySettingUpdate(owner, machinePos, 0, feederRangeSetting.id(),
+                feederRangeSetting.encodeValue(maximumRange + 1, owner.registryAccess()));
+        if (feederModule.getAttractionRange(machine.getModuleHandler().getStackInSlot(0)) != selectedRange) {
+            helper.fail("A Feeder range above the server maximum must be rejected");
+            return;
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void filterModeUsesSharedModuleSettingValidation(GameTestHelper helper) {
+        Player owner = helper.makeMockPlayer(GameType.SURVIVAL);
+        BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
+        helper.getLevel().setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
+        if (!(helper.getLevel().getBlockEntity(machinePos) instanceof MachineFrameworkBlockEntity machine)) {
+            helper.fail("Machine framework block must create its block entity");
+            return;
+        }
+
+        ModBlocks.MACHINE_FRAMEWORK.get().setPlacedBy(helper.getLevel(), machinePos,
+                helper.getLevel().getBlockState(machinePos), owner, ItemStack.EMPTY);
+        owner.moveTo(machinePos.getX() + 0.5, machinePos.getY() + 0.5, machinePos.getZ() + 0.5);
+        ItemStack filterStack = new ItemStack(ModItems.FILTER_MODULE.get());
+        machine.getModuleHandler().setStackInSlot(0, filterStack);
+        GenericModuleConfigMenu menu = new GenericModuleConfigMenu(
+                0, owner.getInventory(), filterStack, 0, machinePos);
+        owner.containerMenu = menu;
+
+        FilterModuleItem filterModule = (FilterModuleItem) filterStack.getItem();
+        ModuleSetting<Integer> modeSetting = filterModule.getFilterModeSetting();
+        ModulePacketHandler.applySettingUpdate(owner, machinePos, 0, modeSetting.id(),
+                modeSetting.encodeValue(FilterModuleItem.FilterMode.BLACKLIST.ordinal(), owner.registryAccess()));
+        if (FilterModuleItem.getFilterMode(machine.getModuleHandler().getStackInSlot(0))
+                != FilterModuleItem.FilterMode.BLACKLIST) {
+            helper.fail("A valid Filter mode should be applied through the shared setting path");
+            return;
+        }
+
+        ModulePacketHandler.applySettingUpdate(owner, machinePos, 0, modeSetting.id(),
+                modeSetting.encodeValue(FilterModuleItem.FilterMode.values().length, owner.registryAccess()));
+        if (FilterModuleItem.getFilterMode(machine.getModuleHandler().getStackInSlot(0))
+                != FilterModuleItem.FilterMode.BLACKLIST) {
+            helper.fail("An out-of-range Filter mode must be rejected without changing the saved mode");
+            return;
+        }
+
+        menu.removed(owner);
+        helper.succeed();
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void redstoneControlModeUsesSharedModuleSettingValidation(GameTestHelper helper) {
+        Player owner = helper.makeMockPlayer(GameType.SURVIVAL);
+        BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
+        helper.getLevel().setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
+        if (!(helper.getLevel().getBlockEntity(machinePos) instanceof MachineFrameworkBlockEntity machine)) {
+            helper.fail("Machine framework block must create its block entity");
+            return;
+        }
+
+        ModBlocks.MACHINE_FRAMEWORK.get().setPlacedBy(helper.getLevel(), machinePos,
+                helper.getLevel().getBlockState(machinePos), owner, ItemStack.EMPTY);
+        owner.moveTo(machinePos.getX() + 0.5, machinePos.getY() + 0.5, machinePos.getZ() + 0.5);
+        BaseModuleItem module = (BaseModuleItem) ModItems.SMELTING_MODULE.get();
+        ItemStack moduleStack = new ItemStack(module);
+        machine.getModuleHandler().setStackInSlot(0, moduleStack);
+        MachineInfoMenu menu = new MachineInfoMenu(0, owner.getInventory(), machine, 0);
+        owner.containerMenu = menu;
+
+        ModuleSetting<Integer> modeSetting = module.getRedstoneControlModeSetting();
+        if (module.getModuleSetting(modeSetting.id()) != modeSetting) {
+            helper.fail("Processing modules should expose the shared Redstone Control setting");
+            return;
+        }
+
+        for (BaseModuleItem.RedstoneControlMode mode : new BaseModuleItem.RedstoneControlMode[]{
+                BaseModuleItem.RedstoneControlMode.IGNORE,
+                BaseModuleItem.RedstoneControlMode.HIGH,
+                BaseModuleItem.RedstoneControlMode.LOW
+        }) {
+            ModulePacketHandler.applySettingUpdate(owner, machinePos, 0, modeSetting.id(),
+                    modeSetting.encodeValue(mode.getId(), owner.registryAccess()));
+            if (module.getRedstoneControlMode(machine.getModuleHandler().getStackInSlot(0)) != mode) {
+                helper.fail("A supported Redstone Control mode should apply through the shared setting path");
+                return;
+            }
+        }
+
+        ModulePacketHandler.applySettingUpdate(owner, machinePos, 0, modeSetting.id(),
+                modeSetting.encodeValue(BaseModuleItem.RedstoneControlMode.PULSE.getId(), owner.registryAccess()));
+        if (module.getRedstoneControlMode(machine.getModuleHandler().getStackInSlot(0))
+                != BaseModuleItem.RedstoneControlMode.LOW) {
+            helper.fail("A mode unsupported by this module must be rejected without changing its saved mode");
+            return;
+        }
+
+        menu.removed(owner);
         helper.succeed();
     }
 
@@ -309,6 +433,89 @@ public class ModuleMenuProviderGameTests {
             return;
         }
 
+        helper.succeed();
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    @SuppressWarnings("deprecation")
+    public static void moduleMenuContextKeepsLegacyProviderCallbacksCompatible(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
+        helper.getLevel().setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
+        if (!(helper.getLevel().getBlockEntity(machinePos) instanceof MachineFrameworkBlockEntity machine)) {
+            helper.fail("Machine framework block must create its block entity");
+            return;
+        }
+
+        ItemStack moduleStack = new ItemStack(ModItems.FEEDER_MODULE.get());
+        machine.getModuleHandler().setStackInSlot(0, moduleStack);
+        GenericModuleConfigMenu menu = new GenericModuleConfigMenu(
+                0, player.getInventory(), moduleStack, 0, machinePos);
+        AtomicBoolean legacySaveCalled = new AtomicBoolean();
+        AtomicBoolean legacyClickCalled = new AtomicBoolean();
+        IModuleMenuProvider legacyProvider = new IModuleMenuProvider() {
+            @Override
+            public void addModuleSlots(Inventory playerInventory, ItemStack stack, BlockPos pos,
+                                      Consumer<Slot> slotAdder) {
+            }
+
+            @Override
+            public void saveMenuData(GenericModuleConfigMenu legacyMenu, HolderLookup.Provider registries) {
+                legacySaveCalled.set(legacyMenu == menu);
+            }
+
+            @Override
+            public void handleMenuClick(GenericModuleConfigMenu legacyMenu, int slotId, int button,
+                                        ClickType clickType, Player clicker) {
+                legacyClickCalled.set(legacyMenu == menu);
+            }
+
+            @Override
+            public ItemStack handleQuickMove(GenericModuleConfigMenu legacyMenu, Player clicker, int index) {
+                return legacyMenu == menu ? new ItemStack(Items.APPLE) : ItemStack.EMPTY;
+            }
+        };
+
+        IModuleMenuContext context = menu;
+        legacyProvider.saveMenuData(context, player.registryAccess());
+        legacyProvider.handleMenuClick(context, 0, 0, ClickType.PICKUP, player);
+        ItemStack quickMoveResult = legacyProvider.handleQuickMove(context, player, 0);
+        if (!legacySaveCalled.get() || !legacyClickCalled.get() || !quickMoveResult.is(Items.APPLE)) {
+            helper.fail("Context callbacks should forward to providers using the legacy generic-menu signatures");
+            return;
+        }
+        if (!context.getBlockPos().equals(machinePos) || context.getSlotIndexInMachine() != 0
+                || context.getModuleStack().getItem() != ModItems.FEEDER_MODULE.get()) {
+            helper.fail("The generic menu context should expose its configured module target");
+            return;
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void genericMenuWithoutModuleSlotsKeepsPlayerInventoryAccessible(GameTestHelper helper) {
+        Player visitor = helper.makeMockPlayer(GameType.SURVIVAL);
+        BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
+        helper.getLevel().setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
+        if (!(helper.getLevel().getBlockEntity(machinePos) instanceof MachineFrameworkBlockEntity machine)) {
+            helper.fail("Machine framework block must create its block entity");
+            return;
+        }
+
+        machine.togglePublic();
+        ItemStack feederStack = new ItemStack(ModItems.FEEDER_MODULE.get());
+        machine.getModuleHandler().setStackInSlot(0, feederStack);
+        visitor.moveTo(machinePos.getX() + 0.5, machinePos.getY() + 0.5, machinePos.getZ() + 0.5);
+        visitor.getInventory().setItem(9, new ItemStack(Items.WHEAT));
+        GenericModuleConfigMenu menu = new GenericModuleConfigMenu(0, visitor.getInventory(), feederStack, 0, machinePos);
+        visitor.containerMenu = menu;
+
+        menu.clicked(0, 0, ClickType.PICKUP, visitor);
+
+        if (!menu.getCarried().is(Items.WHEAT)) {
+            helper.fail("A menu with no module-owned slots must not treat player inventory as protected module slots");
+            return;
+        }
         helper.succeed();
     }
 

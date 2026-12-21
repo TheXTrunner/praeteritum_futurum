@@ -38,7 +38,7 @@ When `chunkTicking=false`, no capability lookup or transfer should occur. Item c
 
 ## A Piston Does Not Move a Machine Into an Unloaded Destination
 
-When the move list includes a machine, the piston code checks required destination chunks before changing blocks or detaching the machine's block entity data. If a destination or a block in the destruction list is unavailable, expect a `moveBlocks ABORT` entry. The move should leave the machine and its data in place.
+When the move list includes a machine, the piston code checks required source, destination, and destruction positions before changing blocks or detaching the machine's block entity data. If a position is unavailable or a destination block entity would be overwritten, the custom move is rejected before mutation. The current log reports this as `Aborting machine move because a position is unavailable or a destination block entity would be overwritten`; it does not identify which position or condition triggered the rejection. The move should leave the machine and its data in place.
 
 Walking just beyond simulation distance is not a reliable way to unload an adjacent chunk. The player ticket can keep neighboring chunks loaded. The `/execute ... if loaded` commands are useful for checking loaded state, but the controlled unavailable-destination and destruction cases are covered by GameTests using a development fixture.
 
@@ -50,10 +50,10 @@ The fix resolves retraction against the head-free state, captures every machine 
 
 For a valid side-branch pull, the log should show:
 
-1. `Sticky retract ... resolverPositions=[...]` containing the machine position.
-2. `Captured MachineFrameworkBlockEntity` with module and inventory slots occupied.
-3. `moveBlocks COMPLETE`.
-4. `RESTORED machine` at the pulled-to position with module and inventory slots occupied.
+1. `moveBlocks called` with `extending=false, isSticky=true`, followed by `Sticky retract ... resolverPositions=[...]` containing the machine position.
+2. `Captured MachineFrameworkBlockEntity` with the machine position.
+3. `moveBlocks completed successfully`.
+4. `Restored machine at ...: dataKeys=..., modules=..., inventory=..., owner=..., public=...` at the pulled-to position.
 
 The GameTest suite covers a machine attached to a two-block slime chain and one attached to honey. Manual tests also covered two machines branching from one slime chain, repeated piston moves, and a mixed slime/honey arrangement. Open the machine in-game to verify the actual stacks; the log reports occupied slot counts, not item names or counts.
 
@@ -75,13 +75,12 @@ This is redstone behavior, not chunk loading. A sticky piston can use the same b
 
 | Log pattern | Meaning |
 |---|---|
-| `Resolver result: resolved=true` | Vanilla accepted a move list. Check `blocksToPush` and the following positions to see what is included. |
-| `moveBlocks COMPLETE` | The custom move finished. Wait for the moving-block animation and restoration to finish before checking the machine. |
-| `RESTORED machine` | Saved machine data was applied to the block entity at the destination. Verify the actual items in-game too. |
-| `moveBlocks ABORT: Destination chunk is NOT loaded` | The custom preflight rejected an unavailable destination before mutating the move. |
-| `moveBlocks ABORT: Destruction chunk is NOT loaded` | The custom preflight rejected a move whose destroy-list position was unavailable. |
-| `FAILED: Could not restore` | A data restoration failure. Save the surrounding log lines and coordinates for investigation. |
-| `moveBlocks VANILLA` | The resolved move list contains no machine, so vanilla handles the move. |
+| `resolve() found N blocks to push` | The custom move path's block count. The current log does not list every block position. |
+| `moveBlocks completed successfully` | The custom move finished. Wait for the moving-block animation and restoration to finish before checking the machine. |
+| `Restored machine at ...: dataKeys=..., modules=..., inventory=..., owner=..., public=...` | Saved machine data was applied to the block entity at the destination. Verify the actual items in-game too. |
+| `Aborting machine move because a position is unavailable or a destination block entity would be overwritten` | The custom preflight rejected the move before mutation. The message does not distinguish an unavailable source/destination/destruction position from an overwrite risk. |
+| `Could not restore machine at ...` | A data restoration failure. Save the surrounding log lines and coordinates for investigation. |
+| No custom piston message | Moves without a Machine Framework block are left to vanilla; the hook does not log a `VANILLA` marker. |
 
 ## Test Results Recorded on 2026-11-12
 

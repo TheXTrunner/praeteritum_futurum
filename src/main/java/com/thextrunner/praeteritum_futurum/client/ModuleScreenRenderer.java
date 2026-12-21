@@ -6,6 +6,7 @@ import com.thextrunner.praeteritum_futurum.api.module.ModuleFlowIndicator;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.item.custom.BaseModuleItem;
+import com.thextrunner.praeteritum_futurum.item.custom.RedstoneModuleItem;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.Slot;
@@ -104,6 +105,50 @@ public class ModuleScreenRenderer {
                         entry.indicator(), leftPos, topPos);
             }
         }
+
+        renderComparatorInputIndicators(graphics, slots, blockEntity, leftPos, topPos);
+    }
+
+    /** Draws a nonzero adjacent-module comparator input marker at the Redstone Module side of its connector. */
+    private static void renderComparatorInputIndicators(
+            GuiGraphics graphics, List<Slot> slots, MachineFrameworkBlockEntity blockEntity, int leftPos, int topPos) {
+        var level = blockEntity.getLevel();
+        if (level == null) return;
+
+        for (int slotIndex = 0;
+             slotIndex < MachineFrameworkBlockEntity.GRID_SIZE && slotIndex < slots.size(); slotIndex++) {
+            ItemStack stack = blockEntity.getModuleHandler().getStackInSlot(slotIndex);
+            if (!(stack.getItem() instanceof RedstoneModuleItem redstoneModule)) continue;
+
+            for (GridDirection direction : GridDirection.VALUES) {
+                int adjacentSlotIndex = direction.getAdjacentSlotIndex(slotIndex);
+                if (adjacentSlotIndex < 0 || adjacentSlotIndex >= slots.size()
+                        || redstoneModule.getAdjacentComparatorInputSignal(level, blockEntity.getBlockPos(),
+                        blockEntity, slotIndex, direction) <= 0) {
+                    continue;
+                }
+
+                Slot moduleSlot = slots.get(slotIndex);
+                int moduleLeft = leftPos + moduleSlot.x;
+                int moduleTop = topPos + moduleSlot.y;
+                int markerX = switch (direction) {
+                    case LEFT -> moduleLeft;
+                    case RIGHT -> moduleLeft + 16;
+                    case UP, DOWN -> moduleLeft + 8;
+                };
+                int markerY = switch (direction) {
+                    case UP -> moduleTop;
+                    case DOWN -> moduleTop + 16;
+                    case LEFT, RIGHT -> moduleTop + 8;
+                };
+                drawComparatorInputMarker(graphics, markerX, markerY);
+            }
+        }
+    }
+
+    private static void drawComparatorInputMarker(GuiGraphics graphics, int centerX, int centerY) {
+        graphics.fill(centerX - 2, centerY - 2, centerX + 3, centerY + 3, 0xFF171717);
+        graphics.fill(centerX - 1, centerY - 1, centerX + 2, centerY + 2, 0xFF55E6E6);
     }
 
     /** Renders module-owned status indicators above connection indicators and static slot overlays. */

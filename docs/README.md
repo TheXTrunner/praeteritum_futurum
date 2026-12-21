@@ -17,6 +17,7 @@ This folder contains technical documentation for contributors and third-party mo
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Code-oriented map: package structure, class relationships, runtime behavior |
 | [BLOCK-MANIPULATOR-ENGINE.md](BLOCK-MANIPULATOR-ENGINE.md) | Block Manipulator placement and breaking architecture, compatibility limits, and extension guidance |
 | [EJECTION-MODULE.md](EJECTION-MODULE.md) | Ejection Module route selection, filtering, vanilla behavior, returned items, redstone control, and tests |
+| [MOB-FARM-AUTOMATION.md](MOB-FARM-AUTOMATION.md) | Shared Feeder and Grinder behavior, implementation details, state, and tests |
 | [MODULE-API-GUIDE.md](MODULE-API-GUIDE.md) | Step-by-step guide for third-party modders creating custom modules; API stability is not guaranteed |
 | [MODULE-IDEAS.md](MODULE-IDEAS.md) | Public pool of proposed module concepts and design questions; ideas are not commitments, and actively tracked proposals belong in GitHub Issues |
 | [PISTON_TEST_SCENARIOS.md](PISTON_TEST_SCENARIOS.md) | Manual and GameTest scenarios for piston, machine movement, and simulation-distance behavior |

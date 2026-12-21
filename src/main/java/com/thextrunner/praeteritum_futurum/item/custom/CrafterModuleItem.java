@@ -1,6 +1,7 @@
 package com.thextrunner.praeteritum_futurum.item.custom;
 
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleAnalogOutput;
 import com.thextrunner.praeteritum_futurum.api.module.IModulePanelProvider;
 import com.thextrunner.praeteritum_futurum.api.module.ModulePanel;
 import com.thextrunner.praeteritum_futurum.api.module.ProcessingMode;
@@ -188,6 +189,13 @@ public class CrafterModuleItem extends ProcessingModuleItem implements IModulePa
             }
         });
         updateStackSize(moduleStack, true);
+    }
+
+    @Override
+    public int getComparatorOutputSignal(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity,
+                                         int slotIndex, ItemStack moduleStack) {
+        return level == null ? 0
+                : IModuleAnalogOutput.getItemHandlerSignal(loadInventory(moduleStack, level.registryAccess()));
     }
 
     public ItemStackHandler getOrCreateInventoryHandler(MachineFrameworkBlockEntity blockEntity, int slotIndex,

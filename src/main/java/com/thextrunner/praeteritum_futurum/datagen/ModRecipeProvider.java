@@ -201,6 +201,16 @@ public class ModRecipeProvider extends RecipeProvider implements IConditionBuild
                 .unlockedBy("has_refined_scrap", has(ModItems.REFINED_SCRAP.get()))
                 .save(recipeOutput);
 
+        // Grinder Module: iron sword and refined scrap
+        ShapedRecipeBuilder.shaped(RecipeCategory.MISC, ModItems.GRINDER_MODULE.get())
+                .define('R', ModItems.REFINED_SCRAP.get())
+                .define('S', Items.IRON_SWORD)
+                .pattern(" R ")
+                .pattern("RSR")
+                .pattern(" R ")
+                .unlockedBy("has_refined_scrap", has(ModItems.REFINED_SCRAP.get()))
+                .save(recipeOutput);
+
         // Jukebox Module: Jukebox and refined scrap
         ShapedRecipeBuilder.shaped(RecipeCategory.MISC, ModItems.JUKEBOX_MODULE.get())
                 .define('R', ModItems.REFINED_SCRAP.get())
@@ -246,6 +256,28 @@ public class ModRecipeProvider extends RecipeProvider implements IConditionBuild
         ShapedRecipeBuilder.shaped(RecipeCategory.REDSTONE, ModItems.BLOCK_DETECTOR.get())
                 .define('O', Items.OBSERVER)
                 .define('Q', Items.QUARTZ)
+                .define('R', Items.REDSTONE)
+                .pattern(" Q ")
+                .pattern("ROR")
+                .pattern(" Q ")
+                .unlockedBy("has_observer", has(Items.OBSERVER))
+                .save(recipeOutput);
+
+        // Item Detector: hopper calibrated with quartz and redstone dust
+        ShapedRecipeBuilder.shaped(RecipeCategory.REDSTONE, ModItems.ITEM_DETECTOR.get())
+                .define('H', Items.HOPPER)
+                .define('Q', Items.QUARTZ)
+                .define('R', Items.REDSTONE)
+                .pattern(" Q ")
+                .pattern("RHR")
+                .pattern(" Q ")
+                .unlockedBy("has_hopper", has(Items.HOPPER))
+                .save(recipeOutput);
+
+        // Entity Detector: target sensor calibrated with an observer and redstone dust
+        ShapedRecipeBuilder.shaped(RecipeCategory.REDSTONE, ModItems.ENTITY_DETECTOR.get())
+                .define('O', Items.OBSERVER)
+                .define('Q', Items.ENDER_EYE)
                 .define('R', Items.REDSTONE)
                 .pattern(" Q ")
                 .pattern("ROR")

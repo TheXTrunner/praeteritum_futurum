@@ -14,6 +14,8 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.SpawnEggItem;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.Block;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.NotNull;
@@ -25,8 +27,8 @@ import org.jetbrains.annotations.NotNull;
  * → server performs the configuration action (toggle lever, rotate component, etc.).
  */
 public record ServerboundRedstoneConfigPacket(int moduleSlotIndex, int gridSlotIndex, int action,
-                                              int signalSourceStrength, String blockDetectorTarget,
-                                              BlockPos blockPos) implements CustomPacketPayload {
+                                              int signalSourceStrength, String detectorTarget,
+                                              String entityDetectorTarget, BlockPos blockPos) implements CustomPacketPayload {
     
     // Action types
     public static final int ACTION_TOGGLE_LEVER = 0;
@@ -40,19 +42,38 @@ public record ServerboundRedstoneConfigPacket(int moduleSlotIndex, int gridSlotI
     public static final int ACTION_SET_SIGNAL_SOURCE_STRENGTH = 8;
     public static final int ACTION_SET_BLOCK_DETECTOR_TARGET = 9;
     public static final int ACTION_CYCLE_BLOCK_DETECTOR_SENSING_SIDE = 10;
+    public static final int ACTION_SET_ITEM_DETECTOR_TARGET = 11;
+    public static final int ACTION_SET_ENTITY_DETECTOR_TARGET = 12;
 
     public ServerboundRedstoneConfigPacket(int moduleSlotIndex, int gridSlotIndex, int action, BlockPos blockPos) {
-        this(moduleSlotIndex, gridSlotIndex, action, -1, "", blockPos);
+        this(moduleSlotIndex, gridSlotIndex, action, -1, "", "", blockPos);
     }
 
     public ServerboundRedstoneConfigPacket(int moduleSlotIndex, int gridSlotIndex, int action,
                                            int signalSourceStrength, BlockPos blockPos) {
-        this(moduleSlotIndex, gridSlotIndex, action, signalSourceStrength, "", blockPos);
+        this(moduleSlotIndex, gridSlotIndex, action, signalSourceStrength, "", "", blockPos);
+    }
+
+    public ServerboundRedstoneConfigPacket(int moduleSlotIndex, int gridSlotIndex, int action,
+                                           int signalSourceStrength, String detectorTarget, BlockPos blockPos) {
+        this(moduleSlotIndex, gridSlotIndex, action, signalSourceStrength, detectorTarget, "", blockPos);
     }
     
     public static final Type<ServerboundRedstoneConfigPacket> TYPE = new Type<>(
             ResourceLocation.fromNamespaceAndPath(PraeteritumFuturumMod.MODID, "redstone_config")
     );
+
+    private record DetectorTargets(String detectorTarget, String entityDetectorTarget) {
+    }
+
+    private static final StreamCodec<RegistryFriendlyByteBuf, DetectorTargets> DETECTOR_TARGETS_CODEC =
+            StreamCodec.composite(
+                    ByteBufCodecs.STRING_UTF8,
+                    DetectorTargets::detectorTarget,
+                    ByteBufCodecs.STRING_UTF8,
+                    DetectorTargets::entityDetectorTarget,
+                    DetectorTargets::new
+            );
 
     public static final StreamCodec<RegistryFriendlyByteBuf, ServerboundRedstoneConfigPacket> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.INT,
@@ -63,11 +84,13 @@ public record ServerboundRedstoneConfigPacket(int moduleSlotIndex, int gridSlotI
             ServerboundRedstoneConfigPacket::action,
             ByteBufCodecs.INT,
             ServerboundRedstoneConfigPacket::signalSourceStrength,
-            ByteBufCodecs.STRING_UTF8,
-            ServerboundRedstoneConfigPacket::blockDetectorTarget,
+            DETECTOR_TARGETS_CODEC,
+            packet -> new DetectorTargets(packet.detectorTarget(), packet.entityDetectorTarget()),
             BlockPos.STREAM_CODEC,
             ServerboundRedstoneConfigPacket::blockPos,
-            ServerboundRedstoneConfigPacket::new
+            (moduleSlotIndex, gridSlotIndex, action, signalSourceStrength, targets, blockPos) ->
+                    new ServerboundRedstoneConfigPacket(moduleSlotIndex, gridSlotIndex, action,
+                            signalSourceStrength, targets.detectorTarget(), targets.entityDetectorTarget(), blockPos)
     );
 
     public boolean isValid() {
@@ -75,12 +98,17 @@ public record ServerboundRedstoneConfigPacket(int moduleSlotIndex, int gridSlotI
                 && gridSlotIndex >= 0 && gridSlotIndex < RedstoneCircuit.GRID_SIZE
                 && isKnownAction(action)
                 && (action == ACTION_SET_SIGNAL_SOURCE_STRENGTH
-                        ? signalSourceStrength >= 0 && signalSourceStrength <= 15 && blockDetectorTarget.isEmpty()
+                        ? signalSourceStrength >= 0 && signalSourceStrength <= 15 && detectorTarget.isEmpty()
+                                && entityDetectorTarget.isEmpty()
                         : signalSourceStrength == -1)
-                && (action == ACTION_SET_BLOCK_DETECTOR_TARGET
-                        ? blockDetectorTarget.length() <= 256 && (blockDetectorTarget.isEmpty() ||
-                                ResourceLocation.tryParse(blockDetectorTarget) != null)
-                        : blockDetectorTarget.isEmpty());
+                && (action == ACTION_SET_BLOCK_DETECTOR_TARGET || action == ACTION_SET_ITEM_DETECTOR_TARGET
+                        ? detectorTarget.length() <= 256 && (detectorTarget.isEmpty() ||
+                                ResourceLocation.tryParse(detectorTarget) != null) && entityDetectorTarget.isEmpty()
+                        : action == ACTION_SET_ENTITY_DETECTOR_TARGET
+                                ? detectorTarget.isEmpty() && entityDetectorTarget.length() <= 256 &&
+                                        (entityDetectorTarget.isEmpty() ||
+                                                ResourceLocation.tryParse(entityDetectorTarget) != null)
+                                : detectorTarget.isEmpty() && entityDetectorTarget.isEmpty());
     }
 
     private static boolean isKnownAction(int action) {
@@ -95,7 +123,9 @@ public record ServerboundRedstoneConfigPacket(int moduleSlotIndex, int gridSlotI
                  ACTION_CYCLE_BUTTON_ATTACHMENT,
                  ACTION_SET_SIGNAL_SOURCE_STRENGTH,
                  ACTION_SET_BLOCK_DETECTOR_TARGET,
-                 ACTION_CYCLE_BLOCK_DETECTOR_SENSING_SIDE -> true;
+                 ACTION_CYCLE_BLOCK_DETECTOR_SENSING_SIDE,
+                 ACTION_SET_ITEM_DETECTOR_TARGET,
+                 ACTION_SET_ENTITY_DETECTOR_TARGET -> true;
             default -> false;
         };
     }
@@ -135,7 +165,7 @@ public record ServerboundRedstoneConfigPacket(int moduleSlotIndex, int gridSlotI
                             case ACTION_SET_SIGNAL_SOURCE_STRENGTH ->
                                     circuit.setSignalSourceStrength(slot, packet.signalSourceStrength());
                             case ACTION_SET_BLOCK_DETECTOR_TARGET -> {
-                                String targetId = packet.blockDetectorTarget();
+                                String targetId = packet.detectorTarget();
                                 if (targetId.isEmpty()) {
                                     circuit.setBlockDetectorTarget(slot, "");
                                 } else {
@@ -143,6 +173,30 @@ public record ServerboundRedstoneConfigPacket(int moduleSlotIndex, int gridSlotI
                                     Block target = id == null ? null : BuiltInRegistries.BLOCK.getOptional(id).orElse(null);
                                     if (target != null && target.asItem() instanceof BlockItem) {
                                         circuit.setBlockDetectorTarget(slot, targetId);
+                                    }
+                                }
+                            }
+                            case ACTION_SET_ITEM_DETECTOR_TARGET -> {
+                                String targetId = packet.detectorTarget();
+                                if (targetId.isEmpty()) {
+                                    circuit.setItemDetectorTarget(slot, "");
+                                } else {
+                                    ResourceLocation id = ResourceLocation.tryParse(targetId);
+                                    if (id != null && BuiltInRegistries.ITEM.getOptional(id).isPresent()) {
+                                        circuit.setItemDetectorTarget(slot, targetId);
+                                    }
+                                }
+                            }
+                            case ACTION_SET_ENTITY_DETECTOR_TARGET -> {
+                                String targetId = packet.entityDetectorTarget();
+                                if (targetId.isEmpty()) {
+                                    circuit.setEntityDetectorTarget(slot, "");
+                                } else {
+                                    ResourceLocation id = ResourceLocation.tryParse(targetId);
+                                    EntityType<?> target = id == null
+                                            ? null : BuiltInRegistries.ENTITY_TYPE.getOptional(id).orElse(null);
+                                    if (target != null && SpawnEggItem.byId(target) != null) {
+                                        circuit.setEntityDetectorTarget(slot, targetId);
                                     }
                                 }
                             }

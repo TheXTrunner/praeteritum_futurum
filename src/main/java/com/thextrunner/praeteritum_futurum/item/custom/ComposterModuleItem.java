@@ -111,6 +111,14 @@ public class ComposterModuleItem extends ProcessingModuleItem {
     }
 
     @Override
+    public int getComparatorOutputSignal(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity,
+                                         int slotIndex, ItemStack moduleStack) {
+        if (blockEntity == null || slotIndex < 0 || slotIndex >= MachineFrameworkBlockEntity.GRID_SIZE) return 0;
+        int compostLevel = Math.clamp(blockEntity.getModuleData(slotIndex, 0), 0, MAX_COMPOST_LEVEL);
+        return compostLevel == MAX_COMPOST_LEVEL ? 8 : compostLevel;
+    }
+
+    @Override
     protected void processModule(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity, int slotIndex, ItemStack stack) {
         Map<GridDirection, ProcessingMode> modes = getSlotModes(stack, NBT_KEY);
         ResolvedIoSlots resolved = ProcessingModuleItem.resolveAdjacentIoSlots(blockEntity, slotIndex, modes);

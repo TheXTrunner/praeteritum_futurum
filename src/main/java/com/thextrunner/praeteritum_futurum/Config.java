@@ -168,6 +168,56 @@ public class Config {
                 .translation("text.autoconfig.praeteritum_futurum.option.machine.allowFloatingBlocks")
                 .define("allowFloatingBlocks", false);
 
+        public static final ModConfigSpec.IntValue FEEDER_MAX_ATTRACTION_RANGE = BUILDER
+                .comment(
+                        "Maximum allowed attraction distance in blocks for Feeder Modules",
+                        "Each Feeder Module can be configured to use a lower distance",
+                        "Default: 24 blocks",
+                        "Range: 4-64"
+                )
+                .translation("text.autoconfig.praeteritum_futurum.option.machine.feederAttractionRange")
+                .defineInRange("feederAttractionRange", 24, 4, 64);
+
+        public static final ModConfigSpec.IntValue FEEDER_POPULATION_LIMIT = BUILDER
+                .comment(
+                        "Maximum local count of each supported species for Feeder Modules",
+                        "Babies count toward this limit; independent reproduction such as chicken eggs is not controlled",
+                        "Default: 24",
+                        "Range: 2-128"
+                )
+                .translation("text.autoconfig.praeteritum_futurum.option.machine.feederPopulationLimit")
+                .defineInRange("feederPopulationLimit", 24, 2, 128);
+
+        public static final ModConfigSpec.IntValue FEEDER_TICK_RATE = BUILDER
+                .comment(
+                        "Ticks between Feeder Module attraction and feeding checks",
+                        "Higher values reduce server load",
+                        "Default: 8",
+                        "Range: 1-100"
+                )
+                .translation("text.autoconfig.praeteritum_futurum.option.machine.feederTickRate")
+                .defineInRange("feederTickRate", 8, 1, 100);
+
+        public static final ModConfigSpec.IntValue GRINDER_MAX_ATTRACTION_RANGE = BUILDER
+                .comment(
+                        "Maximum allowed attraction distance in blocks for Grinder Modules",
+                        "Each Grinder Module can be configured to use a lower distance",
+                        "Default: 24 blocks",
+                        "Range: 4-64"
+                )
+                .translation("text.autoconfig.praeteritum_futurum.option.machine.grinderAttractionRange")
+                .defineInRange("grinderAttractionRange", 24, 4, 64);
+
+        public static final ModConfigSpec.IntValue GRINDER_TICK_RATE = BUILDER
+                .comment(
+                        "Ticks between Grinder Module attraction, processing, and output checks",
+                        "Higher values reduce server load",
+                        "Default: 20",
+                        "Range: 1-100"
+                )
+                .translation("text.autoconfig.praeteritum_futurum.option.machine.grinderTickRate")
+                .defineInRange("grinderTickRate", 20, 1, 100);
+
         static {
             BUILDER.pop();
         }
@@ -302,6 +352,9 @@ public class Config {
         ignore = Machine.REDSTONE_EVALUATION_TICK_RATE;
         ignore = Machine.BLOCK_MODULE_TICK_RATE;
         ignore = Machine.ALLOW_FLOATING_BLOCKS;
+        ignore = Machine.FEEDER_MAX_ATTRACTION_RANGE;
+        ignore = Machine.FEEDER_POPULATION_LIMIT;
+        ignore = Machine.FEEDER_TICK_RATE;
         ignore = Loot.ENABLE_HUSK_SAND_DROP;
         ignore = Loot.HUSK_SAND_DROP_CHANCE;
         ignore = Loot.HUSK_SAND_DROP_MIN;

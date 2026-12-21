@@ -92,6 +92,13 @@ public final class RedstonePulseTracker {
         return true;
     }
 
+    /**
+     * Returns a detached copy of the module-owned pulse state, or an empty tag when it is absent.
+     *
+     * @param stack stack containing module CustomData
+     * @param stateKey key of the module-owned pulse-state compound
+     * @return detached state tag safe to inspect without mutating the stack
+     */
     private static CompoundTag getState(ItemStack stack, String stateKey) {
         Objects.requireNonNull(stack, "stack");
         Objects.requireNonNull(stateKey, "stateKey");
@@ -102,6 +109,13 @@ public final class RedstonePulseTracker {
         return customData.copyTag().getCompound(stateKey);
     }
 
+    /**
+     * Applies a state mutation and writes the compound back while preserving unrelated CustomData entries.
+     *
+     * @param stack stack whose pulse state is updated
+     * @param stateKey key of the module-owned pulse-state compound
+     * @param update mutation applied to that compound
+     */
     private static void updateState(ItemStack stack, String stateKey, Consumer<CompoundTag> update) {
         Objects.requireNonNull(stack, "stack");
         Objects.requireNonNull(stateKey, "stateKey");

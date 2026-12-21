@@ -2,9 +2,10 @@ package com.thextrunner.praeteritum_futurum.item.custom;
 
 import com.thextrunner.praeteritum_futurum.api.module.ProcessingMode;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleFlowIndicator;
-import com.thextrunner.praeteritum_futurum.api.module.IModuleSettingProvider;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleSetting;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleAnalogOutput;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
+import com.thextrunner.praeteritum_futurum.client.GhostItemRenderer;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.network.ServerboundSetModuleSettingPacket;
@@ -59,7 +60,7 @@ import java.util.Map;
  * {@link #getSupportedModes} for the direction button cycle, and
  * {@link #getMaxInputs}/{@link #getMaxOutputs} for slot limits.
  */
-public abstract class ProcessingModuleItem extends BaseModuleItem implements IModuleSettingProvider {
+public abstract class ProcessingModuleItem extends BaseModuleItem implements IModuleAnalogOutput {
     public static final ResourceLocation CONFIG_ITEM_SETTING_ID = ResourceLocation.fromNamespaceAndPath(
             "praeteritum_futurum", "config_item");
 
@@ -75,7 +76,16 @@ public abstract class ProcessingModuleItem extends BaseModuleItem implements IMo
         }
     }
 
-    /** Draws a compact, inset status bar when the current value is positive. */
+    /**
+     * Draws a compact, inset status bar when the current value is positive.
+     *
+     * @param graphics GUI graphics context
+     * @param x left coordinate of the bar
+     * @param y top coordinate of the bar
+     * @param current current progress value
+     * @param total value corresponding to a full bar
+     * @param color ARGB fill color
+     */
     protected static void renderInsetProgressBar(GuiGraphics graphics, int x, int y,
                                                  int current, int total, int color) {
         if (current <= 0 || total <= 0) {
@@ -111,6 +121,37 @@ public abstract class ProcessingModuleItem extends BaseModuleItem implements IMo
     }
 
     /**
+     * Reports average fullness across linked Inventory Modules enabled for any processing role.
+     * Empty linked storage slots are included in the average.
+     *
+     * @param level world containing the machine
+     * @param pos Machine Framework position
+     * @param blockEntity machine whose inventory links are inspected
+     * @param slotIndex slot containing this processing module
+     * @param moduleStack installed module stack with its direction modes
+     * @return comparator-style fullness from 0 to 15
+     */
+    @Override
+    public int getComparatorOutputSignal(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity,
+                                         int slotIndex, ItemStack moduleStack) {
+        if (blockEntity == null || slotIndex < 0 || slotIndex >= blockEntity.getModuleHandler().getSlots()) {
+            return 0;
+        }
+
+        List<Integer> linkedInventorySlots = new ArrayList<>();
+        Map<GridDirection, ProcessingMode> modes = getSlotModes(moduleStack);
+        for (GridDirection direction : GridDirection.VALUES) {
+            int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex);
+            ProcessingMode mode = modes.get(direction);
+            if (adjacentSlot >= 0 && mode != null && mode.getRole() != ProcessingMode.Role.DISABLED
+                    && blockEntity.hasInventoryModule(adjacentSlot)) {
+                linkedInventorySlots.add(adjacentSlot);
+            }
+        }
+        return IModuleAnalogOutput.getItemHandlerSignal(blockEntity.getInventoryHandler(), linkedInventorySlots);
+    }
+
+    /**
      * Constructs a ProcessingModuleItem with the given properties.
      * <p>
      * Third-party modders should extend this class for modules that transform items
@@ -123,10 +164,12 @@ public abstract class ProcessingModuleItem extends BaseModuleItem implements IMo
         super(properties);
     }
 
+    /** Resolves the translated mode label, falling back to the name supplied by the mode. */
     protected Component getModeName(ProcessingMode mode) {
         return Component.translatableWithFallback(getModeTranslationKey(mode), mode.getName());
     }
 
+    /** Resolves the translated mode description, falling back to the description supplied by the mode. */
     protected MutableComponent getModeDescription(ProcessingMode mode) {
         return Component.translatableWithFallback(getModeTranslationKey(mode) + ".description", mode.getDescription());
     }
@@ -349,6 +392,12 @@ public abstract class ProcessingModuleItem extends BaseModuleItem implements IMo
     public void setConfigSlotItem(ItemStack moduleStack, ItemStack target, HolderLookup.Provider registries) {}
 
     @Nullable
+    /**
+     * Creates the typed setting for the optional center-slot item when default click handling is enabled.
+     * The server accepts only empty stacks or items allowed by {@link #acceptsConfigSlotItem(ItemStack)}.
+     *
+     * @return the config-item setting, or {@code null} when this module does not expose it through the shared API
+     */
     public ModuleSetting<ItemStack> getConfigItemSetting() {
         if (!hasConfigSlot() || !useDefaultConfigSlotClick()) {
             return null;
@@ -363,9 +412,16 @@ public abstract class ProcessingModuleItem extends BaseModuleItem implements IMo
     @Override
     @Nullable
     public ModuleSetting<?> getModuleSetting(ResourceLocation id) {
-        return CONFIG_ITEM_SETTING_ID.equals(id) ? getConfigItemSetting() : null;
+        return CONFIG_ITEM_SETTING_ID.equals(id) ? getConfigItemSetting() : super.getModuleSetting(id);
     }
 
+    /**
+     * Encodes and sends a one-item config-slot value through the shared validated module-setting packet.
+     *
+     * @param value requested config item; only one item is retained
+     * @param blockEntity machine containing the module
+     * @param slotIndex module-grid slot containing this module
+     */
     public void sendConfigItemSettingUpdate(
             ItemStack value, MachineFrameworkBlockEntity blockEntity, int slotIndex) {
         ModuleSetting<ItemStack> setting = getConfigItemSetting();
@@ -400,6 +456,7 @@ public abstract class ProcessingModuleItem extends BaseModuleItem implements IMo
         return true;
     }
 
+    /** @return the saved direction modes, defaulting every direction to the module's disabled mode */
     public Map<GridDirection, ProcessingMode> getSlotModes(ItemStack stack) {
         return getSlotModes(stack, getModuleConfigKey());
     }
@@ -430,6 +487,14 @@ public abstract class ProcessingModuleItem extends BaseModuleItem implements IMo
         return indicators;
     }
 
+    /**
+     * Reads direction modes from the named CustomData compound and ignores unknown directions or modes.
+     * Missing entries use the module's disabled mode.
+     *
+     * @param stack module stack containing the configuration
+     * @param nbtKey stable CustomData key owned by the concrete module type
+     * @return a mode entry for each grid direction, or an empty map when no modes are supported
+     */
     public Map<GridDirection, ProcessingMode> getSlotModes(ItemStack stack, String nbtKey) {
         ProcessingMode[] supportedModes = getSupportedModes();
         if (supportedModes.length == 0) {
@@ -542,6 +607,14 @@ public abstract class ProcessingModuleItem extends BaseModuleItem implements IMo
         setSlotMode(stack, direction, nextMode, getModuleConfigKey());
     }
 
+    /**
+     * Stores one direction's mode under the concrete module's stable CustomData key.
+     *
+     * @param stack module stack to update
+     * @param dir grid direction whose mode is being stored
+     * @param mode mode to store
+     * @param nbtKey stable CustomData compound key owned by the concrete module
+     */
     public static void setSlotMode(ItemStack stack, GridDirection dir, ProcessingMode mode, String nbtKey) {
         CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
         CompoundTag tag = customData != null ? customData.copyTag() : new CompoundTag();
@@ -562,8 +635,7 @@ public abstract class ProcessingModuleItem extends BaseModuleItem implements IMo
             assert blockEntity.getLevel() != null;
             ItemStack targetItem = getConfigSlotItem(stack, blockEntity.getLevel().registryAccess());
             if (!targetItem.isEmpty()) {
-                graphics.renderItem(targetItem, slotX, slotY);
-                graphics.renderItemDecorations(font, targetItem, slotX, slotY);
+                GhostItemRenderer.renderItemWithDecorations(graphics, font, targetItem, slotX, slotY);
             }
         } else if (!usesCenterSlot()) {
             drawDarkHatchLid(graphics, slotX, slotY);

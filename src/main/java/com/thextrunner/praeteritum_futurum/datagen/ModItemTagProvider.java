@@ -19,7 +19,7 @@ import java.util.concurrent.CompletableFuture;
  * Defines the module tag hierarchy:
  * <ul>
  *   <li>machine_modules: all modules (parent tag)</li>
- *   <li>logistics_modules: Inventory, IO, Filter, Ejection, Block Manipulator, Redstone modules</li>
+ *   <li>logistics_modules: Inventory, IO, Filter, Ejection, Feeder, Grinder, Block Manipulator, Redstone modules</li>
  *   <li>configurable_modules: modules with a config screen</li>
  *   <li>redstone_control_modules: modules that support redstone-controlled operation</li>
  *   <li>processing_modules: Smelting, Blast, Smoker, Stonecutter, Composter, Grindstone, Cartography, Anvil, Brewing, Jukebox modules</li>
@@ -48,6 +48,8 @@ public class ModItemTagProvider extends ItemTagsProvider {
                 ModItems.ANVIL_MODULE.get(),
                 ModItems.BREWING_MODULE.get(),
                 ModItems.EJECTION_MODULE.get(),
+                ModItems.FEEDER_MODULE.get(),
+                ModItems.GRINDER_MODULE.get(),
                 ModItems.BLOCK_MANIPULATOR_MODULE.get(),
                 ModItems.JUKEBOX_MODULE.get(),
                 ModItems.REDSTONE_MODULE.get()
@@ -58,6 +60,8 @@ public class ModItemTagProvider extends ItemTagsProvider {
                 ModItems.IO_MODULE.get(),
                 ModItems.FILTER_MODULE.get(),
                 ModItems.EJECTION_MODULE.get(),
+                ModItems.FEEDER_MODULE.get(),
+                ModItems.GRINDER_MODULE.get(),
                 ModItems.BLOCK_MANIPULATOR_MODULE.get(),
                 ModItems.REDSTONE_MODULE.get()
         );
@@ -76,6 +80,7 @@ public class ModItemTagProvider extends ItemTagsProvider {
                 ModItems.ANVIL_MODULE.get(),
                 ModItems.BREWING_MODULE.get(),
                 ModItems.EJECTION_MODULE.get(),
+                ModItems.GRINDER_MODULE.get(),
                 ModItems.BLOCK_MANIPULATOR_MODULE.get(),
                 ModItems.JUKEBOX_MODULE.get(),
                 ModItems.REDSTONE_MODULE.get()
@@ -93,7 +98,9 @@ public class ModItemTagProvider extends ItemTagsProvider {
                 ModItems.ANVIL_MODULE.get(),
                 ModItems.BREWING_MODULE.get(),
                 ModItems.EJECTION_MODULE.get(),
-                ModItems.BLOCK_MANIPULATOR_MODULE.get()
+                ModItems.BLOCK_MANIPULATOR_MODULE.get(),
+                ModItems.FEEDER_MODULE.get(),
+                ModItems.GRINDER_MODULE.get()
         );
 
         this.tag(ModTags.Items.PROCESSING_MODULES).add(

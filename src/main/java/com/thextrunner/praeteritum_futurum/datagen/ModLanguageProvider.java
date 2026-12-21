@@ -49,11 +49,15 @@ public class ModLanguageProvider extends LanguageProvider {
         addItem(ModItems.ANVIL_MODULE, "Anvil Module");
         addItem(ModItems.BREWING_MODULE, "Brewing Module");
         addItem(ModItems.EJECTION_MODULE, "Ejection Module");
+        addItem(ModItems.FEEDER_MODULE, "Feeder Module");
+        addItem(ModItems.GRINDER_MODULE, "Grinder Module");
         addItem(ModItems.BLOCK_MANIPULATOR_MODULE, "Block Manipulator Module");
         addItem(ModItems.JUKEBOX_MODULE, "Jukebox Module");
         addItem(ModItems.REDSTONE_MODULE, "Redstone Module");
         addItem(ModItems.SIGNAL_SOURCE, "Signal Source");
         addItem(ModItems.BLOCK_DETECTOR, "Block Detector");
+        addItem(ModItems.ITEM_DETECTOR, "Item Detector");
+        addItem(ModItems.ENTITY_DETECTOR, "Entity Detector");
 
         // Item names: blueprint
         addItem(ModItems.BLUEPRINT, "Blueprint");
@@ -369,6 +373,8 @@ public class ModLanguageProvider extends LanguageProvider {
         add("screen.praeteritum_futurum.redstone.component.observer", "Observer");
         add("screen.praeteritum_futurum.redstone.component.signal_source", "Signal Source");
         add("screen.praeteritum_futurum.redstone.component.block_detector", "Block Detector");
+        add("screen.praeteritum_futurum.redstone.component.item_detector", "Item Detector");
+        add("screen.praeteritum_futurum.redstone.component.entity_detector", "Entity Detector");
 
         // Redstone tooltips: shared facing, attachment, and state fields
         add("tooltip.praeteritum_futurum.redstone.facing", "Facing: %s");
@@ -403,6 +409,15 @@ public class ModLanguageProvider extends LanguageProvider {
         add("tooltip.praeteritum_futurum.redstone.no", "No");
         add("tooltip.praeteritum_futurum.redstone.block_detector_config_hint", "Config Mode: hold a block and left-click to set; empty cursor left-click to clear");
         add("tooltip.praeteritum_futurum.redstone.block_detector_switch_hint", "Right-click to switch sensing side");
+        add("tooltip.praeteritum_futurum.redstone.any_non_air", "Any non-air block");
+        add("tooltip.praeteritum_futurum.redstone.item_detector_config_hint", "Config Mode: hold an item and left-click to set; empty cursor left-click to clear");
+        add("tooltip.praeteritum_futurum.redstone.item_detector_switch_hint", "Right-click to switch Inventory Module");
+        add("tooltip.praeteritum_futurum.redstone.entity_detector_config_hint", "Config Mode: hold a spawn egg to filter by type; empty cursor clears the filter to detect any living entity, including players");
+        add("tooltip.praeteritum_futurum.redstone.entity_detector_switch_hint", "Right-click to switch sensing side");
+        add("tooltip.praeteritum_futurum.redstone.any_living_entity", "Any living entity, including players");
+        add("tooltip.praeteritum_futurum.redstone.sensing_no_inventory", "Sensing side: No adjacent Inventory Module");
+
+        add("tooltip.praeteritum_futurum.redstone.any_item", "Any item");
 
         // Redstone tooltips: component outputs, statuses, and behavior descriptions
         add("tooltip.praeteritum_futurum.redstone.on", "ON (15)");
@@ -509,6 +524,170 @@ public class ModLanguageProvider extends LanguageProvider {
             "Allow the Block Manipulator to place blocks without valid support. Disabled by default.");
         add("text.autoconfig.praeteritum_futurum.option.machine.allowFloatingBlocks.tooltip",
             "Allow the Block Manipulator to place blocks without valid support; disabled by default");
+
+        add("tooltip.praeteritum_futurum.feeder_module.source_mode", "Food source: ");
+        add("module.praeteritum_futurum.feeder_module.source_mode.disabled", "Disabled");
+        add("module.praeteritum_futurum.feeder_module.source_mode.disabled.description",
+            "Do not draw food from this inventory");
+        add("module.praeteritum_futurum.feeder_module.source_mode.food", "Food input");
+        add("module.praeteritum_futurum.feeder_module.source_mode.food.description",
+            "Draw compatible food from this inventory");
+        add("module.praeteritum_futurum.feeder_module.io_mode.disabled", "Disabled");
+        add("module.praeteritum_futurum.feeder_module.io_mode.disabled.description",
+            "Ignore this I/O link");
+        add("module.praeteritum_futurum.feeder_module.io_mode.enabled", "Enabled");
+        add("module.praeteritum_futurum.feeder_module.io_mode.enabled.description",
+            "Use OUTPUT/OPEN faces as feeding points");
+        add("module.praeteritum_futurum.feeder_module.species.title", "Animal selection");
+        add("module.praeteritum_futurum.feeder_module.species.enabled_count", "%s of 6 species selected");
+        add("module.praeteritum_futurum.feeder_module.species.click_hint", "Click to configure animal selection");
+        add("module.praeteritum_futurum.feeder_module.species.enabled", "Attracted");
+        add("module.praeteritum_futurum.feeder_module.species.disabled", "Ignored");
+        add("module.praeteritum_futurum.feeder_module.species.cow", "Cow (includes Mooshrooms)");
+        add("module.praeteritum_futurum.feeder_module.species.pig", "Pig");
+        add("module.praeteritum_futurum.feeder_module.species.sheep", "Sheep");
+        add("module.praeteritum_futurum.feeder_module.species.chicken", "Chicken");
+        add("module.praeteritum_futurum.feeder_module.species.goat", "Goat");
+        add("module.praeteritum_futurum.feeder_module.species.rabbit", "Rabbit");
+        add("screen.praeteritum_futurum.feeder.species.title", "Animals");
+        add("screen.praeteritum_futurum.feeder.species.cow", "Cow");
+        add("screen.praeteritum_futurum.feeder.species.pig", "Pig");
+        add("screen.praeteritum_futurum.feeder.species.sheep", "Sheep");
+        add("screen.praeteritum_futurum.feeder.species.chicken", "Chicken");
+        add("screen.praeteritum_futurum.feeder.species.goat", "Goat");
+        add("screen.praeteritum_futurum.feeder.species.rabbit", "Rabbit");
+        add("screen.praeteritum_futurum.feeder.range", "Range: %s/%s");
+        add("screen.praeteritum_futurum.feeder.range.tooltip",
+            "Attraction range: %s blocks. Server-configured maximum: %s blocks.");
+        add("screen.praeteritum_futurum.feeder.range.hint",
+            "Click or drag the slider to adjust attraction range");
+        add("text.autoconfig.praeteritum_futurum.option.machine.feederAttractionRange",
+            "Feeder Maximum Attraction Range");
+        add("text.autoconfig.praeteritum_futurum.option.machine.feederAttractionRange.@",
+            "Maximum distance in blocks any Feeder can attract livestock. Each Feeder can use a lower range. Default: 24; range: 4-64.");
+        add("text.autoconfig.praeteritum_futurum.option.machine.feederAttractionRange.tooltip",
+            "Server maximum attraction distance for Feeder Modules; individual Feeders can be set lower; default: 24 blocks");
+        add("text.autoconfig.praeteritum_futurum.option.machine.feederPopulationLimit",
+            "Feeder Population Limit");
+        add("text.autoconfig.praeteritum_futurum.option.machine.feederPopulationLimit.@",
+            "Maximum local number of each supported species, including babies. Default: 24.");
+        add("text.autoconfig.praeteritum_futurum.option.machine.feederPopulationLimit.tooltip",
+            "Local count of each supported species, including babies; this blocks additional breeding at the limit");
+        add("text.autoconfig.praeteritum_futurum.option.machine.feederTickRate",
+            "Feeder Tick Rate");
+        add("text.autoconfig.praeteritum_futurum.option.machine.feederTickRate.@",
+            "Ticks between attraction and feeding checks. Higher values reduce server load. Default: 8; range: 1-100.");
+        add("text.autoconfig.praeteritum_futurum.option.machine.feederTickRate.tooltip",
+            "Ticks between livestock attraction and feeding checks; higher values reduce server load; default: 8 ticks");
+
+        add("module.praeteritum_futurum.grinder_module.inventory_mode.disabled", "Disabled");
+        add("module.praeteritum_futurum.grinder_module.inventory_mode.disabled.description",
+            "Do not send Grinder drops to this inventory");
+        add("module.praeteritum_futurum.grinder_module.inventory_mode.catch", "Catch");
+        add("module.praeteritum_futurum.grinder_module.inventory_mode.catch.description",
+            "Receive queued Grinder drops in machine storage");
+        add("module.praeteritum_futurum.grinder_module.io_mode.disabled", "Disabled");
+        add("module.praeteritum_futurum.grinder_module.io_mode.disabled.description", "Ignore this I/O link");
+        add("module.praeteritum_futurum.grinder_module.io_mode.enabled", "Enabled");
+        add("module.praeteritum_futurum.grinder_module.io_mode.enabled.description",
+            "Use OPEN faces as processing points");
+        add("module.praeteritum_futurum.grinder_module.status.label", "Status: %s");
+        add("module.praeteritum_futurum.grinder_module.status.ready", "Ready");
+        add("module.praeteritum_futurum.grinder_module.status.processing", "Processing a mob");
+        add("module.praeteritum_futurum.grinder_module.status.waiting_for_catch", "Waiting for a linked CATCH inventory");
+        add("module.praeteritum_futurum.grinder_module.status.output_blocked", "Output blocked; waiting for space or filter access");
+        add("module.praeteritum_futurum.grinder_module.status.no_open_face", "No enabled OPEN processing face");
+        add("module.praeteritum_futurum.grinder_module.status.redstone_paused", "Paused by redstone control");
+        add("module.praeteritum_futurum.grinder_module.status.no_targets", "No mob types selected");
+        add("module.praeteritum_futurum.grinder_module.backlog", "Queued drops: %s items");
+        add("module.praeteritum_futurum.grinder_module.hostile.enabled_count", "Hostile mobs: %s of %s selected");
+        add("module.praeteritum_futurum.grinder_module.species.title", "Target selection");
+        add("module.praeteritum_futurum.grinder_module.species.enabled_count", "Livestock: %s of %s selected");
+        add("module.praeteritum_futurum.grinder_module.species.click_hint",
+            "Click to configure livestock and hostile targets");
+        add("module.praeteritum_futurum.grinder_module.species.enabled", "Selected");
+        add("module.praeteritum_futurum.grinder_module.species.disabled", "Ignored");
+        add("module.praeteritum_futurum.grinder_module.species.cow", "Cow (includes Mooshrooms)");
+        add("module.praeteritum_futurum.grinder_module.species.pig", "Pig");
+        add("module.praeteritum_futurum.grinder_module.species.sheep", "Sheep");
+        add("module.praeteritum_futurum.grinder_module.species.chicken", "Chicken");
+        add("module.praeteritum_futurum.grinder_module.species.goat", "Goat");
+        add("module.praeteritum_futurum.grinder_module.species.rabbit", "Rabbit");
+        add("screen.praeteritum_futurum.grinder.title", "Grinder settings");
+        add("screen.praeteritum_futurum.grinder.livestock", "Livestock");
+        add("screen.praeteritum_futurum.grinder.livestock.tooltip", "Attracts selected adult livestock to the Grinder");
+        add("screen.praeteritum_futurum.grinder.livestock.selected", "Selected: %s/%s");
+        add("screen.praeteritum_futurum.grinder.select_all", "All");
+        add("screen.praeteritum_futurum.grinder.select_all.tooltip", "Select all livestock");
+        add("screen.praeteritum_futurum.grinder.select_none", "None");
+        add("screen.praeteritum_futurum.grinder.select_none.tooltip", "Clear livestock selection");
+        add("screen.praeteritum_futurum.grinder.hostile", "Hostile");
+        add("screen.praeteritum_futurum.grinder.hostile.tooltip",
+            "Processes selected mobs that reach an enabled face; they are not attracted");
+        add("screen.praeteritum_futurum.grinder.hostile.hint", "Funnel mobs to a face");
+        add("screen.praeteritum_futurum.grinder.hostile.pages", "%s/%s");
+        add("screen.praeteritum_futurum.grinder.settings", "Settings");
+        add("screen.praeteritum_futurum.grinder.settings.tooltip", "Adjust livestock range and adult reserve");
+        add("screen.praeteritum_futurum.grinder.range", "Range: %s/%s");
+        add("screen.praeteritum_futurum.grinder.range.tooltip",
+            "Attraction range: %s blocks. Server-configured maximum: %s blocks.");
+        add("screen.praeteritum_futurum.grinder.range.hint", "Click or drag the slider to adjust attraction range");
+        add("screen.praeteritum_futurum.grinder.adults_to_keep", "Adults to keep: %s per species");
+        add("screen.praeteritum_futurum.grinder.adults_to_keep.tooltip",
+            "Minimum adults of each selected livestock species to leave in range: %s");
+        add("screen.praeteritum_futurum.grinder.adults_to_keep.hint",
+            "Babies and hostile mobs are not counted");
+        add("screen.praeteritum_futurum.grinder.species.cow", "Cow");
+        add("screen.praeteritum_futurum.grinder.species.pig", "Pig");
+        add("screen.praeteritum_futurum.grinder.species.sheep", "Sheep");
+        add("screen.praeteritum_futurum.grinder.species.chicken", "Chicken");
+        add("screen.praeteritum_futurum.grinder.species.goat", "Goat");
+        add("screen.praeteritum_futurum.grinder.species.rabbit", "Rabbit");
+        add("screen.praeteritum_futurum.grinder.hostile.zombie", "Zombie");
+        add("screen.praeteritum_futurum.grinder.hostile.husk", "Husk");
+        add("screen.praeteritum_futurum.grinder.hostile.drowned", "Drowned");
+        add("screen.praeteritum_futurum.grinder.hostile.zombie_villager", "Zombie Villager");
+        add("screen.praeteritum_futurum.grinder.hostile.skeleton", "Skeleton");
+        add("screen.praeteritum_futurum.grinder.hostile.stray", "Stray");
+        add("screen.praeteritum_futurum.grinder.hostile.wither_skeleton", "Wither Skeleton");
+        add("screen.praeteritum_futurum.grinder.hostile.creeper", "Creeper");
+        add("screen.praeteritum_futurum.grinder.hostile.spider", "Spider");
+        add("screen.praeteritum_futurum.grinder.hostile.cave_spider", "Cave Spider");
+        add("screen.praeteritum_futurum.grinder.hostile.enderman", "Enderman");
+        add("screen.praeteritum_futurum.grinder.hostile.witch", "Witch");
+        add("screen.praeteritum_futurum.grinder.hostile.slime", "Slime");
+        add("screen.praeteritum_futurum.grinder.hostile.magma_cube", "Magma Cube");
+        add("screen.praeteritum_futurum.grinder.hostile.blaze", "Blaze");
+        add("screen.praeteritum_futurum.grinder.hostile.pillager", "Pillager");
+        add("screen.praeteritum_futurum.grinder.hostile.piglin_brute", "Piglin Brute");
+        add("screen.praeteritum_futurum.grinder.hostile.vindicator", "Vindicator");
+        add("screen.praeteritum_futurum.grinder.hostile.evoker", "Evoker");
+        add("screen.praeteritum_futurum.grinder.hostile.vex", "Vex");
+        add("screen.praeteritum_futurum.grinder.hostile.ravager", "Ravager");
+        add("screen.praeteritum_futurum.grinder.hostile.phantom", "Phantom");
+        add("screen.praeteritum_futurum.grinder.hostile.silverfish", "Silverfish");
+        add("screen.praeteritum_futurum.grinder.hostile.endermite", "Endermite");
+        add("screen.praeteritum_futurum.grinder.hostile.shulker", "Shulker");
+        add("screen.praeteritum_futurum.grinder.hostile.ghast", "Ghast");
+        add("screen.praeteritum_futurum.grinder.hostile.guardian", "Guardian");
+        add("screen.praeteritum_futurum.grinder.hostile.elder_guardian", "Elder Guardian");
+        add("screen.praeteritum_futurum.grinder.hostile.hoglin", "Hoglin");
+        add("screen.praeteritum_futurum.grinder.hostile.zoglin", "Zoglin");
+        add("screen.praeteritum_futurum.grinder.hostile.bogged", "Bogged");
+        add("screen.praeteritum_futurum.grinder.hostile.breeze", "Breeze");
+        add("screen.praeteritum_futurum.grinder.hostile.warden", "Warden");
+        add("text.autoconfig.praeteritum_futurum.option.machine.grinderAttractionRange",
+            "Grinder Maximum Attraction Range");
+        add("text.autoconfig.praeteritum_futurum.option.machine.grinderAttractionRange.@",
+            "Maximum distance in blocks any Grinder can attract livestock. Each Grinder can use a lower range. Default: 24; range: 4-64.");
+        add("text.autoconfig.praeteritum_futurum.option.machine.grinderAttractionRange.tooltip",
+            "Server maximum attraction distance for Grinder Modules; individual Grinders can be set lower; default: 24 blocks");
+        add("text.autoconfig.praeteritum_futurum.option.machine.grinderTickRate", "Grinder Tick Rate");
+        add("text.autoconfig.praeteritum_futurum.option.machine.grinderTickRate.@",
+            "Ticks between Grinder attraction, processing, and output checks. Higher values reduce server load. Default: 20; range: 1-100.");
+        add("text.autoconfig.praeteritum_futurum.option.machine.grinderTickRate.tooltip",
+            "Ticks between Grinder attraction, processing, and output checks; higher values reduce server load; default: 20 ticks");
+
 
         // World generation settings: Ruined Outpost frequency
         add("text.autoconfig.praeteritum_futurum.option.worldgen.ruinedOutpostSpawnRate", "Ruined Outpost Spawn Rate");

@@ -58,6 +58,8 @@ Modules that manage item flow, filtering, and storage.
 | **I/O Module** | Transfers items to and from nearby block or entity inventories, and exchanges world redstone signals | INPUT, OUTPUT, OPEN, DISABLED |
 | **Filter Module** | Whitelist or blacklist item types; item components and block-entity data are ignored | Configured in its screen |
 | **Ejection Module** | Eject items with vanilla dispenser behavior or direct drops, with an optional catch slot | DISPENSE, DROP, CATCH |
+| **Feeder Module** | Attract selected common livestock, feed babies to grow, and feed adults to breed | Center-button species and range settings; inline Inventory food and I/O links; local herd limit in Machine config |
+| **Grinder Module** | Attract selected adult livestock to configured `OPEN` faces or process selected hostile mobs funnelled to those faces; queue item drops for collection | Center-button target and livestock-range settings; inline I/O processing points and Inventory `CATCH` link |
 | **Block Manipulator** | Place blocks from configured inventories and break blocks through a selected I/O Module | PLACE, BREAK (inventory links) |
 
 ### I/O Module modes
@@ -85,6 +87,28 @@ Items without an active registered behavior, including `NOOP` behaviors, are dro
 
 Adjacent Filter Modules can restrict items taken from a source inventory or accepted by a `CATCH` inventory. A filter beside the Ejection Module or its selected I/O Module applies to all of its routes. Rejected items stay in their source inventory or remain as world drops.
 
+### Feeder Module
+
+Connect the module to adjacent Inventory and I/O Modules. Configure the I/O Module's physical faces to `OUTPUT` or `OPEN`; eligible animals in range are attracted to a clear configured face and only fed when they arrive. Food selection uses the animal's vanilla food rules. The initial supported species are cows (including Mooshrooms), pigs, sheep, chickens, goats, and rabbits; none are selected by default.
+
+Click the Feeder module to open its inline configuration overlay. Click the center button to open its settings panel, where each animal can be toggled independently and the attraction range adjusted. No species are selected by default, so select the animals this Feeder should manage. The `U`, `D`, `L`, and `R` controls adapt to the adjacent module: Inventory links toggle between disabled and food input, while I/O links toggle between disabled and enabled. Both start disabled. Enabling an I/O link lets the Feeder use that I/O Module's `OUTPUT` and `OPEN` faces; disabling it ignores those faces. The Machine config attraction range is the server-wide maximum; individual Feeders can be set lower. The local per-species population limit is still configured globally.
+
+The module attracts one animal at a time. Adults are fed only when vanilla breeding can start; babies can also be fed with their compatible food to accelerate growth. Food is consumed only when the vanilla interaction starts breeding or advances a baby's age. The configured local population limit counts babies and adults of each species inside that Feeder's attraction range and blocks additional breeding at the limit, but does not prevent feeding existing babies to grow. It does not prevent independent reproduction such as chickens hatching dispensed eggs, and it does not cull an oversized herd. The server maximum attraction range, population limit, and processing interval are in the Machine section of the mod config. The Feeder also supports shared `IGNORE`, `HIGH`, and `LOW` redstone control; when paused it stops feeding and cancels its own selected-animal attraction paths.
+
+See [[Mob-Farm-Automation]] for shared setup, range behavior, and troubleshooting for the Feeder and Grinder.
+
+### Grinder Module
+
+Connect the Grinder to an Inventory Module and an I/O Module. Set the Inventory link to `CATCH`, then set the I/O Module's physical faces to `OPEN` and enable that I/O link on the Grinder. `OUTPUT` faces are not processing points for the Grinder. In the center panel, choose **Livestock** to attract selected adult cows (including Mooshrooms), pigs, sheep, chickens, goats, or rabbits to a clear configured face; only adult livestock is processed.
+
+Choose **Hostile** to select from the supported vanilla hostile mobs. No livestock or hostile targets are selected by default, so configure at least one target before expecting the Grinder to operate. The Grinder does not attract hostile targets: use a mob farm or another method to funnel selected types to an enabled processing face. Only the exact mob types selected in the panel are processed; players, the Ender Dragon, the Wither, neutral mobs, and other unselected entities are ignored.
+
+The **Settings** tab contains a per-Grinder livestock-range slider and an **Adults to keep** slider. The range is bounded by the server maximum and applies only to livestock. The adult reserve defaults to 2 per selected species, can be set from 0 to 64, and counts only adults of that species inside this Grinder's range. At or below the reserve, that species is neither attracted nor processed; babies are not counted or processed. Set the reserve to 0 to disable it. Hostile mobs are not affected by this setting.
+
+The Grinder stores the processed mob's vanilla item drops in its persistent catch buffer, then moves them into the configured `CATCH` Inventory Module slot. If that slot is full, drops remain buffered and the Grinder waits before processing another mob. Filters beside the Grinder or its catch inventory can block an item from entering machine storage; blocked items remain queued until the filter or route changes. Hover the center button to see the operational status and total queued item count; the small status light and backlog bar also show whether it is running or blocked. Experience orbs are dropped into the world and are not collected by the Grinder. The Grinder supports shared `IGNORE`, `HIGH`, and `LOW` redstone control: a paused Grinder does not process new mobs, but it continues transferring buffered drops and stops its own selected-adult attraction paths. The reserve is local to each Grinder and does not coordinate machines with overlapping ranges; separate pens remain useful when you want guaranteed separation between breeding and harvest populations.
+
+See [[Mob-Farm-Automation]] for the Grinder's target lists, setup, backlog behavior, and troubleshooting.
+
 ### Machine overview indicators
 
 These markers show configured connections, not live transfers or operations. Their styles and exact meanings depend on the connected modules:
@@ -98,7 +122,7 @@ The Block Manipulator places blocks from adjacent Inventory Modules and breaks w
 
 ## Redstone Module
 
-The Redstone Module has a 9-by-6 circuit grid with vanilla-inspired components, timed behavior, and connections to the world through I/O Modules. To configure components, hold the rebindable **Configure Redstone Component** key (Left Alt by default) while clicking, or click the status-light button in the upper-right of the title row to keep Config Mode on. The Block Detector is experimental. See [[Redstone]] for component behavior, controls, signal routing, and known limits.
+The Redstone Module has a 9-by-6 circuit grid with vanilla-inspired components, timed behavior, and connections to the world through I/O Modules. To configure components, hold the rebindable **Configure Redstone Component** key (Left Alt by default) while clicking, or click the status-light button in the upper-right of the title row to keep Config Mode on. The Block Detector and Entity Detector are experimental. See [[Redstone]] for component behavior, controls, signal routing, and known limits.
 
 ## Redstone Control
 
@@ -109,7 +133,7 @@ The redstone control button in a supported module's configuration overlay sets w
 - **LOW** - Run while the strongest eligible signal is 0.
 - **PULSE** - An off-to-on signal edge triggers or queues one module-specific work pass. Holding the signal high does not trigger another pass; queueing and retry behavior depend on the module.
 
-Available redstone control modes depend on the module. A paused processing module keeps its progress and items. Separate I/O transfers may continue.
+Available redstone control modes depend on the module. A paused processing module keeps its progress and items. Separate I/O transfers may continue. Feeder control pauses feeding and attraction; Grinder control pauses new mob processing while allowing its queued drops to keep draining.
 
 The control signal is the strongest of the world inputs from I/O faces set to `INPUT` or `OPEN` and the facing-edge output from any Redstone Module directly beside the module. You do not need a Redstone Module for simple world-signal control. Only modules that support redstone control show this button.
 

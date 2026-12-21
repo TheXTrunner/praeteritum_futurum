@@ -3,6 +3,7 @@ package com.thextrunner.praeteritum_futurum.screen;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.math.Axis;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
+import com.thextrunner.praeteritum_futurum.client.GhostItemRenderer;
 import com.thextrunner.praeteritum_futurum.client.RedstoneKeyMappings;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
@@ -10,6 +11,7 @@ import com.thextrunner.praeteritum_futurum.redstone.RedstoneCircuit;
 import com.thextrunner.praeteritum_futurum.redstone.RedstoneCircuitState;
 import com.thextrunner.praeteritum_futurum.redstone.RedstoneComponent;
 import com.thextrunner.praeteritum_futurum.item.custom.BaseModuleItem;
+import com.thextrunner.praeteritum_futurum.item.custom.InventoryModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.IoModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.RedstoneModuleItem;
 import com.thextrunner.praeteritum_futurum.network.ServerboundRedstoneConfigPacket;
@@ -29,6 +31,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.SpawnEggItem;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.NotNull;
 
@@ -59,8 +62,8 @@ import java.util.List;
  * This screen reads from that state for rendering overlays and tooltips.
  * If no server state has been received yet (first frame), the grid shows nothing.
  * <p>
- * Extends GenericModuleConfigScreen to inherit the standard back button,
- * filter mode toggle, and background rendering. Uses a double-chest layout for the 54-slot (9×6) grid.
+ * Extends GenericModuleConfigScreen to inherit the standard back button and background rendering.
+ * Uses a double-chest layout for the 54-slot (9×6) grid.
  * <p>
  * Visual indicators include:
  * <ul>
@@ -73,7 +76,7 @@ import java.util.List;
  * Third-party modules can similarly extend GenericModuleConfigScreen
  * to add their own custom UI overlays.
  */
-public class RedstoneConfigScreen extends GenericModuleConfigScreen {
+public class RedstoneConfigScreen extends GenericModuleConfigScreen<RedstoneConfigMenu> {
 
     // Vanilla double chest texture (176x166) — used for 54-slot inventories
     private static final ResourceLocation DOUBLE_CHEST_GUI_TEXTURE =
@@ -102,6 +105,9 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen {
     private static final ResourceLocation OVERLAY_LEVER_ON_STANDING = ResourceLocation.fromNamespaceAndPath(PraeteritumFuturumMod.MODID, "textures/gui/redstone/lever_on_standing.png");
     private static final ResourceLocation OVERLAY_LEVER_OFF_STANDING = ResourceLocation.fromNamespaceAndPath(PraeteritumFuturumMod.MODID, "textures/gui/redstone/lever_off_standing.png");
     private static final ResourceLocation OVERLAY_REPEATER_LOCK_BAR = ResourceLocation.fromNamespaceAndPath(PraeteritumFuturumMod.MODID, "textures/gui/redstone/repeater_lock_bar.png");
+    private static final ResourceLocation OVERLAY_BLOCK_DETECTOR = ResourceLocation.fromNamespaceAndPath(PraeteritumFuturumMod.MODID, "textures/gui/redstone/block_detector.png");
+    private static final ResourceLocation OVERLAY_ITEM_DETECTOR = ResourceLocation.fromNamespaceAndPath(PraeteritumFuturumMod.MODID, "textures/gui/redstone/item_detector.png");
+    private static final ResourceLocation OVERLAY_ENTITY_DETECTOR = ResourceLocation.fromNamespaceAndPath(PraeteritumFuturumMod.MODID, "textures/gui/redstone/entity_detector.png");
 
     /** Circuit state synced from the server. Null until the first packet arrives. */
     private RedstoneCircuitState serverCircuitState;
@@ -119,7 +125,7 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen {
     private static final int SIGNAL_SOURCE_EDITOR_WIDTH = 72;
     private static final int SIGNAL_SOURCE_EDITOR_HEIGHT = 18;
 
-    public RedstoneConfigScreen(GenericModuleConfigMenu menu, Inventory playerInventory, Component title) {
+    public RedstoneConfigScreen(RedstoneConfigMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title);
         // Shulker box layout: 176x166 for the grid area, inventory below
         this.imageHeight = 222;
@@ -145,7 +151,7 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen {
      * a component configuration action, leaving other clicks as normal inventory actions.
      * - Left-click (button 0): Toggle lever/comparator mode, cycle repeater delay, press button
      * - Right-click (button 1): Rotate components, torches, cycle lever attachment
-     * - Block Detector: Left-click sets or clears its target; right-click switches sensing side
+     * - Detectors: Left-click sets or clears the target; right-click switches sensing side
      */
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
@@ -176,25 +182,49 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen {
                     if (state != null) {
                         RedstoneComponent component = state.getComponent(slotIndex);
                         if (component != null) {
-                            if (component == RedstoneComponent.BLOCK_DETECTOR) {
-                                if (button == 1 && getBlockDetectorLinkedIoEdges(slotIndex).size() > 1) {
+                            if (component == RedstoneComponent.BLOCK_DETECTOR ||
+                                    component == RedstoneComponent.ITEM_DETECTOR ||
+                                    component == RedstoneComponent.ENTITY_DETECTOR) {
+                                boolean itemDetector = component == RedstoneComponent.ITEM_DETECTOR;
+                                boolean blockDetector = component == RedstoneComponent.BLOCK_DETECTOR;
+                                boolean entityDetector = component == RedstoneComponent.ENTITY_DETECTOR;
+                                int targetAction = itemDetector
+                                        ? ServerboundRedstoneConfigPacket.ACTION_SET_ITEM_DETECTOR_TARGET
+                                        : entityDetector
+                                                ? ServerboundRedstoneConfigPacket.ACTION_SET_ENTITY_DETECTOR_TARGET
+                                                : ServerboundRedstoneConfigPacket.ACTION_SET_BLOCK_DETECTOR_TARGET;
+                                List<Direction> linkedEdges = getDetectorLinkedEdges(slotIndex);
+                                if (button == 1 && linkedEdges.size() > 1) {
                                     PacketDistributor.sendToServer(new ServerboundRedstoneConfigPacket(
                                             menu.getSlotIndexInMachine(), slotIndex,
                                             ServerboundRedstoneConfigPacket.ACTION_CYCLE_BLOCK_DETECTOR_SENSING_SIDE,
                                             menu.getBlockPos()));
                                     return true;
-                                } else if (button == 0 && menu.getCarried().getItem() instanceof BlockItem blockItem) {
+                                } else if (button == 0 && blockDetector &&
+                                        menu.getCarried().getItem() instanceof BlockItem blockItem) {
                                     String targetId = BuiltInRegistries.BLOCK.getKey(blockItem.getBlock()).toString();
                                     PacketDistributor.sendToServer(new ServerboundRedstoneConfigPacket(
                                             menu.getSlotIndexInMachine(), slotIndex,
-                                            ServerboundRedstoneConfigPacket.ACTION_SET_BLOCK_DETECTOR_TARGET,
-                                            -1, targetId, menu.getBlockPos()));
+                                            targetAction, -1, targetId, menu.getBlockPos()));
+                                    return true;
+                                } else if (button == 0 && itemDetector && !menu.getCarried().isEmpty()) {
+                                    String targetId = BuiltInRegistries.ITEM.getKey(menu.getCarried().getItem()).toString();
+                                    PacketDistributor.sendToServer(new ServerboundRedstoneConfigPacket(
+                                            menu.getSlotIndexInMachine(), slotIndex,
+                                            targetAction, -1, targetId, menu.getBlockPos()));
+                                    return true;
+                                } else if (button == 0 && entityDetector &&
+                                        menu.getCarried().getItem() instanceof SpawnEggItem spawnEgg) {
+                                    String targetId = BuiltInRegistries.ENTITY_TYPE.getKey(
+                                            spawnEgg.getType(menu.getCarried())).toString();
+                                    PacketDistributor.sendToServer(new ServerboundRedstoneConfigPacket(
+                                            menu.getSlotIndexInMachine(), slotIndex,
+                                            targetAction, -1, "", targetId, menu.getBlockPos()));
                                     return true;
                                 } else if (button == 0 && menu.getCarried().isEmpty()) {
                                     PacketDistributor.sendToServer(new ServerboundRedstoneConfigPacket(
                                             menu.getSlotIndexInMachine(), slotIndex,
-                                            ServerboundRedstoneConfigPacket.ACTION_SET_BLOCK_DETECTOR_TARGET,
-                                            -1, "", menu.getBlockPos()));
+                                            targetAction, -1, "", menu.getBlockPos()));
                                     return true;
                                 }
                                 if (this.configMode) return true;
@@ -555,8 +585,9 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen {
             renderSignalSourceOverlay(guiGraphics, x, y, state.getSignalSourceStrength(slotIndex));
             return;
         }
-        if (component == RedstoneComponent.BLOCK_DETECTOR) {
-            renderBlockDetectorOverlay(guiGraphics, x, y, slotIndex, state);
+        if (component == RedstoneComponent.BLOCK_DETECTOR || component == RedstoneComponent.ITEM_DETECTOR ||
+                component == RedstoneComponent.ENTITY_DETECTOR) {
+            renderDetectorOverlay(guiGraphics, x, y, slotIndex, component, state);
             return;
         }
 
@@ -669,6 +700,7 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen {
             guiGraphics.pose().popPose();
             RenderSystem.disableBlend();
         }
+
     }
 
     /** Draws a narrow crop from the bottom of the placed button's vanilla material texture. */
@@ -848,32 +880,81 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen {
         guiGraphics.drawCenteredString(font, Integer.toString(strength), x + 8, y + 4, 0xFFFFFFFF);
     }
 
-    private void renderBlockDetectorOverlay(GuiGraphics guiGraphics, int x, int y, int slotIndex,
-                                            RedstoneCircuitState state) {
-        String targetId = state.getBlockDetectorTarget(slotIndex);
+    private void renderDetectorOverlay(GuiGraphics guiGraphics, int x, int y, int slotIndex,
+                                       RedstoneComponent component, RedstoneCircuitState state) {
+        boolean itemDetector = component == RedstoneComponent.ITEM_DETECTOR;
+        boolean entityDetector = component == RedstoneComponent.ENTITY_DETECTOR;
+        String targetId = itemDetector ? state.getItemDetectorTarget(slotIndex)
+                : entityDetector ? state.getEntityDetectorTarget(slotIndex) : state.getBlockDetectorTarget(slotIndex);
         ResourceLocation id = ResourceLocation.tryParse(targetId);
-        var target = id == null ? null : BuiltInRegistries.BLOCK.getOptional(id).orElse(null);
-        if (target != null && target.asItem() instanceof BlockItem) {
-            guiGraphics.renderItem(new ItemStack(target.asItem()), x, y);
+        boolean hasConfiguredTarget = false;
+        if (itemDetector) {
+            var target = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
+            if (target != null) {
+                GhostItemRenderer.renderItem(guiGraphics, new ItemStack(target), x, y);
+                hasConfiguredTarget = true;
+            } else {
+                guiGraphics.blit(OVERLAY_ITEM_DETECTOR, x, y, 0, 0, 16, 16, 16, 16);
+            }
+        } else if (entityDetector) {
+            var target = id == null ? null : BuiltInRegistries.ENTITY_TYPE.getOptional(id).orElse(null);
+            var spawnEgg = target == null ? null : SpawnEggItem.byId(target);
+            if (spawnEgg != null) {
+                GhostItemRenderer.renderItem(guiGraphics, new ItemStack(spawnEgg), x, y);
+                hasConfiguredTarget = true;
+            } else {
+                guiGraphics.blit(OVERLAY_ENTITY_DETECTOR, x, y, 0, 0, 16, 16, 16, 16);
+            }
         } else {
-            guiGraphics.drawString(this.font, "?", x + 5, y + 4, 0xFFFFFFFF, false);
+            var target = id == null ? null : BuiltInRegistries.BLOCK.getOptional(id).orElse(null);
+            if (target != null && target.asItem() instanceof BlockItem) {
+                GhostItemRenderer.renderItem(guiGraphics, new ItemStack(target.asItem()), x, y);
+                hasConfiguredTarget = true;
+            } else {
+                guiGraphics.blit(OVERLAY_BLOCK_DETECTOR, x, y, 0, 0, 16, 16, 16, 16);
+            }
         }
 
         guiGraphics.pose().pushPose();
         guiGraphics.pose().translate(0, 0, 200);
+        if (hasConfiguredTarget) {
+            renderDetectorTargetFrame(guiGraphics, x, y);
+        }
         guiGraphics.fill(x + 12, y + 2, x + 15, y + 5,
-                state.isBlockDetectorPowered(slotIndex) ? 0xFF55FF55 : 0xFF555555);
+                (itemDetector ? state.isItemDetectorPowered(slotIndex)
+                        : entityDetector ? state.isEntityDetectorPowered(slotIndex)
+                        : state.isBlockDetectorPowered(slotIndex))
+                        ? 0xFF55FF55 : 0xFF555555);
         guiGraphics.pose().popPose();
     }
 
-    private List<Direction> getBlockDetectorLinkedIoEdges(int detectorSlot) {
+    private void renderDetectorTargetFrame(GuiGraphics guiGraphics, int x, int y) {
+        int color = 0xFFB0B0B0;
+        guiGraphics.fill(x, y, x + 4, y + 1, color);
+        guiGraphics.fill(x, y, x + 1, y + 4, color);
+        guiGraphics.fill(x + 12, y, x + 16, y + 1, color);
+        guiGraphics.fill(x + 15, y, x + 16, y + 4, color);
+        guiGraphics.fill(x, y + 15, x + 4, y + 16, color);
+        guiGraphics.fill(x, y + 12, x + 1, y + 16, color);
+        guiGraphics.fill(x + 12, y + 15, x + 16, y + 16, color);
+        guiGraphics.fill(x + 15, y + 12, x + 16, y + 16, color);
+    }
+
+    private List<Direction> getDetectorLinkedEdges(int detectorSlot) {
         if (minecraft == null || minecraft.level == null ||
                 !(minecraft.level.getBlockEntity(menu.getBlockPos()) instanceof MachineFrameworkBlockEntity machine)) {
             return List.of();
         }
 
+        RedstoneCircuitState state = getCircuitState();
+        RedstoneComponent component = state == null ? null : state.getComponent(detectorSlot);
+        boolean blockDetector = component == RedstoneComponent.BLOCK_DETECTOR;
+        boolean itemDetector = component == RedstoneComponent.ITEM_DETECTOR;
+        boolean entityDetector = component == RedstoneComponent.ENTITY_DETECTOR;
+        if (!blockDetector && !itemDetector && !entityDetector) return List.of();
+
         List<Direction> linkedEdges = new ArrayList<>(2);
-        for (Direction circuitEdge : RedstoneCircuit.getBlockDetectorBoundaryDirections(detectorSlot)) {
+        for (Direction circuitEdge : RedstoneCircuit.getBoundaryDirections(detectorSlot)) {
             GridDirection gridDirection = switch (circuitEdge) {
                 case NORTH -> GridDirection.UP;
                 case EAST -> GridDirection.RIGHT;
@@ -883,8 +964,11 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen {
             };
             if (gridDirection == null) continue;
             int adjacentSlot = BaseModuleItem.getAdjacentSlotIndex(menu.getSlotIndexInMachine(), gridDirection);
-            if (adjacentSlot >= 0 &&
-                    machine.getModuleHandler().getStackInSlot(adjacentSlot).getItem() instanceof IoModuleItem) {
+            if (adjacentSlot < 0) continue;
+            ItemStack adjacentModule = machine.getModuleHandler().getStackInSlot(adjacentSlot);
+            if ((blockDetector && adjacentModule.getItem() instanceof IoModuleItem) ||
+                    (itemDetector && adjacentModule.getItem() instanceof InventoryModuleItem) ||
+                    (entityDetector && adjacentModule.getItem() instanceof IoModuleItem)) {
                 linkedEdges.add(circuitEdge);
             }
         }
@@ -1038,19 +1122,41 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen {
                         tooltipLines.add(redstoneTooltip("configured_output", configuredStrength)
                                 .withStyle(configuredStrength > 0 ? ChatFormatting.AQUA : ChatFormatting.WHITE));
                         tooltipLines.add(redstoneTooltip("signal_source_config_hint").withStyle(ChatFormatting.DARK_GRAY));
-                    } else if (component == RedstoneComponent.BLOCK_DETECTOR) {
-                        String targetId = state.getBlockDetectorTarget(slotIndex);
+                    } else if (component == RedstoneComponent.BLOCK_DETECTOR ||
+                            component == RedstoneComponent.ITEM_DETECTOR ||
+                            component == RedstoneComponent.ENTITY_DETECTOR) {
+                        boolean itemDetector = component == RedstoneComponent.ITEM_DETECTOR;
+                        boolean blockDetector = component == RedstoneComponent.BLOCK_DETECTOR;
+                        boolean entityDetector = component == RedstoneComponent.ENTITY_DETECTOR;
+                        String targetId = itemDetector ? state.getItemDetectorTarget(slotIndex)
+                                : entityDetector ? state.getEntityDetectorTarget(slotIndex)
+                                : state.getBlockDetectorTarget(slotIndex);
                         ResourceLocation id = ResourceLocation.tryParse(targetId);
-                        var target = id == null ? null : BuiltInRegistries.BLOCK.getOptional(id).orElse(null);
-                        tooltipLines.add(redstoneTooltip("target", target == null
-                                ? redstoneTooltip("not_set") : target.getName()).withStyle(ChatFormatting.GRAY));
-                        List<Direction> linkedIoEdges = getBlockDetectorLinkedIoEdges(slotIndex);
+                        Component targetName;
+                        if (targetId.isEmpty() && blockDetector) {
+                            targetName = redstoneTooltip("any_non_air");
+                        } else if (itemDetector) {
+                            var target = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
+                            targetName = target == null ? redstoneTooltip("any_item") : new ItemStack(target).getHoverName();
+                        } else if (entityDetector) {
+                            var target = id == null ? null : BuiltInRegistries.ENTITY_TYPE.getOptional(id).orElse(null);
+                            var spawnEgg = target == null ? null : SpawnEggItem.byId(target);
+                            targetName = targetId.isEmpty() ? redstoneTooltip("any_living_entity")
+                                    : spawnEgg == null ? redstoneTooltip("not_set")
+                                    : new ItemStack(spawnEgg).getHoverName();
+                        } else {
+                            var target = id == null ? null : BuiltInRegistries.BLOCK.getOptional(id).orElse(null);
+                            targetName = target == null ? redstoneTooltip("not_set") : target.getName();
+                        }
+                        tooltipLines.add(redstoneTooltip("target", targetName).withStyle(ChatFormatting.GRAY));
+                        List<Direction> linkedEdges = getDetectorLinkedEdges(slotIndex);
                         int sensingSide = state.getBlockDetectorSensingSide(slotIndex);
-                        if (linkedIoEdges.isEmpty()) {
-                            tooltipLines.add(redstoneTooltip("sensing_no_io").withStyle(ChatFormatting.DARK_GRAY));
-                        } else if (linkedIoEdges.size() == 1) {
+                        if (linkedEdges.isEmpty()) {
+                            tooltipLines.add(redstoneTooltip(itemDetector ? "sensing_no_inventory" : "sensing_no_io")
+                                    .withStyle(ChatFormatting.DARK_GRAY));
+                        } else if (linkedEdges.size() == 1) {
                             tooltipLines.add(redstoneTooltip("sensing_automatic",
-                                    getDirectionName(RedstoneCircuit.getBlockDetectorSideIndex(linkedIoEdges.getFirst())))
+                                    getDirectionName(RedstoneCircuit.getBlockDetectorSideIndex(linkedEdges.getFirst())))
                                     .withStyle(ChatFormatting.GRAY));
                         } else if (sensingSide == RedstoneCircuit.BLOCK_DETECTOR_SIDE_LEGACY_AUTO) {
                             tooltipLines.add(redstoneTooltip("sensing_either").withStyle(ChatFormatting.GOLD));
@@ -1058,24 +1164,30 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen {
                             tooltipLines.add(redstoneTooltip("sensing_choose").withStyle(ChatFormatting.YELLOW));
                         } else if (sensingSide >= 0) {
                             Direction selectedDirection = RedstoneCircuit.getBlockDetectorSideDirection(sensingSide);
-                            boolean connected = linkedIoEdges.contains(selectedDirection);
+                            boolean connected = linkedEdges.contains(selectedDirection);
                             tooltipLines.add(redstoneTooltip(connected ? "sensing_side" : "sensing_disconnected",
                                     getDirectionName(sensingSide))
                                     .withStyle(connected ? ChatFormatting.GRAY : ChatFormatting.YELLOW));
                         } else {
-                            List<Direction> boundaryDirections = RedstoneCircuit.getBlockDetectorBoundaryDirections(slotIndex);
+                            List<Direction> boundaryDirections = RedstoneCircuit.getBoundaryDirections(slotIndex);
                             if (!boundaryDirections.isEmpty()) {
                                 tooltipLines.add(redstoneTooltip("sensing_automatic",
                                         getDirectionName(RedstoneCircuit.getBlockDetectorSideIndex(boundaryDirections.getFirst())))
                                         .withStyle(ChatFormatting.GRAY));
                             }
                         }
-                        boolean matched = state.isBlockDetectorPowered(slotIndex);
+                        boolean matched = itemDetector ? state.isItemDetectorPowered(slotIndex)
+                                : entityDetector ? state.isEntityDetectorPowered(slotIndex)
+                                : state.isBlockDetectorPowered(slotIndex);
                         tooltipLines.add(redstoneTooltip("match", redstoneTooltip(matched ? "yes" : "no"))
                                 .withStyle(matched ? ChatFormatting.GREEN : ChatFormatting.DARK_GRAY));
-                        tooltipLines.add(redstoneTooltip("block_detector_config_hint").withStyle(ChatFormatting.DARK_GRAY));
-                        if (linkedIoEdges.size() > 1) {
-                            tooltipLines.add(redstoneTooltip("block_detector_switch_hint")
+                        tooltipLines.add(redstoneTooltip(itemDetector ? "item_detector_config_hint"
+                                        : entityDetector ? "entity_detector_config_hint" : "block_detector_config_hint")
+                                .withStyle(ChatFormatting.DARK_GRAY));
+                        if (linkedEdges.size() > 1) {
+                            tooltipLines.add(redstoneTooltip(itemDetector ? "item_detector_switch_hint"
+                                            : entityDetector ? "entity_detector_switch_hint"
+                                            : "block_detector_switch_hint")
                                     .withStyle(ChatFormatting.DARK_GRAY));
                         }
                     }
@@ -1185,6 +1297,8 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen {
             case OBSERVER -> ChatFormatting.DARK_RED;
             case SIGNAL_SOURCE -> ChatFormatting.AQUA;
             case BLOCK_DETECTOR -> ChatFormatting.GREEN;
+            case ITEM_DETECTOR -> ChatFormatting.GREEN;
+            case ENTITY_DETECTOR -> ChatFormatting.LIGHT_PURPLE;
             case REDSTONE_BLOCK -> ChatFormatting.DARK_RED;
             case WALL -> ChatFormatting.GRAY;
         };

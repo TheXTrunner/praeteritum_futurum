@@ -101,6 +101,9 @@ public class RedstoneCircuit {
     /** Strong power received by each slot on the previous propagation pass. */
     private final int[] previousStrongPower = new int[GRID_SIZE];
 
+    /** Transient analog outputs read from adjacent modules by comparator rear inputs. */
+    private final int[] moduleComparatorInputSignals = new int[GRID_SIZE];
+
     /** Per-position weak or strong signal strengths this circuit outputs into neighboring modules' border walls. */
     private int[][] boundaryWallOutputs = createBoundarySignalMatrix();
 
@@ -227,7 +230,8 @@ public class RedstoneCircuit {
         if (neighbor == null || neighbor.type == null) return false;
 
         return switch (neighbor.type) {
-            case WIRE, REDSTONE_BLOCK, TORCH, LEVER, BUTTON, COMPARATOR, SIGNAL_SOURCE, BLOCK_DETECTOR -> true;
+            case WIRE, REDSTONE_BLOCK, TORCH, LEVER, BUTTON, COMPARATOR, SIGNAL_SOURCE,
+                    BLOCK_DETECTOR, ITEM_DETECTOR, ENTITY_DETECTOR -> true;
             case OBSERVER -> getFacingDirection(neighbor.rotation) == direction;
             case REPEATER -> {
                 Direction facing = getFacingDirection(neighbor.rotation);
@@ -335,11 +339,42 @@ public class RedstoneCircuit {
         data.blockDetectorTarget = blockId == null ? "" : blockId;
     }
 
+    /** Sets the target item registry ID for an ITEM_DETECTOR component. */
+    public void setItemDetectorTarget(int slotIndex, String itemId) {
+        if (slotIndex < 0 || slotIndex >= GRID_SIZE) return;
+        RedstoneSlotData data = slots[slotIndex];
+        if (data == null || data.type != RedstoneComponent.ITEM_DETECTOR) return;
+        data.itemDetectorTarget = itemId == null ? "" : itemId;
+    }
+
+    /** Sets the target entity type for an ENTITY_DETECTOR component. */
+    public void setEntityDetectorTarget(int slotIndex, String entityTypeId) {
+        if (slotIndex < 0 || slotIndex >= GRID_SIZE) return;
+        RedstoneSlotData data = slots[slotIndex];
+        if (data == null || data.type != RedstoneComponent.ENTITY_DETECTOR) return;
+        data.entityDetectorTarget = entityTypeId == null ? "" : entityTypeId;
+    }
+
+    /** Supplies a transient adjacent-module signal for a comparator's rear input. */
+    public void setModuleComparatorInputSignal(int slotIndex, int signal) {
+        if (slotIndex < 0 || slotIndex >= GRID_SIZE) return;
+        RedstoneSlotData data = slots[slotIndex];
+        if (data == null || data.type != RedstoneComponent.COMPARATOR) return;
+        moduleComparatorInputSignals[slotIndex] = Math.clamp(signal, 0, 15);
+    }
+
+    /** Clears transient adjacent-module comparator inputs before refreshing them. */
+    public void clearModuleComparatorInputSignals() {
+        java.util.Arrays.fill(moduleComparatorInputSignals, 0);
+    }
+
+
+
     /** Sets the detector's selected grid edge, or leaves it unselected with {@link #BLOCK_DETECTOR_SIDE_UNSELECTED}. */
     public void setBlockDetectorSensingSide(int slotIndex, int side) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return;
         RedstoneSlotData data = slots[slotIndex];
-        if (data == null || data.type != RedstoneComponent.BLOCK_DETECTOR) return;
+        if (data == null || !isDetector(data.type)) return;
         data.blockDetectorSensingSide = side >= 0 && side < 4
                 ? side : BLOCK_DETECTOR_SIDE_UNSELECTED;
     }
@@ -348,7 +383,7 @@ public class RedstoneCircuit {
     public int getBlockDetectorSensingSide(int slotIndex) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return BLOCK_DETECTOR_SIDE_UNSELECTED;
         RedstoneSlotData data = slots[slotIndex];
-        return data == null || data.type != RedstoneComponent.BLOCK_DETECTOR
+        return data == null || !isDetector(data.type)
                 ? BLOCK_DETECTOR_SIDE_UNSELECTED : data.blockDetectorSensingSide;
     }
 
@@ -356,9 +391,9 @@ public class RedstoneCircuit {
     public void cycleBlockDetectorSensingSide(int slotIndex) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return;
         RedstoneSlotData data = slots[slotIndex];
-        if (data == null || data.type != RedstoneComponent.BLOCK_DETECTOR) return;
+        if (data == null || !isDetector(data.type)) return;
 
-        java.util.List<Direction> sides = getBlockDetectorBoundaryDirections(slotIndex);
+        java.util.List<Direction> sides = getBoundaryDirections(slotIndex);
         if (sides.size() < 2) return;
 
         Direction current = getBlockDetectorSideDirection(data.blockDetectorSensingSide);
@@ -366,8 +401,13 @@ public class RedstoneCircuit {
         data.blockDetectorSensingSide = getBlockDetectorSideIndex(sides.get((currentIndex + 1) % sides.size()));
     }
 
-    /** Returns the outer circuit edges touched by a detector slot, in N/E/S/W order. */
-    public static java.util.List<Direction> getBlockDetectorBoundaryDirections(int slotIndex) {
+    /**
+     * Returns the outer circuit edges touched by a grid slot, in N/E/S/W order.
+     *
+     * @param slotIndex circuit grid slot index
+     * @return the touched edges, or an empty list for an invalid index or an interior slot
+     */
+    public static java.util.List<Direction> getBoundaryDirections(int slotIndex) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return java.util.List.of();
         int x = getX(slotIndex);
         int y = getY(slotIndex);
@@ -407,6 +447,41 @@ public class RedstoneCircuit {
         RedstoneSlotData data = slots[slotIndex];
         if (data == null || data.type != RedstoneComponent.BLOCK_DETECTOR) return;
         data.blockDetectorPowered = powered;
+    }
+
+    /** Updates the transient inventory-match state for an ITEM_DETECTOR component. */
+    public void setItemDetectorPowered(int slotIndex, boolean powered) {
+        if (slotIndex < 0 || slotIndex >= GRID_SIZE) return;
+        RedstoneSlotData data = slots[slotIndex];
+        if (data == null || data.type != RedstoneComponent.ITEM_DETECTOR) return;
+        data.itemDetectorPowered = powered;
+    }
+
+    /** Updates the transient entity-match state for an ENTITY_DETECTOR component. */
+    public void setEntityDetectorPowered(int slotIndex, boolean powered) {
+        if (slotIndex < 0 || slotIndex >= GRID_SIZE) return;
+        RedstoneSlotData data = slots[slotIndex];
+        if (data == null || data.type != RedstoneComponent.ENTITY_DETECTOR) return;
+        data.entityDetectorPowered = powered;
+    }
+
+    /** Returns the configured entity-type registry ID for an ENTITY_DETECTOR component. */
+    public String getEntityDetectorTarget(int slotIndex) {
+        if (slotIndex < 0 || slotIndex >= GRID_SIZE) return "";
+        RedstoneSlotData data = slots[slotIndex];
+        return data == null || data.type != RedstoneComponent.ENTITY_DETECTOR ? "" : data.entityDetectorTarget;
+    }
+
+    /** Returns whether the entity detector currently matches an entity. */
+    public boolean isEntityDetectorPowered(int slotIndex) {
+        if (slotIndex < 0 || slotIndex >= GRID_SIZE) return false;
+        RedstoneSlotData data = slots[slotIndex];
+        return data != null && data.type == RedstoneComponent.ENTITY_DETECTOR && data.entityDetectorPowered;
+    }
+
+    private static boolean isDetector(RedstoneComponent component) {
+        return component == RedstoneComponent.BLOCK_DETECTOR || component == RedstoneComponent.ITEM_DETECTOR ||
+                component == RedstoneComponent.ENTITY_DETECTOR;
     }
 
     /** Activates a button immediately if it is currently released. */
@@ -577,6 +652,14 @@ public class RedstoneCircuit {
         data.comparatorSubtract = !data.comparatorSubtract;
     }
 
+    /**
+     * Checks whether a repeater is side-locked by an adjacent repeater or comparator output.
+     * Only a neighboring directional component facing into this repeater can provide the lock signal.
+     *
+     * @param slotIndex repeater slot to inspect
+     * @param signalStrengths current propagated strengths for the circuit grid
+     * @return whether an active side output locks this repeater
+     */
     public boolean isRepeaterSidePowered(int slotIndex, int[] signalStrengths) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return false;
         RedstoneSlotData data = slots[slotIndex];
@@ -670,6 +753,10 @@ public class RedstoneCircuit {
     /**
      * Gets the signal strength this circuit sends into a shared wall at one aligned edge position.
      * Edge positions are columns for north/south and rows for west/east.
+     *
+     * @param direction boundary side being queried
+     * @param edgePosition column or row along that side
+     * @return weak output strength, or zero for an invalid side or position
      */
     public int getBoundaryWallOutput(Direction direction, int edgePosition) {
         int side = getBoundarySideIndex(direction);
@@ -835,6 +922,7 @@ public class RedstoneCircuit {
      * @param inputSignals direct/strong world input strengths by circuit edge
      * @param boundaryInputSignals weak shared-wall inputs, readable by components but not by wire
      * @param boundaryStrongInputSignals strong shared-wall inputs, which can power wire
+     * @return aggregate output strengths in top, bottom, left, right order
      */
     public int[] propagateSignals(int[] inputSignals, int[][] boundaryInputSignals,
                                   int[][] boundaryStrongInputSignals) {
@@ -856,6 +944,11 @@ public class RedstoneCircuit {
 
     /**
      * Runs signal propagation with per-position inputs and control over repeater lock transitions.
+     *
+     * @param inputSignals direct/strong world input strengths by edge, or {@code null} for none
+     * @param boundaryInputSignals weak per-position shared-wall inputs, or {@code null} for none
+     * @param processLockTransitions whether repeater lock state is recalculated during propagation
+     * @return aggregate output strengths in top, bottom, left, right order
      */
     public int[] propagateSignals(int[] inputSignals, int[][] boundaryInputSignals, boolean processLockTransitions) {
         return propagateSignals(inputSignals, boundaryInputSignals, null, processLockTransitions);
@@ -1134,6 +1227,10 @@ public class RedstoneCircuit {
             case SIGNAL_SOURCE -> observed.signalSourceStrength;
             case BLOCK_DETECTOR -> observed.blockDetectorTarget.hashCode() |
                     (observed.blockDetectorPowered ? 1L << 32 : 0L);
+            case ITEM_DETECTOR -> observed.itemDetectorTarget.hashCode() |
+                    (observed.itemDetectorPowered ? 1L << 32 : 0L);
+            case ENTITY_DETECTOR -> observed.entityDetectorTarget.hashCode() |
+                    (observed.entityDetectorPowered ? 1L << 32 : 0L);
             case REDSTONE_BLOCK, WALL -> 0L;
         };
         return ((long) observed.type.getId() + 1L) << 32 | state;
@@ -1317,7 +1414,9 @@ public class RedstoneCircuit {
                         data.type == RedstoneComponent.LEVER ||
                         data.type == RedstoneComponent.BUTTON ||
                         data.type == RedstoneComponent.SIGNAL_SOURCE ||
-                        data.type == RedstoneComponent.BLOCK_DETECTOR) {
+                        data.type == RedstoneComponent.BLOCK_DETECTOR ||
+                        data.type == RedstoneComponent.ITEM_DETECTOR ||
+                        data.type == RedstoneComponent.ENTITY_DETECTOR) {
                         RedstoneSlotData neighborData = slots[neighborSlot];
                         if (neighborData != null && neighborData.type == RedstoneComponent.WALL) continue;
                     }
@@ -1373,7 +1472,8 @@ public class RedstoneCircuit {
                     outputSignal = data.observerPowered ? 15 : 0;
                 } else {
                     // Comparator: compare or subtract mode
-                    int rearInput = getInputFromDirectionAt(i, data.rotation, currentStrengths);
+                    int rearInput = Math.max(getInputFromDirectionAt(i, data.rotation, currentStrengths),
+                            moduleComparatorInputSignals[i]);
                     data.inputStrength = rearInput;
                     // Comparator sides read dust strength and strong power from directional components, walls, or redstone blocks.
                     int x = getX(i);
@@ -1509,6 +1609,8 @@ public class RedstoneCircuit {
                 }
                 case SIGNAL_SOURCE -> newStrengths[i] = Math.clamp(data.signalSourceStrength, 0, 15);
                 case BLOCK_DETECTOR -> newStrengths[i] = data.blockDetectorPowered ? 15 : 0;
+                case ITEM_DETECTOR -> newStrengths[i] = data.itemDetectorPowered ? 15 : 0;
+                case ENTITY_DETECTOR -> newStrengths[i] = data.entityDetectorPowered ? 15 : 0;
                 case REDSTONE_BLOCK -> {
                     // Redstone block: constant power source
                     newStrengths[i] = 15;
@@ -1526,6 +1628,10 @@ public class RedstoneCircuit {
         System.arraycopy(strongPower, 0, previousStrongPower, 0, GRID_SIZE);
     }
 
+    /**
+     * Reads a comparator's side input using component output rules, not merely the neighbor's stored strength.
+     * Directional components contribute only when their output points toward the comparator.
+     */
     private int getComparatorSideInput(int sideSlot, Direction directionFromComparator) {
         if (sideSlot < 0 || sideSlot >= GRID_SIZE) return 0;
         RedstoneSlotData sideData = slots[sideSlot];
@@ -1556,8 +1662,8 @@ public class RedstoneCircuit {
     }
 
     /**
-     * Gets the input signal from a specific direction using a snapshot array.
-     * This ensures repeaters and comparators read from the same signal state as other components in a pass.
+     * Reads a directional component input from a frozen propagation snapshot or from its grid boundary.
+     * The snapshot keeps all components in one propagation pass from observing partial updates.
      */
     private int getInputFromDirectionAt(int slotIndex, int rotation, int[] strengths) {
         Direction inputDir = getInputDirection(rotation);
@@ -1593,6 +1699,7 @@ public class RedstoneCircuit {
     }
 
 
+    /** Combines direct world input and weak shared-wall input at the requested circuit edge position. */
     private int getBoundaryInputSignal(int slotIndex, Direction direction) {
         int side = getBoundarySideIndex(direction);
         if (side < 0) return 0;
@@ -1610,6 +1717,7 @@ public class RedstoneCircuit {
         return Math.max(worldSignal, sharedWallSignal);
     }
 
+    /** Returns the clamped direct/strong input for one boundary side, or zero when absent. */
     private int getBoundaryWorldStrongInputSignal(int side) {
         return strongInputSignals != null && strongInputSignals.length > side
                 ? Math.clamp(strongInputSignals[side], 0, 15)
@@ -1774,7 +1882,8 @@ public class RedstoneCircuit {
     private int getEdgeOutputStrength(int slotIndex, Direction edgeDirection) {
         RedstoneSlotData data = slots[slotIndex];
         if (data == null) return 0;
-        if (data.type == RedstoneComponent.BLOCK_DETECTOR) return 0;
+        if (data.type == RedstoneComponent.BLOCK_DETECTOR || data.type == RedstoneComponent.ITEM_DETECTOR ||
+                data.type == RedstoneComponent.ENTITY_DETECTOR) return 0;
 
         int output = data.signalStrength;
         if ((data.type == RedstoneComponent.REPEATER || data.type == RedstoneComponent.COMPARATOR) &&
@@ -1838,7 +1947,13 @@ public class RedstoneCircuit {
             if (!data.blockDetectorTarget.isEmpty()) {
                 slotTag.putString("BlockDetectorTarget", data.blockDetectorTarget);
             }
-            if (data.type == RedstoneComponent.BLOCK_DETECTOR) {
+            if (!data.itemDetectorTarget.isEmpty()) {
+                slotTag.putString("ItemDetectorTarget", data.itemDetectorTarget);
+            }
+            if (!data.entityDetectorTarget.isEmpty()) {
+                slotTag.putString("EntityDetectorTarget", data.entityDetectorTarget);
+            }
+            if (isDetector(data.type)) {
                 slotTag.putInt("BlockDetectorSensingSide", data.blockDetectorSensingSide);
             }
             // Signal strength is a computed value — do not persist it in NBT.
@@ -1928,7 +2043,9 @@ public class RedstoneCircuit {
                 data.signalSourceStrength = Math.clamp(
                         getIntOrDefault(slotTag, "SignalSourceStrength", data.signalSourceStrength), 0, 15);
                 data.blockDetectorTarget = slotTag.getString("BlockDetectorTarget");
-                if (comp == RedstoneComponent.BLOCK_DETECTOR) {
+                data.itemDetectorTarget = slotTag.getString("ItemDetectorTarget");
+                data.entityDetectorTarget = slotTag.getString("EntityDetectorTarget");
+                if (isDetector(comp)) {
                     int savedSide = getIntOrDefault(slotTag, "BlockDetectorSensingSide",
                             BLOCK_DETECTOR_SIDE_LEGACY_AUTO);
                     data.blockDetectorSensingSide = savedSide == BLOCK_DETECTOR_SIDE_LEGACY_AUTO ||

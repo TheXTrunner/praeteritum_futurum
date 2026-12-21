@@ -5,6 +5,19 @@ All notable changes to Praeteritum Futurum will be documented in this file.
 
 [Project README](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/README.md) | [Documentation index](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/README.md)
 
+## [0.5.0]
+
+### Added
+- **Feeder Module** attracts selected common livestock to selected adjacent I/O Modules' `OUTPUT`/`OPEN` faces and uses vanilla food interactions to breed adults or accelerate baby growth. Its center-button panel toggles supported species and sets a per-Feeder attraction range up to the server-configured maximum; inline direction controls configure I/O links and Inventory Module food sources. Supports shared `IGNORE`, `HIGH`, and `LOW` redstone control; the local per-species population limit remains in Machine config.
+- **Grinder Module** can attract selected adult livestock or process selected hostile mobs brought to configured `OPEN` faces. Its settings configure livestock range and a per-species adult reserve; the default reserve leaves two adults of each selected livestock species in range. It queues item drops for a linked `CATCH` inventory, shows operational status and queued-drop count on hover, and leaves experience orbs in the world. Shared `IGNORE`, `HIGH`, and `LOW` redstone control pauses new processing while queued drops continue to transfer.
+- **Experimental Entity Detector redstone component** detects any living entity, including players, or an optional spawn-egg-selected entity type through an adjacent I/O Module.
+- **Item Detector redstone component** detects any item or a selected item in an adjacent Inventory Module slot.
+
+### Changed
+- **Feeder and Grinder target selection** now defaults to no animals or mobs selected when no selection is saved; existing saved selections are preserved. Choose the livestock and, for the Grinder, hostile types you want each module to handle.
+- **Comparators in the Redstone Module circuit** can read analog output from adjacent modules at a circuit edge, including inventory fullness and module-specific states. This implementation is a work in progress; feedback on useful outputs and behavior is welcome.
+- **Block Detector redstone component** now detects any non-air block when no target is configured and has a dedicated circuit overlay texture.
+
 ## [0.4.0] - 2026-12-15
 
 ### Added

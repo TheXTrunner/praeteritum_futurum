@@ -36,6 +36,7 @@ public class RedstoneModuleControlGameTests {
                 ModItems.STONECUTTER_MODULE.get(), ModItems.CRAFTER_MODULE.get(), ModItems.COMPOSTER_MODULE.get(), ModItems.GRINDSTONE_MODULE.get(),
                 ModItems.CARTOGRAPHY_MODULE.get(), ModItems.ANVIL_MODULE.get(), ModItems.BREWING_MODULE.get(),
                 ModItems.EJECTION_MODULE.get(), ModItems.BLOCK_MANIPULATOR_MODULE.get(),
+                ModItems.FEEDER_MODULE.get(), ModItems.GRINDER_MODULE.get(),
                 ModItems.JUKEBOX_MODULE.get(), ModItems.REDSTONE_MODULE.get()
         };
 

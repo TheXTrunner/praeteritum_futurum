@@ -1,8 +1,16 @@
 package com.thextrunner.praeteritum_futurum.screen;
 
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
+import com.thextrunner.praeteritum_futurum.api.module.ICustomScreenProvider;
+import com.thextrunner.praeteritum_futurum.api.module.client.ModuleConfigScreenRegistry;
+import com.thextrunner.praeteritum_futurum.item.custom.FilterModuleItem;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.MenuType;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.api.distmarker.OnlyIn;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
@@ -51,6 +59,7 @@ public class ModMenuTypes {
             MENUS.register("generic_module_config_menu", () ->
                     IMenuTypeExtension.create(GenericModuleConfigMenu::new));
 
+
     /**
      * Redstone Module Config Menu — the 6×9 circuit editor for the Redstone Module.
      * Players place vanilla redstone components to build custom logic circuits.
@@ -80,11 +89,39 @@ public class ModMenuTypes {
      * Called from ClientModSetup on the client only. This links each MenuType
      * to its visual Screen class so the GUI renders correctly.
      */
+    @OnlyIn(Dist.CLIENT)
     public static void registerScreens(RegisterMenuScreensEvent event) {
+        ModuleConfigScreenRegistry.register(FilterModuleItem.CONFIG_SCREEN_ID,
+                (menu, inventory, title) -> {
+                    if (menu instanceof GenericModuleConfigMenu configMenu) {
+                        return new FilterModuleConfigScreen(configMenu, inventory, title);
+                    }
+                    throw new IllegalArgumentException("Filter config screen requires GenericModuleConfigMenu");
+                });
         event.register(MACHINE_CONFIG_MENU.get(), MachineConfigScreen::new);
         event.register(MACHINE_INFO_MENU.get(), MachineInfoScreen::new);
-        event.register(GENERIC_MODULE_CONFIG_MENU.get(), GenericModuleConfigScreen::new);
+        event.<GenericModuleConfigMenu, AbstractContainerScreen<GenericModuleConfigMenu>>register(
+                GENERIC_MODULE_CONFIG_MENU.get(),
+                (menu, inventory, title) -> createModuleConfigScreen(menu, inventory, title));
         event.register(REDSTONE_MODULE_CONFIG_MENU.get(), RedstoneConfigScreen::new);
         event.register(TEXT_INPUT_MODULE_MENU.get(), TextInputModuleScreen::new);
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    private static <M extends GenericModuleConfigMenu> AbstractContainerScreen<M> createModuleConfigScreen(
+            M menu, Inventory playerInventory, Component title) {
+        if (menu.getModuleStack().getItem() instanceof ICustomScreenProvider screenProvider) {
+            return castModuleScreen(ModuleConfigScreenRegistry.createScreen(screenProvider.getConfigScreenId(),
+                    menu, playerInventory, title,
+                    () -> new GenericModuleConfigScreen<>(menu, playerInventory, title)));
+        }
+        return new GenericModuleConfigScreen<>(menu, playerInventory, title);
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    @SuppressWarnings("unchecked")
+    private static <M extends GenericModuleConfigMenu> AbstractContainerScreen<M> castModuleScreen(
+            AbstractContainerScreen<?> screen) {
+        return (AbstractContainerScreen<M>) screen;
     }
 }

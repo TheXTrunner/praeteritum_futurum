@@ -1054,6 +1054,17 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
         return 1.0F - ((float) progress / total);
     }
 
+    @Override
+    public int getComparatorOutputSignal(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity,
+                                         int slotIndex, ItemStack moduleStack) {
+        if (level == null || blockEntity == null || slotIndex < 0
+                || slotIndex >= blockEntity.getInventoryHandler().getSlots()) return 0;
+        ItemStack disc = blockEntity.getInventoryHandler().getStackInSlot(slotIndex);
+        return JukeboxSong.fromStack(level.registryAccess(), disc)
+                .map(song -> song.value().comparatorOutput())
+                .orElse(0);
+    }
+
     /**
      * Hides the disc item in the machine screen so the overlay can fully cover the slot.
      */

@@ -31,7 +31,7 @@ public class ModCreativeTabs {
             CREATIVE_MODE_TABS.register("praeteritum_futurum_tab", () -> CreativeModeTab.builder()
                     // Tab title is translated via lang file: "itemGroup.praeteritum_futurum.praeteritum_tab"
                     .title(Component.translatable("itemGroup.praeteritum_futurum.praeteritum_tab"))
-                    // Tab icon — the Machine Framework item model
+                    // Tab icon (the Machine Framework item model)
                     .icon(() -> new ItemStack(ModItems.MACHINE_FRAMEWORK_ITEM.get()))
                     .displayItems((parameters, output) -> {
                         // Items are added in display order (top-to-bottom, left-to-right).
@@ -41,6 +41,7 @@ public class ModCreativeTabs {
                         output.accept(ModItems.ANOMALY_COMPASS.get());
                         output.accept(ModItems.SALVAGE_CUTTER.get());
                         output.accept(ModItems.YOOL.get());
+                        output.accept(ModItems.BLUEPRINT.get());
 
                         // Blocks (as pickable items)
                         output.accept(ModItems.SALVAGE_FRAMING_ITEM.get());
@@ -59,10 +60,14 @@ public class ModCreativeTabs {
                         output.accept(ModItems.FILTER_MODULE.get());
                         output.accept(ModItems.EJECTION_MODULE.get());
                         output.accept(ModItems.BLOCK_MANIPULATOR_MODULE.get());
+                        output.accept(ModItems.GRINDER_MODULE.get());
+                        output.accept(ModItems.FEEDER_MODULE.get());
                         output.accept(ModItems.REDSTONE_MODULE.get());
                         // Redstone Module Components
                         output.accept(ModItems.SIGNAL_SOURCE.get());
                         output.accept(ModItems.BLOCK_DETECTOR.get());
+                        output.accept(ModItems.ITEM_DETECTOR.get());
+                        output.accept(ModItems.ENTITY_DETECTOR.get());
 
                         // Processing Modules
                         output.accept(ModItems.SMELTING_MODULE.get());
@@ -76,9 +81,6 @@ public class ModCreativeTabs {
                         output.accept(ModItems.ANVIL_MODULE.get());
                         output.accept(ModItems.BREWING_MODULE.get());
                         output.accept(ModItems.JUKEBOX_MODULE.get());
-
-                        // Utility items
-                        output.accept(ModItems.BLUEPRINT.get());
                     })
                     .build());
 }

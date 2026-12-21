@@ -1,8 +1,11 @@
 package com.thextrunner.praeteritum_futurum.item.custom;
 
+import com.mojang.serialization.Codec;
 import com.thextrunner.praeteritum_futurum.api.module.IItemHandlerModule;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleSettingProvider;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleTickHandler;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleFlowIndicator;
+import com.thextrunner.praeteritum_futurum.api.module.ModuleSetting;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.RelativeSide;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
@@ -17,6 +20,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.TextColor;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
@@ -40,7 +44,7 @@ import java.util.Map;
  * can override only the behaviors they need; processing and logistics modules build on
  * this class to provide their own runtime conventions.
  */
-public class BaseModuleItem extends Item implements IItemHandlerModule, IModuleTickHandler {
+public class BaseModuleItem extends Item implements IItemHandlerModule, IModuleTickHandler, IModuleSettingProvider {
     /**
      * Creates a module item with the shared machine-grid, overlay, inventory, and lifecycle hooks.
      *
@@ -57,6 +61,13 @@ public class BaseModuleItem extends Item implements IItemHandlerModule, IModuleT
     private int overlaySlotIndex = -1;
 
     private static final String REDSTONE_CONTROL_SOURCES_KEY = "RedstoneControlSources";
+    public static final ResourceLocation REDSTONE_CONTROL_MODE_SETTING_ID =
+            ResourceLocation.fromNamespaceAndPath("praeteritum_futurum", "redstone_control_mode");
+    private final ModuleSetting<Integer> redstoneControlModeSetting = new ModuleSetting<>(
+            REDSTONE_CONTROL_MODE_SETTING_ID, Codec.INT,
+            (stack, context) -> getRedstoneControlMode(stack).getId(),
+            (stack, modeId, context) -> isRedstoneControlModeIdSupported(modeId),
+            (stack, modeId, context) -> setRedstoneControlMode(stack, RedstoneControlMode.fromId(modeId)));
 
     /**
      * Returns the slot index for overlay rendering. Set by the overlay renderer before custom
@@ -646,6 +657,27 @@ public class BaseModuleItem extends Item implements IItemHandlerModule, IModuleT
     }
 
     /**
+     * Resolves a setting ID supported by this module, or returns {@code null} when it is unknown.
+     * The base implementation exposes the shared redstone-control setting only for modules that opt in.
+     *
+     * @param id stable ID of the setting to resolve
+     * @return the matching setting descriptor, or {@code null} when unsupported
+     */
+    @Override
+    public ModuleSetting<?> getModuleSetting(ResourceLocation id) {
+        return supportsRedstoneControl() && REDSTONE_CONTROL_MODE_SETTING_ID.equals(id)
+                ? redstoneControlModeSetting : null;
+    }
+
+    /**
+     * @return the shared typed setting descriptor; it is exposed by {@link #getModuleSetting(ResourceLocation)}
+     * only when this module supports redstone control
+     */
+    public ModuleSetting<Integer> getRedstoneControlModeSetting() {
+        return redstoneControlModeSetting;
+    }
+
+    /**
      * Whether this module can independently select adjacent redstone control sources.
      * When enabled, the shared control-source setting is stored on the module stack and does not
      * replace the adjacent modules' operational roles.
@@ -693,6 +725,11 @@ public class BaseModuleItem extends Item implements IItemHandlerModule, IModuleT
                 case LOW -> signalStrength == 0;
                 case PULSE -> signalStrength > 0;
             };
+        }
+
+        /** @return the stable numeric ID used to persist this mode */
+        public int getId() {
+            return id;
         }
 
         private static RedstoneControlMode fromId(int id) {
@@ -960,6 +997,13 @@ public class BaseModuleItem extends Item implements IItemHandlerModule, IModuleT
     private boolean isRedstoneControlModeSupported(RedstoneControlMode mode) {
         for (RedstoneControlMode supportedMode : getSupportedRedstoneControlModes()) {
             if (supportedMode == mode) return true;
+        }
+        return false;
+    }
+
+    private boolean isRedstoneControlModeIdSupported(int id) {
+        for (RedstoneControlMode mode : getSupportedRedstoneControlModes()) {
+            if (mode.id == id) return true;
         }
         return false;
     }

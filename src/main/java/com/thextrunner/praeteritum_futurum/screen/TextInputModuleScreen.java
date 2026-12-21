@@ -1,14 +1,11 @@
 package com.thextrunner.praeteritum_futurum.screen;
 
 import com.thextrunner.praeteritum_futurum.api.module.ITextInputModule;
-import com.thextrunner.praeteritum_futurum.network.ServerboundReturnToMachineMenuPacket;
 import com.thextrunner.praeteritum_futurum.network.ServerboundSetModuleTextPacket;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.NotNull;
@@ -23,20 +20,14 @@ import org.jetbrains.annotations.NotNull;
  * Third-party modders can use this screen for any module implementing
  * {@link ITextInputModule} — no custom screen code is needed.
  */
-public class TextInputModuleScreen extends AbstractContainerScreen<TextInputModuleMenu> {
-    private static final ResourceLocation SHULKER_GUI_TEXTURE =
-            ResourceLocation.withDefaultNamespace("textures/gui/container/shulker_box.png");
-
+public class TextInputModuleScreen extends BaseModuleConfigScreen<TextInputModuleMenu> {
     private EditBox textField;
     private Button saveButton;
     private final String existingText;
 
     public TextInputModuleScreen(TextInputModuleMenu menu, Inventory playerInventory, Component title) {
-        super(menu, playerInventory, title);
+        super(menu, playerInventory, title, menu.getBlockPos());
         this.existingText = menu.getTextInputModule().getExistingText(menu.getModuleStack());
-        this.imageWidth = 176;
-        this.imageHeight = 166;
-        this.inventoryLabelY = this.imageHeight - 94;
     }
 
     @Override
@@ -44,24 +35,6 @@ public class TextInputModuleScreen extends AbstractContainerScreen<TextInputModu
         super.init();
 
         ITextInputModule textModule = menu.getTextInputModule();
-
-        // Back button
-        this.addRenderableWidget(Button.builder(
-                        Component.translatable("screen.praeteritum_futurum.back"), button -> {
-                            if (this.minecraft != null && this.minecraft.player != null) {
-                                this.minecraft.player.playNotifySound(
-                                        net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK.value(),
-                                        net.minecraft.sounds.SoundSource.PLAYERS,
-                                        0.5F,
-                                        1.0F
-                                );
-                            }
-                            PacketDistributor.sendToServer(
-                                    new ServerboundReturnToMachineMenuPacket(menu.getBlockPos())
-                            );
-                        })
-                .bounds(this.leftPos + 6, this.topPos - 22, 50, 20)
-                .build());
 
         // Text input field
         int fieldWidth = 160;
@@ -133,9 +106,7 @@ public class TextInputModuleScreen extends AbstractContainerScreen<TextInputModu
 
     @Override
     public void render(@NotNull GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(guiGraphics, mouseX, mouseY, partialTick);
         super.render(guiGraphics, mouseX, mouseY, partialTick);
-        renderTooltip(guiGraphics, mouseX, mouseY);
 
         // Draw title (label from the module)
         ITextInputModule textModule = menu.getTextInputModule();
@@ -143,12 +114,6 @@ public class TextInputModuleScreen extends AbstractContainerScreen<TextInputModu
                 this.leftPos + this.imageWidth / 2, this.topPos + 20, 0xFFFFFFFF);
     }
 
-    @Override
-    protected void renderBg(@NotNull GuiGraphics guiGraphics, float partialTick, int mouseX, int mouseY) {
-        int x = (width - imageWidth) / 2;
-        int y = (height - imageHeight) / 2;
-        guiGraphics.blit(SHULKER_GUI_TEXTURE, x, y, 0, 0, imageWidth, imageHeight);
-    }
 
     @Override
     public boolean charTyped(char chr, int modifiers) {

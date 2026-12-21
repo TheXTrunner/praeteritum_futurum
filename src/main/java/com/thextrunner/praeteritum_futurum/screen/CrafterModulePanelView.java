@@ -1,6 +1,7 @@
 package com.thextrunner.praeteritum_futurum.screen;
 
 import com.thextrunner.praeteritum_futurum.api.module.client.ModulePanelClientView;
+import com.thextrunner.praeteritum_futurum.client.GhostItemRenderer;
 import com.thextrunner.praeteritum_futurum.item.custom.CrafterModuleItem;
 import com.thextrunner.praeteritum_futurum.network.ServerboundSetCrafterRecipeFilterPacket;
 import net.minecraft.client.gui.GuiGraphics;
@@ -66,7 +67,6 @@ public final class CrafterModulePanelView implements ModulePanelClientView {
     private void renderRecipe(Context context) {
         GuiGraphics graphics = Objects.requireNonNull(context.graphics());
         if (context.minecraft() == null || context.minecraft().player == null) return;
-        ItemStack[] displayStacks = new ItemStack[INVENTORY_SIZE];
         for (int cell = 0; cell < INVENTORY_SIZE; cell++) {
             Slot slot = getMenuSlot(context, cell);
             ItemStack displayStack;
@@ -78,16 +78,10 @@ public final class CrafterModulePanelView implements ModulePanelClientView {
                 displayStack = CrafterModuleItem.getRecipeFilters(context.moduleStack(),
                         context.minecraft().player.registryAccess()).getStackInSlot(cell).copyWithCount(1);
             }
-            displayStacks[cell] = displayStack;
             if (!displayStack.isEmpty()) {
-                graphics.renderItem(displayStack, context.leftPos() + slot.x, context.topPos() + slot.y);
+                GhostItemRenderer.renderItemWithDecorations(graphics, context.font(), displayStack,
+                        context.leftPos() + slot.x, context.topPos() + slot.y);
             }
-        }
-        for (int cell = 0; cell < INVENTORY_SIZE; cell++) {
-            if (cell != RESULT_SLOT || displayStacks[cell].isEmpty()) continue;
-            Slot slot = getMenuSlot(context, cell);
-            graphics.renderItemDecorations(context.font(), displayStacks[cell],
-                    context.leftPos() + slot.x, context.topPos() + slot.y);
         }
     }
 

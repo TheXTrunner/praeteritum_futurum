@@ -112,6 +112,14 @@ public class ModItemModelProvider extends ItemModelProvider {
                 mcLoc("item/generated"))
                 .texture("layer0", modLoc("item/ejection_module"));
 
+        withExistingParent(ModItems.FEEDER_MODULE.getId().getPath(),
+                mcLoc("item/generated"))
+                .texture("layer0", modLoc("item/feeder_module"));
+
+        withExistingParent(ModItems.GRINDER_MODULE.getId().getPath(),
+                mcLoc("item/generated"))
+                .texture("layer0", modLoc("item/grinder_module"));
+
         withExistingParent(ModItems.BLOCK_MANIPULATOR_MODULE.getId().getPath(),
                 mcLoc("item/generated"))
                 .texture("layer0", modLoc("item/block_manipulator_module"));
@@ -127,5 +135,9 @@ public class ModItemModelProvider extends ItemModelProvider {
         basicItem(ModItems.SIGNAL_SOURCE.get());
         withExistingParent(ModItems.BLOCK_DETECTOR.getId().getPath(), mcLoc("item/generated"))
                 .texture("layer0", modLoc("item/block_detector"));
+        withExistingParent(ModItems.ITEM_DETECTOR.getId().getPath(), mcLoc("item/generated"))
+                .texture("layer0", modLoc("item/item_detector"));
+        withExistingParent(ModItems.ENTITY_DETECTOR.getId().getPath(), mcLoc("item/generated"))
+                .texture("layer0", modLoc("item/entity_detector"));
     }
 }

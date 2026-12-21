@@ -239,6 +239,12 @@ public class ModItems {
     public static final DeferredItem<EjectionModuleItem> EJECTION_MODULE =
             ITEMS.registerItem("ejection_module", EjectionModuleItem::new);
 
+    public static final DeferredItem<FeederModuleItem> FEEDER_MODULE =
+            ITEMS.registerItem("feeder_module", FeederModuleItem::new);
+
+    public static final DeferredItem<GrinderModuleItem> GRINDER_MODULE =
+            ITEMS.registerItem("grinder_module", GrinderModuleItem::new);
+
     public static final DeferredItem<BlockManipulatorModuleItem> BLOCK_MANIPULATOR_MODULE =
             ITEMS.registerItem("block_manipulator_module", BlockManipulatorModuleItem::new);
 
@@ -268,6 +274,18 @@ public class ModItems {
     /** Experimental circuit component that detects a selected block through an adjacent I/O Module. */
     public static final DeferredItem<Item> BLOCK_DETECTOR = ITEMS.registerSimpleItem(
             "block_detector",
+            new Item.Properties()
+    );
+
+    /** Component that detects a selected item in an adjacent Inventory Module. */
+    public static final DeferredItem<Item> ITEM_DETECTOR = ITEMS.registerSimpleItem(
+            "item_detector",
+            new Item.Properties()
+    );
+
+    /** Component that detects a selected living entity, or any living entity including players. */
+    public static final DeferredItem<Item> ENTITY_DETECTOR = ITEMS.registerSimpleItem(
+            "entity_detector",
             new Item.Properties()
     );
 
