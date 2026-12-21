@@ -91,6 +91,8 @@ Yes. After the first launch, settings are stored in `config/praeteritum_futurum-
 - **I/O transfer interval:** 8 game ticks by default; configurable from 1 to 100.
 - **Redstone evaluation interval:** 5 game ticks by default; configurable from 1 to 100.
 - **Block Manipulator:** operation interval defaults to 8 game ticks (range 1 to 100); floating-block fallback is off by default.
+- **Feeder Module:** the server maximum attraction range defaults to 24 blocks, and each Feeder can be set to a lower range from its center-button panel. The local per-species population limit defaults to 24 animals and processing interval to 8 ticks. See [[Mob-Farm-Automation]] for setup and limits.
+- **Grinder Module:** the server maximum livestock attraction range defaults to 24 blocks, and each Grinder can be set to a lower range. Attraction, processing, and output checks run every 20 ticks by default. Hostile mobs are not attracted; they must be funnelled to an enabled `OPEN` face. See [[Mob-Farm-Automation]].
 - **Anvil repair cost:** `0` means no maximum; `40` matches the vanilla cost limit.
 - **Debug logging:** verbose logging is off by default.
 - **Husk sand drops:** enabled by default, with configurable chance and amount.

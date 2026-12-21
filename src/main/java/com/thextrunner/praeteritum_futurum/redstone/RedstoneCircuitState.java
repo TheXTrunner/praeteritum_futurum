@@ -70,6 +70,7 @@ public class RedstoneCircuitState {
     /** Rear input strength used during the latest propagation pass for REPEATER and COMPARATOR. */
     private final int[] inputStrengths = new int[GRID_SIZE];
 
+
     /** Comparator subtract mode per slot. True = subtract mode, False = compare mode. Only meaningful for COMPARATOR. */
     private final boolean[] comparatorSubtract = new boolean[GRID_SIZE];
 
@@ -85,11 +86,23 @@ public class RedstoneCircuitState {
     /** Configured block registry ID per BLOCK_DETECTOR slot. */
     private final String[] blockDetectorTargets = new String[GRID_SIZE];
 
+    /** Configured item registry ID per ITEM_DETECTOR slot. */
+    private final String[] itemDetectorTargets = new String[GRID_SIZE];
+
+    /** Configured entity-type registry ID per ENTITY_DETECTOR slot. */
+    private final String[] entityDetectorTargets = new String[GRID_SIZE];
+
     /** Selected sensing edge per BLOCK_DETECTOR slot, including unset and legacy sentinels. */
     private final int[] blockDetectorSensingSides = new int[GRID_SIZE];
 
     /** Current world match state per BLOCK_DETECTOR slot. */
     private final boolean[] blockDetectorPowered = new boolean[GRID_SIZE];
+
+    /** Current inventory match state per ITEM_DETECTOR slot. */
+    private final boolean[] itemDetectorPowered = new boolean[GRID_SIZE];
+
+    /** Current living-entity match state per ENTITY_DETECTOR slot. */
+    private final boolean[] entityDetectorPowered = new boolean[GRID_SIZE];
 
     /**
      * Creates an empty circuit state with all slots cleared.
@@ -101,6 +114,8 @@ public class RedstoneCircuitState {
             buttonDurations[i] = RedstoneCircuit.STONE_BUTTON_DURATION_GAME_TICKS;
             buttonRotations[i] = 4;
             blockDetectorTargets[i] = "";
+            itemDetectorTargets[i] = "";
+            entityDetectorTargets[i] = "";
             blockDetectorSensingSides[i] = RedstoneCircuit.BLOCK_DETECTOR_SIDE_UNSELECTED;
         }
     }
@@ -129,8 +144,12 @@ public class RedstoneCircuitState {
                 buttonRotations[i] = data.buttonRotation;
                 signalSourceStrengths[i] = data.signalSourceStrength;
                 blockDetectorTargets[i] = data.blockDetectorTarget;
+                itemDetectorTargets[i] = data.itemDetectorTarget;
+                entityDetectorTargets[i] = data.entityDetectorTarget;
                 blockDetectorSensingSides[i] = data.blockDetectorSensingSide;
                 blockDetectorPowered[i] = data.blockDetectorPowered;
+                itemDetectorPowered[i] = data.itemDetectorPowered;
+                entityDetectorPowered[i] = data.entityDetectorPowered;
                 signalStrengths[i] = data.signalStrength;
                 wireConnectionMasks[i] = data.type == RedstoneComponent.WIRE ? circuit.getWireConnectionMask(i) : 0;
                 outputSignals[i] = data.outputSignal;
@@ -259,6 +278,18 @@ public class RedstoneCircuitState {
         return blockDetectorTargets[slotIndex] == null ? "" : blockDetectorTargets[slotIndex];
     }
 
+    /** Returns the configured target item registry ID for a detector slot. */
+    public String getItemDetectorTarget(int slotIndex) {
+        if (slotIndex < 0 || slotIndex >= GRID_SIZE) return "";
+        return itemDetectorTargets[slotIndex] == null ? "" : itemDetectorTargets[slotIndex];
+    }
+
+    /** Returns the configured target entity-type registry ID for an entity detector slot. */
+    public String getEntityDetectorTarget(int slotIndex) {
+        if (slotIndex < 0 || slotIndex >= GRID_SIZE) return "";
+        return entityDetectorTargets[slotIndex] == null ? "" : entityDetectorTargets[slotIndex];
+    }
+
     /** Returns the selected sensing edge for a detector, or an unset/legacy sentinel. */
     public int getBlockDetectorSensingSide(int slotIndex) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return RedstoneCircuit.BLOCK_DETECTOR_SIDE_UNSELECTED;
@@ -270,6 +301,16 @@ public class RedstoneCircuitState {
         return slotIndex >= 0 && slotIndex < GRID_SIZE && blockDetectorPowered[slotIndex];
     }
 
+    /** Returns whether the item detector currently matches its adjacent Inventory Module. */
+    public boolean isItemDetectorPowered(int slotIndex) {
+        return slotIndex >= 0 && slotIndex < GRID_SIZE && itemDetectorPowered[slotIndex];
+    }
+
+    /** Returns whether the entity detector currently matches a living entity. */
+    public boolean isEntityDetectorPowered(int slotIndex) {
+        return slotIndex >= 0 && slotIndex < GRID_SIZE && entityDetectorPowered[slotIndex];
+    }
+
     /**
      * Returns the rear input strength used during the latest propagation pass.
      */
@@ -277,6 +318,7 @@ public class RedstoneCircuitState {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return 0;
         return inputStrengths[slotIndex];
     }
+
 
     /** Kept for callers using the former direction-derived accessor. */
     public int getInputStrength(int slotIndex, int rotation) {
@@ -312,14 +354,26 @@ public class RedstoneCircuitState {
         tag.putIntArray("SignalSourceStrengths", signalSourceStrengths.clone());
 
         ListTag detectorTargets = new ListTag();
+        ListTag itemDetectorTargets = new ListTag();
+        ListTag entityDetectorTargets = new ListTag();
         byte[] detectorPowered = new byte[GRID_SIZE];
+        byte[] itemDetectorPowered = new byte[GRID_SIZE];
+        byte[] entityDetectorPowered = new byte[GRID_SIZE];
         for (int i = 0; i < GRID_SIZE; i++) {
             detectorTargets.add(StringTag.valueOf(blockDetectorTargets[i] == null ? "" : blockDetectorTargets[i]));
+            itemDetectorTargets.add(StringTag.valueOf(this.itemDetectorTargets[i] == null ? "" : this.itemDetectorTargets[i]));
+            entityDetectorTargets.add(StringTag.valueOf(this.entityDetectorTargets[i] == null ? "" : this.entityDetectorTargets[i]));
             detectorPowered[i] = (byte) (blockDetectorPowered[i] ? 1 : 0);
+            itemDetectorPowered[i] = (byte) (this.itemDetectorPowered[i] ? 1 : 0);
+            entityDetectorPowered[i] = (byte) (this.entityDetectorPowered[i] ? 1 : 0);
         }
         tag.put("BlockDetectorTargets", detectorTargets);
+        tag.put("ItemDetectorTargets", itemDetectorTargets);
+        tag.put("EntityDetectorTargets", entityDetectorTargets);
         tag.putIntArray("BlockDetectorSensingSides", blockDetectorSensingSides.clone());
         tag.putByteArray("BlockDetectorPowered", detectorPowered);
+        tag.putByteArray("ItemDetectorPowered", itemDetectorPowered);
+        tag.putByteArray("EntityDetectorPowered", entityDetectorPowered);
 
         // Pack booleans into byte arrays for compactness
         byte[] leverBytes = new byte[GRID_SIZE];
@@ -397,6 +451,18 @@ public class RedstoneCircuitState {
                 state.blockDetectorTargets[i] = detectorTargets.getString(i);
             }
         }
+        if (tag.contains("ItemDetectorTargets")) {
+            ListTag detectorTargets = tag.getList("ItemDetectorTargets", 8);
+            for (int i = 0; i < Math.min(detectorTargets.size(), GRID_SIZE); i++) {
+                state.itemDetectorTargets[i] = detectorTargets.getString(i);
+            }
+        }
+        if (tag.contains("EntityDetectorTargets")) {
+            ListTag detectorTargets = tag.getList("EntityDetectorTargets", 8);
+            for (int i = 0; i < Math.min(detectorTargets.size(), GRID_SIZE); i++) {
+                state.entityDetectorTargets[i] = detectorTargets.getString(i);
+            }
+        }
         if (tag.contains("BlockDetectorSensingSides")) {
             int[] sides = tag.getIntArray("BlockDetectorSensingSides");
             for (int i = 0; i < Math.min(sides.length, GRID_SIZE); i++) {
@@ -410,6 +476,18 @@ public class RedstoneCircuitState {
             byte[] bytes = tag.getByteArray("BlockDetectorPowered");
             for (int i = 0; i < Math.min(bytes.length, GRID_SIZE); i++) {
                 state.blockDetectorPowered[i] = bytes[i] == 1;
+            }
+        }
+        if (tag.contains("ItemDetectorPowered")) {
+            byte[] bytes = tag.getByteArray("ItemDetectorPowered");
+            for (int i = 0; i < Math.min(bytes.length, GRID_SIZE); i++) {
+                state.itemDetectorPowered[i] = bytes[i] == 1;
+            }
+        }
+        if (tag.contains("EntityDetectorPowered")) {
+            byte[] bytes = tag.getByteArray("EntityDetectorPowered");
+            for (int i = 0; i < Math.min(bytes.length, GRID_SIZE); i++) {
+                state.entityDetectorPowered[i] = bytes[i] == 1;
             }
         }
         if (tag.contains("LeverStates")) {

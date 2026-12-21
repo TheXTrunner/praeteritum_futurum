@@ -3,6 +3,7 @@ package com.thextrunner.praeteritum_futurum.item.custom;
 import com.mojang.authlib.GameProfile;
 import com.thextrunner.praeteritum_futurum.Config;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleAnalogOutput;
 import com.thextrunner.praeteritum_futurum.api.module.CyclingMode;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleFlowIndicator;
 import com.thextrunner.praeteritum_futurum.api.module.RedstonePulseTracker;
@@ -65,7 +66,7 @@ import java.util.UUID;
  * DROP simply ejects items as entity drops. CATCH routes eligible returned items into a designated
  * output inventory slot; rejected or excess items remain in the world.
  */
-public class EjectionModuleItem extends LogisticsModuleItem {
+public class EjectionModuleItem extends LogisticsModuleItem implements IModuleAnalogOutput {
 
     private static final String NBT_KEY = "EjectionModes";
     private static final String REDSTONE_PULSE_STATE_KEY = "EjectionRedstonePulse";
@@ -159,6 +160,22 @@ public class EjectionModuleItem extends LogisticsModuleItem {
 
     public EjectionModuleItem(Properties properties) {
         super(properties);
+    }
+
+    @Override
+    public int getComparatorOutputSignal(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity,
+                                         int slotIndex, ItemStack moduleStack) {
+        if (blockEntity == null || slotIndex < 0 || slotIndex >= MachineFrameworkBlockEntity.GRID_SIZE) return 0;
+        List<Integer> sourceSlots = new ArrayList<>();
+        for (GridDirection direction : GridDirection.VALUES) {
+            int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex);
+            InventoryMode mode = getInventoryMode(moduleStack, direction);
+            if (adjacentSlot >= 0 && (mode == InventoryMode.DISPENSE || mode == InventoryMode.DROP)
+                    && blockEntity.hasInventoryModule(adjacentSlot)) {
+                sourceSlots.add(adjacentSlot);
+            }
+        }
+        return IModuleAnalogOutput.getItemHandlerSignal(blockEntity.getInventoryHandler(), sourceSlots);
     }
 
     @Override

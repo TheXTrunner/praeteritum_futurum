@@ -18,6 +18,8 @@ Inventory Items → Machine Tick → Circuit Sync → Shared-Wall Settling → S
 
 The server sends a `ClientboundRedstoneCircuitStatePacket` after each redstone evaluation and configuration action. Packets include the machine position and module slot, and the screen ignores updates that do not match the circuit it has open.
 
+Machine Mode also draws a live cyan marker on the Redstone Module side of a connector when a directly adjacent analog-output module currently supplies a nonzero value to a boundary comparator. This indicator is separate from the circuit editor's synchronized state and does not replace or alter the normal route and redstone-control displays.
+
 The screen supports a rebindable `Configure Redstone Component` key (Left Alt by default) and a compact, light-only button in the upper-right of the title row. Holding the key configures a component for that click only; clicks without a configuration action continue through normal inventory handling. The button's light shows when either the key or persistent Config Mode is active. Click it to toggle persistent Config Mode, and hover it for the key hint and current state.
 
 ## Grid Layout
@@ -82,6 +84,7 @@ The screen supports a rebindable `Configure Redstone Component` key (Left Alt by
   - `comparatorSubtract`: Mode flag (false=compare, true=subtract)
 - **Compare mode:** Reads rear input and two side inputs. Outputs rear signal if both side inputs ≤ rear; otherwise outputs 0. Formula: `output = rear × [left ≤ rear AND right ≤ rear]`
 - **Subtract mode:** Subtracts the greater side input from the rear input. Formula: `output = max(rear - max(left, right), 0)`
+- **Adjacent module input:** When the comparator is on a circuit edge and its rear input points outward through that edge, it can read the analog output of the module directly beside the Redstone Module if that module implements `IModuleAnalogOutput`. This value is combined with the circuit's normal rear input using the stronger value, not added; the usual compare/subtract operation then applies. The module output is clamped to 0-15.
 - **Side inputs:** A wire contributes its current signal strength. A repeater/comparator output must point into the side; strongly powered wall cells and adjacent redstone blocks also count. Torches and levers do not count as direct side inputs.
 - **Mode toggle:** Left-click in Config Mode toggles between compare and subtract modes.
 
@@ -133,11 +136,26 @@ The screen supports a rebindable `Configure Redstone Component` key (Left Alt by
 - **Persistence:** The selected strength is saved with the circuit and included in synchronized screen state.
 
 ### Block Detector (experimental)
-- **Behavior:** A selected block item configures the target. During circuit evaluation, the detector checks world blocks adjacent to the `INPUT` or `OPEN` faces of an I/O Module directly beside the Redstone Module on the detector's circuit edge. Along one edge, it automatically uses the only adjacent I/O Module. At a corner with two adjacent I/O Modules, a new detector stays inactive until one edge is selected; only that I/O route is checked.
+- **Behavior:** A selected block item configures the target. During circuit evaluation, the detector checks world blocks adjacent to the `INPUT` or `OPEN` faces of an I/O Module directly beside the Redstone Module on the detector's circuit edge. With one adjacent I/O Module, it automatically uses that route. At a corner with two adjacent I/O Modules, a new detector stays inactive until one edge is selected; only that I/O route is checked. An unset target matches any non-air block.
 - **Routing:** The detector powers the circuit inward from its slot. At a corner, its signal can enter through both inward-adjacent circuit slots regardless of which side it senses. It does not directly output through either outer edge. Route the signal through the circuit to a boundary repeater or comparator aimed toward the desired output I/O Module; a border wire alone does not publish signal through the I/O Module. Leaving the other edge without a directional boundary output keeps that route quiet. An individual world face set to `INPUT` never emits, while sibling `OUTPUT` or `OPEN` faces on the same I/O Module may emit a deliberate circuit output. If an `OPEN` face is also sensing, weak outside dust cannot directly power a boundary wire, but a repeater or comparator aimed into the port can deliberately feed back. An I/O Module elsewhere in the machine is not considered.
-- **Configuration:** While Config Mode is active or the configure key is held, left-click with a block item to set the target; left-click with an empty cursor to clear it. Right-click anywhere on the detector to switch its sensing side when two adjacent I/O Modules are available. The tooltip identifies the selected side. The tile shows the target block icon and a green match dot. It matches block type only; block state and block-entity data are ignored.
-- **Evaluation:** Circuit evaluation follows the configured redstone evaluation cadence, or runs more frequently when the machine has a timed component. World-neighbor changes and detector configuration changes also trigger immediate recomputation. Detector match state is transient; the selected target persists.
+- **Configuration:** While Config Mode is active or the configure key is held, left-click with a block item to set the target; left-click with an empty cursor to clear it. Right-click anywhere on the detector to switch its sensing side when two adjacent I/O Modules are available. The tooltip identifies the selected side. The tile shows the configured target and a green match dot. It matches block type only; block state and block-entity data are ignored.
+- **Evaluation:** Circuit evaluation follows the configured redstone evaluation cadence, or runs more frequently when the machine has a timed component. World-neighbor changes and detector configuration changes also trigger immediate recomputation. Match state is transient; the selected target and sensing side persist.
 - **Scope:** This is a prototype to evaluate whether putting a detector inside the Redstone Module is understandable. It does not inspect unloaded chunks or scan beyond directly adjacent world blocks.
+
+### Item Detector
+- **Behavior:** Reads the corresponding machine-inventory stack of an adjacent Inventory Module on the detector's circuit edge. It does not inspect an external chest, other Inventory Modules, or other machine-inventory slots. With no target item set, any non-empty stack activates it. With a target set, it matches item type only, not stack count or item components.
+- **Sensing side:** With one adjacent Inventory Module, the detector automatically reads that module. At a corner with two adjacent Inventory Modules, a new detector remains inactive until a sensing edge is selected. Right-click in Config Mode, or with the configure key held, to switch the selected side. A selected side with no matching adjacent Inventory Module does not read another route.
+- **Configuration:** While Config Mode is active or the configure key is held, left-click with an item on the cursor to set the item target; left-click with an empty cursor to clear it. The tile shows the target item and a green match dot. The target item ID persists with the circuit; match state is recalculated and synchronized.
+- **Routing:** Powers inward from its circuit slot using the same circuit routing as the Block Detector. It does not directly output through an outer edge. Use a boundary repeater or comparator to route a signal through an adjacent I/O Module.
+
+### Entity Detector (Experimental)
+- **Status:** This component is experimental; its behavior and configuration may change.
+- **Behavior:** Checks living entities beside the `INPUT` or `OPEN` faces of an adjacent I/O Module selected by the detector's circuit edge. With an empty target it detects any living entity, including players. With a target set it matches the selected entity type only.
+- **Sensing side:** With one adjacent I/O Module, the detector automatically uses that route. At a corner with two adjacent I/O Modules, a new detector remains inactive until a sensing edge is selected. Right-click in Config Mode, or with the configure key held, to switch the selected side.
+- **Configuration:** While Config Mode is active or the configure key is held, left-click with a spawn egg on the cursor to set its entity type; left-click with an empty cursor to clear the target. The tile shows the target and a green match dot. The target type persists with the circuit; match state is recalculated and synchronized.
+- **Routing and scope:** Powers inward from its circuit slot and does not directly output through an outer edge. It inspects only the block space just beyond the selected I/O faces and does not scan unloaded chunks or a configurable radius. Players are included in unfiltered matching; a target filter uses an exact entity type.
+
+The Block, Item, and Entity Detectors share the persisted `BlockDetectorSensingSide` field for corner selection. The field stores the selected circuit edge because each detector has a different neighbor type: I/O Module for Block and Entity, Inventory Module for Item. A single eligible adjacent module is selected automatically.
 
 ### Redstone Block
 - **Behavior:** Constant power source that always outputs signal strength 15
@@ -202,13 +220,14 @@ The redstone config screen supports ordinary inventory interaction, a held confi
 ### Config Mode
 - Toggle it with the light-only button in the upper-right of the title row. Its light indicates when Config Mode or the held key is active; hovering shows the current state and key hint.
 - Grid clicks are reserved for configuration, so components cannot be moved while this mode is active. Clicks with no matching action are consumed.
-- **Left-click (button 0):** Toggle a lever or comparator mode, cycle repeater delay, press a button, open the Signal Source editor, or set/clear a Block Detector target. A held block item sets the detector target; an empty cursor clears it.
-- **Right-click (button 1):** Rotate repeaters, comparators, or observers; cycle torch, lever, or button attachment; switch a corner Block Detector's sensing I/O side when two are available.
+- **Left-click (button 0):** Toggle a lever or comparator mode, cycle repeater delay, press a button, open the Signal Source editor, or set/clear a detector target. Use a block item for Block Detector, any item for Item Detector, and a spawn egg for Entity Detector; an empty cursor clears the target.
+- **Right-click (button 1):** Rotate repeaters, comparators, or observers; cycle torch, lever, or button attachment; switch a corner detector's sensing side when two compatible adjacent modules are available.
 - The held key and persistent mode use the same component actions. The key is one-click configuration; Config Mode remains active until toggled off.
 - Click sound provides feedback for configuration actions
 
 ### Visual Indicators
 - Component overlays replace vanilla item sprites; buttons use a small crop of their vanilla material sprite, and the Signal Source uses a colored square with its strength number
+- The Block, Item, and Entity Detector tiles show their configured target with a gray corner frame and a green match indicator when active
 - Rotation indicators show directional component facing or attachment
 - A locked repeater displays a dark bedrock-style bar overlay, rotated with its facing; the tooltip reports whether its frozen output is ON or OFF
 - The repeater delay marker uses the standing torch ON/OFF art and moves down by two pixels for each configured delay step
@@ -245,7 +264,10 @@ Custom component textures are 16×16 PNGs located in `assets/praeteritum_futurum
 | `lever_off.png` | Lever OFF, wall-mounted (draw facing South/attached to block below, rotated by code) |
 | `lever_on_standing.png` | Lever ON, standing (no wall attachment) |
 | `lever_off_standing.png` | Lever OFF, standing (no wall attachment) |
-| *(none)* | Buttons sample the placed vanilla item's material texture; observers use the vanilla observer top-face texture; the Signal Source tile is drawn with GUI shapes and text. None needs a custom GUI PNG. |
+| `block_detector.png` | Block Detector tile icon |
+| `item_detector.png` | Item Detector tile icon |
+| `entity_detector.png` | Entity Detector tile icon |
+| *(none)* | Buttons sample the placed vanilla item's material texture; observers use the vanilla observer top-face texture; the Signal Source tile is drawn with GUI shapes and text. |
 
 The Signal Source item uses `assets/praeteritum_futurum/textures/item/signal_source.png`. This icon is only for the inventory item; the grid tile is rendered programmatically.
 
@@ -264,13 +286,15 @@ Configuration actions are sent via `ServerboundRedstoneConfigPacket`:
 - `ACTION_CYCLE_BUTTON_ATTACHMENT` - Cycle button support direction
 - `ACTION_SET_SIGNAL_SOURCE_STRENGTH` - Set the Signal Source output to a validated strength from 0 to 15
 - `ACTION_SET_BLOCK_DETECTOR_TARGET` - Set the target block registry ID or clear the target
-- `ACTION_CYCLE_BLOCK_DETECTOR_SENSING_SIDE` - Switch between adjacent I/O sensing sides at a corner
+- `ACTION_CYCLE_BLOCK_DETECTOR_SENSING_SIDE` - Switch between adjacent compatible sensing sides at a corner for Block, Item, or Entity Detector
+- `ACTION_SET_ITEM_DETECTOR_TARGET` - Set the target item registry ID or clear the target
+- `ACTION_SET_ENTITY_DETECTOR_TARGET` - Set the target entity-type registry ID or clear the target
 
 The server processes the action, updates the circuit, and sends back a `ClientboundRedstoneCircuitStatePacket` with the new state.
 
 ## Persistence
 
-Circuit data is serialized to NBT and stored in the module's `CustomData` component. Computed slot signal strengths and the Block Detector's current match are not persisted; they are recomputed during circuit evaluation. The detector's selected target block and sensing side are persisted. Latched comparator output and its pending scheduled time are persisted, while its desired target is recalculated from inputs. Per-position weak and strong shared-wall output strengths are persisted so adjacent modules can read the last computed boundary state. Each slot stores:
+Circuit data is serialized to NBT and stored in the module's `CustomData` component. Computed slot signal strengths and detector match states are not persisted; they are recomputed during circuit evaluation. Block, item, and entity target IDs and the selected detector sensing side are persisted. Latched comparator output and its pending scheduled time are persisted, while its desired target is recalculated from inputs. Per-position weak and strong shared-wall output strengths are persisted so adjacent modules can read the last computed boundary state. Each slot stores:
 - `Index` - slot position (0-53)
 - `Type` - component type ID
 - `Rotation` - component rotation (0-3)
@@ -299,7 +323,9 @@ Circuit data is serialized to NBT and stored in the module's `CustomData` compon
 - `ObserverLastObservedRotation` / `ObserverObservedStateSignature` - watched direction and last stable observed state
 - `SignalSourceStrength` - configured analog output strength (0-15)
 - `BlockDetectorTarget` - configured target block registry ID, omitted when unset
-- `BlockDetectorSensingSide` - selected adjacent I/O edge for a corner detector
+- `ItemDetectorTarget` - configured target item registry ID, omitted when unset
+- `EntityDetectorTarget` - configured target entity-type registry ID, omitted when unset
+- `BlockDetectorSensingSide` - selected adjacent sensing edge for Block, Item, or Entity Detector at a corner
 - `BoundaryWallOutputs` - per-position output strengths for the top, bottom, left, and right shared walls
 - `BoundaryStrongWallOutputs` - per-position strong output strengths used for shared-wall and I/O routing
 
@@ -322,7 +348,8 @@ Run the registered server-side GameTests from the project root with `.\gradlew.b
 - `RedstoneCircuitGameTests` for component logic, signal strength, timing, persistence, and circuit edge outputs
 - `RedstoneMachineClockGameTests` and `RedstoneMachineIntegrationGameTests` for clocks, module coordination, I/O routing, and machine redstone behavior
 - `RedstoneBoundaryInputSmokeTest` for directional world input and I/O port isolation
-- `RedstoneBlockDetectorGameTests` and `RedstoneModuleControlGameTests` for detector configuration/routing and module-control behavior
+- `RedstoneBlockDetectorGameTests` and `RedstoneModuleControlGameTests` for Block, Item, and Entity Detector configuration/routing and module-control behavior
+- `RedstoneModuleAnalogOutputGameTests` for built-in module signal values, comparator rear-input selection, and the Machine Mode connector marker
 - `RedstonePistonGameTests` for redstone-driven piston interactions and moving-machine state
 - `MachineFrameworkBlockEntityGameTests` for module coordination, shared-wall links, and machine redstone behavior
 - `ProcessingModuleGameTests`, `EjectionModuleGameTests`, and `CrafterModuleGameTests` for module control policies, ejection pulses, and Crafter pulse activation
@@ -330,6 +357,8 @@ Run the registered server-side GameTests from the project root with `.\gradlew.b
 - `ModuleMenuProviderGameTests` for saving Filter and Redstone menu contents
 
 These tests verify server-side logic and data handling. They do not replace the manual validation scenarios in [REDSTONE-TESTS.md](REDSTONE-TESTS.md), which cover artwork, screen interactions, and multi-client synchronization.
+
+`RedstoneComparatorIntegrationGameTests` is present in the source tree but is not registered in `PraeteritumFuturumMod.registerGameTests()`, so its boundary-comparator integration scenario is not run by the command above.
 
 ## Differences from Vanilla Minecraft
 

@@ -1,5 +1,6 @@
 package com.thextrunner.praeteritum_futurum.screen;
 
+import com.thextrunner.praeteritum_futurum.api.module.IModuleMenuContext;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleMenuProvider;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleSettingMenu;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
@@ -8,13 +9,16 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.NotNull;
+
+import java.util.Collections;
+import java.util.List;
 
 /**
  * Container menu for configuring a single module's settings.
@@ -23,18 +27,36 @@ import org.jetbrains.annotations.NotNull;
  * Provides the module's custom slots plus the player's inventory. Private-machine visitors
  * may view these slots, but cannot change them or transfer items to or from them.
  */
-public class GenericModuleConfigMenu extends BaseMachineContainerMenu implements IModuleSettingMenu {
+public class GenericModuleConfigMenu extends BaseMachineContainerMenu implements IModuleSettingMenu, IModuleMenuContext {
     /** The module item stack being configured. */
     private final ItemStack moduleStack;
 
     /** The slot index of the module in the machine's grid. */
     private final int slotIndexInMachine;
     private final Level level;
+    private final int moduleSlotCount;
 
+    /**
+     * Creates the menu from the module stack, module slot, and machine position encoded in the opening payload.
+     * The payload fields are decoded in that order.
+     *
+     * @param containerId menu synchronization ID
+     * @param playerInventory inventory belonging to the opening player
+     * @param extraData module stack, module-grid slot index, and machine position
+     */
     public GenericModuleConfigMenu(int containerId, Inventory playerInventory, RegistryFriendlyByteBuf extraData) {
         this(containerId, playerInventory, ItemStack.STREAM_CODEC.decode(extraData), extraData.readInt(), extraData.readBlockPos());
     }
 
+    /**
+     * Creates the standard generic configuration menu for an installed module.
+     *
+     * @param containerId menu synchronization ID
+     * @param playerInventory inventory belonging to the opening player
+     * @param moduleStack module stack captured when the menu opens
+     * @param slotIndexInMachine module-grid slot containing the module
+     * @param blockPos position of the Machine Framework
+     */
     public GenericModuleConfigMenu(int containerId, Inventory playerInventory, ItemStack moduleStack, int slotIndexInMachine, BlockPos blockPos) {
         this(ModMenuTypes.GENERIC_MODULE_CONFIG_MENU.get(), containerId, playerInventory, moduleStack, slotIndexInMachine, blockPos);
     }
@@ -67,6 +89,7 @@ public class GenericModuleConfigMenu extends BaseMachineContainerMenu implements
         if (moduleStack.getItem() instanceof IModuleMenuProvider menuProvider) {
             menuProvider.addModuleSlots(playerInventory, moduleStack, blockPos, this::addSlot, slotIndexInMachine);
         }
+        moduleSlotCount = slots.size();
 
         // Add player inventory with default positions (subclasses can override getInventoryYPositions)
         int[] positions = getInventoryYPositions();
@@ -101,6 +124,15 @@ public class GenericModuleConfigMenu extends BaseMachineContainerMenu implements
         }
     }
 
+    /**
+     * Routes clicks to the module provider after validating the viewer and protecting module slots
+     * from players who cannot edit the machine. Marks the installed module slot changed after provider handling.
+     *
+     * @param slotId menu slot being clicked, or a negative value for a non-slot click
+     * @param button mouse button or click-specific button value
+     * @param clickType type of menu click
+     * @param player player performing the click
+     */
     @Override
     public void clicked(int slotId, int button, @NotNull ClickType clickType, @NotNull Player player) {
         if (!player.level().isClientSide() && !isCurrentConfigViewer(player)) {
@@ -112,7 +144,7 @@ public class GenericModuleConfigMenu extends BaseMachineContainerMenu implements
             return;
         }
         if (getModuleStack().getItem() instanceof IModuleMenuProvider provider) {
-            provider.handleMenuClick(this, slotId, button, clickType, player);
+            provider.handleMenuClick((IModuleMenuContext) this, slotId, button, clickType, player);
             if (!player.level().isClientSide()
                     && player.level().getBlockEntity(blockPos) instanceof MachineFrameworkBlockEntity blockEntity) {
                 blockEntity.markModuleSlotChanged(slotIndexInMachine);
@@ -122,23 +154,35 @@ public class GenericModuleConfigMenu extends BaseMachineContainerMenu implements
         super.clicked(slotId, button, clickType, player);
     }
 
+    /** Applies the vanilla click handler directly for providers that need default slot behavior. */
     public void superClicked(int slotId, int button, ClickType clickType, Player player) {
         super.clicked(slotId, button, clickType, player);
     }
 
-    /**
-     * Returns the number of module-specific slots (before player inventory slots).
-     * Override this in subclasses to specify the module slot count.
-     */
-    protected int getModuleSlotCount() {
-        // Default: single-chest layout (27 slots, for Filter module)
-        return 27;
+    /** Forwards a provider's request to use the menu's vanilla slot-click behavior. */
+    @Override
+    public void handleVanillaClick(int slotId, int button, ClickType clickType, Player player) {
+        super.clicked(slotId, button, clickType, player);
+    }
+
+    /** Returns the number of module-specific slots declared before player inventory slots. */
+    public int getModuleSlotCount() {
+        return moduleSlotCount;
+    }
+
+    @Override
+    public List<Slot> getSlots() {
+        return Collections.unmodifiableList(slots);
     }
 
     /**
      * Implements vanilla-like shift-click behavior using {@link AbstractContainerMenu#moveItemStackTo}.
      * This respects {@link Slot#mayPlace(ItemStack)} and {@link Slot#getMaxStackSize()} overrides,
      * so it works like a normal double chest.
+     *
+     * @param player player performing the transfer
+     * @param index clicked menu slot index
+     * @return the original stack when a transfer succeeds, or an empty stack when nothing moved
      */
     public ItemStack superQuickMoveStack(Player player, int index) {
         ItemStack result = ItemStack.EMPTY;
@@ -168,6 +212,20 @@ public class GenericModuleConfigMenu extends BaseMachineContainerMenu implements
         return result;
     }
 
+    /** Lets a module provider request the standard player/module shift-click transfer behavior. */
+    @Override
+    public ItemStack handleVanillaQuickMove(Player player, int index) {
+        return superQuickMoveStack(player, index);
+    }
+
+    /**
+     * Routes shift-click handling to the module provider after validating the active viewer and edit permission.
+     * Read-only visitors cannot use shift-click to move items through the configuration menu.
+     *
+     * @param player player performing the transfer
+     * @param index clicked menu slot index
+     * @return the provider's moved stack, or an empty stack when transfer is denied or unavailable
+     */
     @Override
     public @NotNull ItemStack quickMoveStack(@NotNull Player player, int index) {
         if (!player.level().isClientSide() && !isCurrentConfigViewer(player)) {
@@ -178,7 +236,7 @@ public class GenericModuleConfigMenu extends BaseMachineContainerMenu implements
             return ItemStack.EMPTY;
         }
         if (getModuleStack().getItem() instanceof IModuleMenuProvider provider) {
-            ItemStack moved = provider.handleQuickMove(this, player, index);
+            ItemStack moved = provider.handleQuickMove((IModuleMenuContext) this, player, index);
             if (!player.level().isClientSide()
                     && player.level().getBlockEntity(blockPos) instanceof MachineFrameworkBlockEntity blockEntity) {
                 blockEntity.markModuleSlotChanged(slotIndexInMachine);
@@ -188,11 +246,18 @@ public class GenericModuleConfigMenu extends BaseMachineContainerMenu implements
         return ItemStack.EMPTY;
     }
 
+    /** @return whether the player is currently allowed to edit configuration on the target machine */
     private boolean canEditMachine(Player player) {
         return player.level().getBlockEntity(blockPos) instanceof MachineFrameworkBlockEntity blockEntity
                 && blockEntity.canEditConfiguration(player);
     }
 
+    /**
+     * Returns the live server-side module stack while the same item remains installed in the target slot.
+     * On the client, or if the slot no longer matches, returns the stack snapshot captured when the menu opened.
+     *
+     * @return live installed stack when available, otherwise the opening snapshot
+     */
     public ItemStack getModuleStack() {
         if (!moduleStack.isEmpty() && !level.isClientSide
                 && level.getBlockEntity(blockPos) instanceof MachineFrameworkBlockEntity blockEntity
@@ -203,6 +268,11 @@ public class GenericModuleConfigMenu extends BaseMachineContainerMenu implements
         return moduleStack;
     }
 
+
+    /**
+     * Checks that this player still owns the viewer claim for the same module item in the configured slot.
+     * Server click handlers use this to reject stale menus after the module is removed or replaced.
+     */
     private boolean isCurrentConfigViewer(Player player) {
         if (!(player.level().getBlockEntity(blockPos) instanceof MachineFrameworkBlockEntity blockEntity)
                 || slotIndexInMachine < 0 || slotIndexInMachine >= blockEntity.getModuleHandler().getSlots()) {
@@ -213,19 +283,39 @@ public class GenericModuleConfigMenu extends BaseMachineContainerMenu implements
                 && !current.isEmpty() && current.getItem() == moduleStack.getItem();
     }
 
-    public int getSlotIndexInMachine() {//more future proofing!!!!
+    /** @return configured module's slot index in the machine grid */
+    public int getSlotIndexInMachine() {
         return slotIndexInMachine;
     }
 
+    /**
+     * @param pos machine position to compare
+     * @param slotIndex module-grid slot to compare
+     * @return whether the supplied position and slot identify this menu's target
+     */
     public boolean matchesModule(BlockPos pos, int slotIndex) {
         return blockPos.equals(pos) && slotIndexInMachine == slotIndex;
     }
 
+    /**
+     * Checks both the configured target coordinates and module item for a setting update.
+     *
+     * @param pos machine position from the setting request
+     * @param moduleSlot module-grid slot from the setting request
+     * @param moduleItem expected installed module item
+     * @return whether the request's coordinates and expected module item match this menu's target
+     */
     @Override
     public boolean matchesModuleSettingTarget(BlockPos pos, int moduleSlot, Item moduleItem) {
         return matchesModule(pos, moduleSlot) && getModuleStack().getItem() == moduleItem;
     }
 
+    /**
+     * Saves provider state only when the installed module still matches and the player may edit it,
+     * releases this player's viewer claim, then performs normal menu cleanup.
+     *
+     * @param player player whose menu is closing
+     */
     @Override
     public void removed(@NotNull Player player) {
         if (!player.level().isClientSide()
@@ -235,7 +325,7 @@ public class GenericModuleConfigMenu extends BaseMachineContainerMenu implements
                 if (!current.isEmpty() && current.getItem() == moduleStack.getItem()) {
                     if (be.canEditConfiguration(player)) {
                         if (current.getItem() instanceof IModuleMenuProvider provider) {
-                            provider.saveMenuData(this, player.registryAccess());
+                            provider.saveMenuData((IModuleMenuContext) this, player.registryAccess());
                         }
                         be.markModuleSlotChanged(slotIndexInMachine);
                     }

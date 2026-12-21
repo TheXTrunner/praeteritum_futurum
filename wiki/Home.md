@@ -8,6 +8,7 @@ Build modular machines for automation, logistics, and redstone in Minecraft on N
 - [[Exploration]] - Discover Ruined Outposts and salvage materials
 - [[First-Machine]] - Build your first machine step by step
 - [[Modules]] - Browse all available modules
+- [[Mob-Farm-Automation]] - Configure Feeder and Grinder farm automation
 - [[Block-Manipulator]] - Configure block placement, breaking, and redstone control
 - [[Redstone]] - Build circuits and connect machine redstone signals
 - [[FAQ]] - Common questions and tips

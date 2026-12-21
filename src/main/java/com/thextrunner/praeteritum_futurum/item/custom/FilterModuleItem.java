@@ -1,9 +1,14 @@
 package com.thextrunner.praeteritum_futurum.item.custom;
 
+import com.mojang.serialization.Codec;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
-import com.thextrunner.praeteritum_futurum.api.module.IModuleMenuProvider;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleMenuContext;
+import com.thextrunner.praeteritum_futurum.api.module.ICustomScreenProvider;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleAnalogOutput;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleFlowIndicator;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleMenuProvider;
+import com.thextrunner.praeteritum_futurum.api.module.ModuleSetting;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.screen.GenericModuleConfigMenu;
@@ -50,10 +55,21 @@ import java.util.function.Consumer;
  * Implements IModuleMenuProvider to provide a custom 27-slot config screen where
  * players can drag and drop items to set their filter list.
  */
-public class FilterModuleItem extends LogisticsModuleItem implements IModuleMenuProvider {
+public class FilterModuleItem extends LogisticsModuleItem
+        implements IModuleMenuProvider, ICustomScreenProvider, IModuleAnalogOutput {
 
     /** Number of filter slots in the module's config screen (3×9 grid). */
     public static final int FILTER_SLOTS = 27;
+    public static final ResourceLocation CONFIG_SCREEN_ID =
+            ResourceLocation.fromNamespaceAndPath(PraeteritumFuturumMod.MODID, "filter_config");
+    public static final ResourceLocation FILTER_MODE_SETTING_ID =
+            ResourceLocation.fromNamespaceAndPath(PraeteritumFuturumMod.MODID, "filter_mode");
+
+    private final ModuleSetting<Integer> filterModeSetting = new ModuleSetting<>(
+            FILTER_MODE_SETTING_ID, Codec.INT,
+            (stack, context) -> getFilterMode(stack).ordinal(),
+            (stack, value, context) -> value >= 0 && value < FilterMode.values().length,
+            (stack, value, context) -> setFilterMode(stack, FilterMode.fromId(value)));
 
     /**
      * Enum defining the filter modes — whitelist allows only listed items,
@@ -89,6 +105,27 @@ public class FilterModuleItem extends LogisticsModuleItem implements IModuleMenu
      */
     public FilterModuleItem(Properties properties) {
         super(properties);
+    }
+
+    @Override
+    public int getComparatorOutputSignal(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity,
+                                         int slotIndex, ItemStack moduleStack) {
+        return level == null ? 0
+                : IModuleAnalogOutput.getItemHandlerSignal(getFilterInventory(moduleStack, level.registryAccess()));
+    }
+
+    @Override
+    public ResourceLocation getConfigScreenId() {
+        return CONFIG_SCREEN_ID;
+    }
+
+    @Override
+    public ModuleSetting<?> getModuleSetting(ResourceLocation id) {
+        return FILTER_MODE_SETTING_ID.equals(id) ? filterModeSetting : super.getModuleSetting(id);
+    }
+
+    public ModuleSetting<Integer> getFilterModeSetting() {
+        return filterModeSetting;
     }
 
     @Override
@@ -183,18 +220,18 @@ public class FilterModuleItem extends LogisticsModuleItem implements IModuleMenu
     }
 
     @Override
-    public void saveMenuData(GenericModuleConfigMenu menu, HolderLookup.Provider registries) {
+    public void saveMenuData(IModuleMenuContext menu, HolderLookup.Provider registries) {
         ItemStackHandler inventory = new ItemStackHandler(FILTER_SLOTS);
-        for (int slot = 0; slot < FILTER_SLOTS && slot < menu.slots.size(); slot++) {
-            ItemStack filter = menu.slots.get(slot).getItem();
+        for (int slot = 0; slot < FILTER_SLOTS && slot < menu.getSlots().size(); slot++) {
+            ItemStack filter = menu.getSlots().get(slot).getItem();
             inventory.setStackInSlot(slot, filter.isEmpty() ? ItemStack.EMPTY : filter.copyWithCount(1));
         }
         saveFilterInventory(menu.getModuleStack(), inventory, registries);
     }
 
     @Override
-    public void handleMenuClick(GenericModuleConfigMenu menu, int slotId, int button, ClickType clickType, Player player) {
-        if (slotId >= 0 && slotId < 27) {
+    public void handleMenuClick(IModuleMenuContext menu, int slotId, int button, ClickType clickType, Player player) {
+        if (slotId >= 0 && slotId < FILTER_SLOTS && slotId < menu.getModuleSlotCount()) {
             ItemStack carried = menu.getCarried();
             ItemStackHandler ghostHandler = getFilterInventory(menu.getModuleStack(), player.registryAccess());
 
@@ -206,29 +243,30 @@ public class FilterModuleItem extends LogisticsModuleItem implements IModuleMenu
             }
             saveFilterInventory(menu.getModuleStack(), ghostHandler, player.registryAccess());
 
-            if (slotId < menu.slots.size()) {
-                menu.slots.get(slotId).set(ghostHandler.getStackInSlot(slotId));
+            if (slotId < menu.getSlots().size()) {
+                menu.getSlots().get(slotId).set(ghostHandler.getStackInSlot(slotId));
             }
 
             menu.broadcastChanges();
             return;
         }
-        menu.superClicked(slotId, button, clickType, player);
+        menu.handleVanillaClick(slotId, button, clickType, player);
     }
 
     @Override
-    public ItemStack handleQuickMove(GenericModuleConfigMenu menu, Player player, int index) {
-        List<Slot> slots = menu.slots;
-        if (index >= 27 && index < slots.size()) {
+    public ItemStack handleQuickMove(IModuleMenuContext menu, Player player, int index) {
+        List<Slot> slots = menu.getSlots();
+        int moduleSlotCount = menu.getModuleSlotCount();
+        if (index >= moduleSlotCount && index < slots.size()) {
             Slot slot = slots.get(index);
             if (slot.hasItem()) {
                 ItemStack stackToFilter = slot.getItem();
                 ItemStackHandler ghostHandler = getFilterInventory(menu.getModuleStack(), player.registryAccess());
-                for (int i = 0; i < 27; i++) {
+                for (int i = 0; i < Math.min(FILTER_SLOTS, moduleSlotCount); i++) {
                     if (ghostHandler.getStackInSlot(i).isEmpty()) {
                         ghostHandler.setStackInSlot(i, stackToFilter.copyWithCount(1));
-                        if (i < menu.slots.size()) {
-                            menu.slots.get(i).set(ghostHandler.getStackInSlot(i));
+                        if (i < slots.size()) {
+                            slots.get(i).set(ghostHandler.getStackInSlot(i));
                         }
                         saveFilterInventory(menu.getModuleStack(), ghostHandler, player.registryAccess());
                         break;
@@ -271,9 +309,8 @@ public class FilterModuleItem extends LogisticsModuleItem implements IModuleMenu
         return tag.contains("Mode") ? FilterMode.fromId(tag.getInt("Mode")) : FilterMode.WHITELIST;
     }
 
-    public static void toggleFilterMode(ItemStack stack) {
-        FilterMode next = getFilterMode(stack).next();
-        modifyCustomData(stack, "FilterConfig", tag -> tag.putInt("Mode", next.ordinal()));
+    public static void setFilterMode(ItemStack stack, FilterMode mode) {
+        modifyCustomData(stack, "FilterConfig", tag -> tag.putInt("Mode", mode.ordinal()));
         updateStackSize(stack, true);
     }
 

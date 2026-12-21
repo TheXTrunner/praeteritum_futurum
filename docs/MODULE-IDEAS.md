@@ -35,28 +35,10 @@ These are candidates for exploration before 1.0.0, generally focused on automati
 **Open design questions:**
 - How can vanilla offer generation and enchantment selection work without an enchanting-table menu or a player's experience seed?
 - Should the machine require nearby bookshelves, use another power source, or provide a fixed enchantment level?
-- What resource should pay the experience cost, and could experience collected by the Grinder Module be used?
+- What resource should pay the experience cost?
 - Should the module enchant books as well as equipment, and how should it select among the available offers?
 
 **Reference:** [Minecraft Wiki: Enchanting table mechanics](https://minecraft.wiki/w/Enchanting_table_mechanics).
-
-### Livestock Care Module
-
-**GitHub Issue:** [#55](https://github.com/TheXTrunner/praeteritum_futurum/issues/55)
-
-**Summary:** Feeds nearby animals to breed or maintain livestock, potentially supplying animals for the Grinder Module.
-
-**Proposed mechanics:**
-- Accept animal food through the machine's inventory and feed eligible animals using their vanilla breeding behavior.
-- Let players configure which animal types to feed and optionally limit the population or feeding rate.
-- Feed flowers to adult brown Mooshrooms so the Ejection Module can collect their one-time flower-effect suspicious stew with a bowl.
-- Complement the Ejection Module, which already handles shearing and milk collection; focus this concept on feeding and breeding instead.
-
-**Open design questions:**
-- Should this be a dedicated module or an additional behavior for the Ejection Module?
-- How should the machine identify eligible animals, choose food, and manage pairs, breeding cooldowns, and population limits?
-- Should it support only livestock, or any breedable animal with a valid food item?
-- How should it coordinate with a Grinder Module without causing unwanted animal deaths or uncontrolled population growth?
 
 ### Forester Module
 
@@ -131,9 +113,13 @@ These concepts are deferred until after 1.0.0 because of scope, complexity, or u
 
 **Proposed mechanics:**
 - Expand automation by utilizing the grid itself as a logistic chain.
-- Add liquid handling and piping.
+- Add a Piping Module that behaves like an Inventory Module while applying configurable item-flow logic to transfers through the machine grid.
+- Piping Modules should respect connected Filter Modules, so filters can constrain which items are allowed through a route.
+- Add liquid handling and piping; define whether fluid routes share the item-flow model or need separate rules.
 - The basic Filter Module currently allows or denies item types and ignores item components and block-entity data. Advanced filters could add richer matching rules, such as tags or selected data components; the exact rule set remains to be decided.
 - Advanced IO modules could select which inventory module or redstone activation module receives a push, instead of pushing in all four directions.
+- Keep configuration interactions consistent across advanced logistics modules: directional slots use the usual controls for connecting adjacent modules, while the center button opens that module's own configuration. For example, an Advanced Filter opens the filter screen with its advanced matching options, and an IO Module opens the usual six-face configuration.
+- Use each module's center-button configuration for its own logistics behavior, such as the Piping Module's item-flow rules, without replacing the shared directional connection controls.
 
 ### Fletching Module
 
@@ -225,23 +211,6 @@ These concepts are deferred until after 1.0.0 because of scope, complexity, or u
 
 **Notes:** Color Mix fuel consumption will scale with the number of patterns on the source banner, similar to how the Smelting module tracks fuel levels.
 
-### Grinder Module
-
-**Summary:** A module that attacks entities in the world based on IO module direction, functioning as an automated entity damager.
-
-**Proposed mechanics:**
-- Uses adjacent IO module output faces to determine which direction(s) to target entities.
-- Detects entities within range and deals damage at a configurable tick rate.
-- Damaged entities drop XP orbs, which the machine collects into its internal inventory.
-
-**Open design questions:**
-- **Damage scaling:** Fixed per hit, fuel-based, grid-scaling, or config-item-based?
-- **XP capture:** From damage or kills only? Stored as XP bottles or custom item? Output to enchanting module?
-- **Targeting rules:** All entities, hostile only, passive only, or filter-configurable?
-- **Range and rate:** Configurable or fixed to prevent performance issues?
-
-**Notes:** Entity detection and damage logic will need to respect server tick rates and spawn lag limits to avoid performance issues.
-
 ### Spawner Module
 
 **Summary:** An open concept for automating mob spawning or producing mob drops; the approach is undecided.
@@ -255,4 +224,4 @@ These concepts are deferred until after 1.0.0 because of scope, complexity, or u
 - How are the mob type and production rate selected or limited?
 - What inputs, costs, or conditions should govern production?
 - If it spawns entities, how should their behavior, targeting, and drop collection work?
-- How does this relate to the Digitalizer concept for configuring or creating spawners: is it an alternative, a prerequisite, or a separate feature?
+- How should mob-type selection and spawner configuration work alongside other machine features?

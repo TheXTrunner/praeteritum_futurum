@@ -35,6 +35,8 @@ public class PraeteritumFuturumModClient {
      */
     public PraeteritumFuturumModClient(ModContainer container, IEventBus modEventBus) {
         ModulePanelClientRegistry.register(CrafterModulePanel.INSTANCE.getId(), new CrafterModulePanelView());
+        ModulePanelClientRegistry.register(FeederModulePanel.INSTANCE.getId(), new FeederModulePanelView());
+        ModulePanelClientRegistry.register(GrinderModulePanel.INSTANCE.getId(), new GrinderModulePanelView());
 
         // Register the config screen factory so NeoForge shows a "Config..." button
         // in the mod list screen for this mod.

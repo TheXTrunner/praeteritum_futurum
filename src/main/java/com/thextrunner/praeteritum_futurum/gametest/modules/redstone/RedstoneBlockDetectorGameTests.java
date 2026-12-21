@@ -5,6 +5,7 @@ import com.thextrunner.praeteritum_futurum.block.RelativeSide;
 import com.thextrunner.praeteritum_futurum.block.custom.MachineFrameworkBlock;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
+import com.thextrunner.praeteritum_futurum.item.custom.InventoryModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.IoModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.RedstoneModuleItem;
 import com.thextrunner.praeteritum_futurum.network.ServerboundRedstoneConfigPacket;
@@ -15,12 +16,15 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.items.ItemStackHandler;
@@ -58,6 +62,199 @@ public class RedstoneBlockDetectorGameTests {
                 !isDetectorPowered(machine) ||
                 machine.getModuleData(0, RedstoneCircuit.getBoundarySideIndex(Direction.EAST)) != 0) {
             helper.fail("A matching block must power the circuit inward without powering the sensing edge");
+            return;
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void blockDetectorWithoutTargetMatchesAnyNonAirBlock(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = createMachine(helper);
+        if (machine == null) return;
+
+        BlockPos machinePos = helper.absolutePos(new BlockPos(2, 1, 2));
+        helper.getLevel().setBlock(machinePos.north(), Blocks.STONE.defaultBlockState(), 3);
+        int detectorSlot = slot(RedstoneCircuit.GRID_WIDTH - 1, 2);
+        RedstoneCircuit circuit = new RedstoneCircuit();
+        circuit.setComponent(detectorSlot, RedstoneComponent.BLOCK_DETECTOR);
+        for (int x = 0; x < RedstoneCircuit.GRID_WIDTH - 1; x++) {
+            circuit.setComponent(slot(x, 2), RedstoneComponent.WIRE);
+        }
+
+        ItemStack ioStack = createConfiguredIoModule();
+        IoModuleItem.setFaceMode(ioStack, RelativeSide.FRONT, IoModuleItem.FaceMode.INPUT);
+        machine.getModuleHandler().setStackInSlot(0, createRedstoneModule(helper.getLevel().registryAccess(), circuit));
+        machine.getModuleHandler().setStackInSlot(1, ioStack);
+
+        RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), machinePos, machine);
+        if (!isDetectorPowered(machine)) {
+            helper.fail("An unset Block Detector must match any non-air block through an adjacent INPUT I/O Module");
+            return;
+        }
+        helper.getLevel().setBlock(machinePos.north(), Blocks.AIR.defaultBlockState(), 3);
+        RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), machinePos, machine);
+        if (isDetectorPowered(machine)) {
+            helper.fail("An unset Block Detector must not match air");
+            return;
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void itemDetectorReadsOnlyAdjacentInventoryModuleSlot(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = createMachine(helper);
+        if (machine == null) return;
+
+        BlockPos machinePos = helper.absolutePos(new BlockPos(2, 1, 2));
+        int detectorSlot = slot(RedstoneCircuit.GRID_WIDTH - 1, 2);
+        RedstoneCircuit circuit = new RedstoneCircuit();
+        circuit.setComponent(detectorSlot, RedstoneComponent.ITEM_DETECTOR);
+        for (int x = 0; x < RedstoneCircuit.GRID_WIDTH - 1; x++) {
+            circuit.setComponent(slot(x, 2), RedstoneComponent.WIRE);
+        }
+        machine.getModuleHandler().setStackInSlot(0,
+                createRedstoneModule(helper.getLevel().registryAccess(), circuit));
+        machine.getInventoryHandler().setStackInSlot(1, new ItemStack(Items.DIAMOND));
+        machine.getModuleHandler().setStackInSlot(1, new ItemStack(ModItems.INVENTORY_MODULE.get()));
+        machine.getModuleHandler().setStackInSlot(2, new ItemStack(ModItems.INVENTORY_MODULE.get()));
+
+        RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), machinePos, machine);
+        if (!isDetectorPowered(machine)) {
+            helper.fail("An unset Item Detector must match an item in the adjacent Inventory Module slot");
+            return;
+        }
+
+        machine.getInventoryHandler().setStackInSlot(1, ItemStack.EMPTY);
+        machine.getInventoryHandler().setStackInSlot(2, new ItemStack(Items.DIAMOND));
+        RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), machinePos, machine);
+        if (isDetectorPowered(machine)) {
+            helper.fail("An Item Detector must not read an Inventory Module that is not adjacent to its Redstone Module");
+            return;
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void entityDetectorMatchesSelectedAndAnyLivingEntityIncludingPlayers(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = createMachine(helper);
+        if (machine == null) return;
+
+        BlockPos machinePos = helper.absolutePos(new BlockPos(2, 1, 2));
+        int redstoneSlot = 0;
+        int detectorSlot = slot(RedstoneCircuit.GRID_WIDTH - 1, 2);
+        RedstoneCircuit circuit = new RedstoneCircuit();
+        circuit.setComponent(detectorSlot, RedstoneComponent.ENTITY_DETECTOR);
+        circuit.setEntityDetectorTarget(detectorSlot,
+                BuiltInRegistries.ENTITY_TYPE.getKey(EntityType.ZOMBIE).toString());
+        for (int x = 0; x < RedstoneCircuit.GRID_WIDTH - 1; x++) {
+            circuit.setComponent(slot(x, 2), RedstoneComponent.WIRE);
+        }
+
+        ItemStack ioStack = createConfiguredIoModule();
+        IoModuleItem.setFaceMode(ioStack, RelativeSide.FRONT, IoModuleItem.FaceMode.INPUT);
+        machine.getModuleHandler().setStackInSlot(redstoneSlot,
+                createRedstoneModule(helper.getLevel().registryAccess(), circuit));
+        machine.getModuleHandler().setStackInSlot(1, ioStack);
+
+        Mob cow = EntityType.COW.create(helper.getLevel());
+        if (cow == null) {
+            helper.fail("Could not create cow for Entity Detector test");
+            return;
+        }
+        cow.setNoAi(true);
+        BlockPos observedPos = machinePos.north();
+        cow.moveTo(observedPos.getX() + 0.5D, observedPos.getY(), observedPos.getZ() + 0.5D, 0.0F, 0.0F);
+        helper.getLevel().addFreshEntity(cow);
+
+        RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), machinePos, machine);
+        if (getEdgeSignal(machine, redstoneSlot, Direction.WEST) != 0) {
+            helper.fail("A targeted Entity Detector must ignore a different living entity type");
+            return;
+        }
+
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        if (zombie == null) {
+            helper.fail("Could not create zombie for Entity Detector test");
+            return;
+        }
+        zombie.setNoAi(true);
+        zombie.moveTo(observedPos.getX() + 0.5D, observedPos.getY(), observedPos.getZ() + 0.5D, 0.0F, 0.0F);
+        helper.getLevel().addFreshEntity(zombie);
+        RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), machinePos, machine);
+        if (getEdgeSignal(machine, redstoneSlot, Direction.WEST) == 0) {
+            helper.fail("A matching living entity through an adjacent INPUT I/O face should activate the detector");
+            return;
+        }
+
+        zombie.discard();
+        cow.discard();
+        RedstoneCircuit evaluated = RedstoneCircuit.fromStack(
+                machine.getModuleHandler().getStackInSlot(redstoneSlot), helper.getLevel().registryAccess());
+        evaluated.setEntityDetectorTarget(detectorSlot, "");
+        ItemStack redstoneStack = machine.getModuleHandler().getStackInSlot(redstoneSlot).copy();
+        evaluated.toStack(redstoneStack);
+        machine.getModuleHandler().setStackInSlot(redstoneSlot, redstoneStack);
+        RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), machinePos, machine);
+        var player = helper.makeMockPlayer(GameType.SURVIVAL);
+        player.moveTo(observedPos.getX() + 0.5D, observedPos.getY(), observedPos.getZ() + 0.5D, 0.0F, 0.0F);
+        helper.getLevel().addFreshEntity(player);
+        RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), machinePos, machine);
+        if (getEdgeSignal(machine, redstoneSlot, Direction.WEST) == 0) {
+            player.discard();
+            helper.fail("An unset Entity Detector should match a player when no other living entities are present");
+            return;
+        }
+        player.discard();
+        helper.succeed();
+    }
+
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void itemDetectorCanFilterAndPersistItsTarget(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = createMachine(helper);
+        if (machine == null) return;
+
+        if (RedstoneModuleItem.getComponentFromItem(new ItemStack(ModItems.ITEM_DETECTOR.get())) !=
+                RedstoneComponent.ITEM_DETECTOR) {
+            helper.fail("The Item Detector item must map to its circuit component");
+            return;
+        }
+
+        BlockPos machinePos = helper.absolutePos(new BlockPos(2, 1, 2));
+        int detectorSlot = slot(RedstoneCircuit.GRID_WIDTH - 1, 2);
+        String target = BuiltInRegistries.ITEM.getKey(Items.DIAMOND).toString();
+        RedstoneCircuit circuit = new RedstoneCircuit();
+        circuit.setComponent(detectorSlot, RedstoneComponent.ITEM_DETECTOR);
+        circuit.setItemDetectorTarget(detectorSlot, target);
+        circuit.setBlockDetectorSensingSide(detectorSlot,
+                RedstoneCircuit.getBlockDetectorSideIndex(Direction.EAST));
+        for (int x = 0; x < RedstoneCircuit.GRID_WIDTH - 1; x++) {
+            circuit.setComponent(slot(x, 2), RedstoneComponent.WIRE);
+        }
+        ItemStack redstoneStack = createRedstoneModule(helper.getLevel().registryAccess(), circuit);
+        machine.getModuleHandler().setStackInSlot(0, redstoneStack);
+        machine.getModuleHandler().setStackInSlot(1, new ItemStack(ModItems.INVENTORY_MODULE.get()));
+        machine.getInventoryHandler().setStackInSlot(1, new ItemStack(Items.EMERALD));
+        RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), machinePos, machine);
+        if (isDetectorPowered(machine)) {
+            helper.fail("A configured Item Detector must ignore a nonmatching item");
+            return;
+        }
+
+        machine.getInventoryHandler().setStackInSlot(1, new ItemStack(Items.DIAMOND));
+        RedstoneModuleItem.recomputeMachineCircuits(helper.getLevel(), machinePos, machine);
+        RedstoneCircuit savedCircuit = RedstoneCircuit.fromStack(
+                machine.getModuleHandler().getStackInSlot(0), helper.getLevel().registryAccess());
+        RedstoneCircuit restored = RedstoneCircuit.deserializeNBT(savedCircuit.serializeNBT());
+        restored.setItemDetectorPowered(detectorSlot, true);
+        RedstoneCircuitState synchronizedState = RedstoneCircuitState.deserializeNBT(
+                new RedstoneCircuitState(restored).serializeNBT());
+        if (!isDetectorPowered(machine) || !target.equals(restored.getSlotData(detectorSlot).itemDetectorTarget) ||
+                !target.equals(synchronizedState.getItemDetectorTarget(detectorSlot)) ||
+                !synchronizedState.isItemDetectorPowered(detectorSlot) ||
+                restored.getBlockDetectorSensingSide(detectorSlot) !=
+                        RedstoneCircuit.getBlockDetectorSideIndex(Direction.EAST)) {
+            helper.fail("The Item Detector must match its configured item and synchronize its target, match, and selected side");
             return;
         }
         helper.succeed();
@@ -470,6 +667,8 @@ public class RedstoneBlockDetectorGameTests {
             case OBSERVER -> Items.OBSERVER;
             case SIGNAL_SOURCE -> ModItems.SIGNAL_SOURCE.get();
             case BLOCK_DETECTOR -> ModItems.BLOCK_DETECTOR.get();
+            case ITEM_DETECTOR -> ModItems.ITEM_DETECTOR.get();
+            case ENTITY_DETECTOR -> ModItems.ENTITY_DETECTOR.get();
             case REDSTONE_BLOCK -> Items.REDSTONE_BLOCK;
             case WALL -> ModItems.SCRAP_BLOCK_ITEM.get();
         };

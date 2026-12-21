@@ -5,6 +5,7 @@
 - [[Exploration]]
 - [[First-Machine]]
 - [[Modules]]
+- [[Mob-Farm-Automation]]
 - [[Block-Manipulator]]
 - [[Redstone]]
 - [[FAQ]]

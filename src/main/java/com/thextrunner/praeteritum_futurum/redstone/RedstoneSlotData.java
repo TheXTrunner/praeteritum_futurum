@@ -42,8 +42,12 @@ package com.thextrunner.praeteritum_futurum.redstone;
  *   <li>{@code observerLastObservedRotation} / {@code observerObservedStateSignature} — OBSERVER; stable watched-state tracking</li>
  *   <li>{@code signalSourceStrength} — SIGNAL_SOURCE; configured output strength (0-15)</li>
  *   <li>{@code blockDetectorTarget} — BLOCK_DETECTOR; configured block registry ID</li>
- *   <li>{@code blockDetectorSensingSide} — BLOCK_DETECTOR; selected grid edge or automatic/legacy mode</li>
+ *   <li>{@code itemDetectorTarget} — ITEM_DETECTOR; configured item registry ID</li>
+ *   <li>{@code entityDetectorTarget} — ENTITY_DETECTOR; configured entity-type registry ID</li>
+ *   <li>{@code blockDetectorSensingSide} — detector components; selected grid edge or automatic/legacy mode</li>
  *   <li>{@code blockDetectorPowered} — BLOCK_DETECTOR; whether the adjacent I/O route currently matches</li>
+ *   <li>{@code itemDetectorPowered} — ITEM_DETECTOR; whether the adjacent Inventory Module slot currently matches</li>
+ *   <li>{@code entityDetectorPowered} — ENTITY_DETECTOR; whether the adjacent I/O route currently matches</li>
  *   <li>{@code signalStrength} — current strength computed by propagation (0-15)</li>
  *   <li>{@code outputSignal} — current directional output for REPEATER, COMPARATOR, and OBSERVER</li>
  *   <li>{@code inputStrength} — latest rear/support input for REPEATER, COMPARATOR, and attached TORCH</li>
@@ -139,11 +143,23 @@ public class RedstoneSlotData {
     /** Block registry ID to detect, or empty when no target has been configured. */
     public String blockDetectorTarget = "";
 
-    /** Selected circuit edge index (0=N, 1=E, 2=S, 3=W), -1=unselected, or -2=legacy automatic. */
+    /** Selected sensing edge for Block, Item, or Entity Detector (0=N, 1=E, 2=S, 3=W), -1=unselected, or -2=legacy automatic. */
     public int blockDetectorSensingSide = RedstoneCircuit.BLOCK_DETECTOR_SIDE_UNSELECTED;
 
     /** Current world match state — recomputed during server circuit evaluation, not persisted. */
     public boolean blockDetectorPowered;
+
+    /** Item registry ID to detect, or empty when no target has been configured. */
+    public String itemDetectorTarget = "";
+
+    /** Current inventory match state — recomputed during server circuit evaluation, not persisted. */
+    public boolean itemDetectorPowered;
+
+    /** Entity-type registry ID to detect, or empty to match any living entity, including players. */
+    public String entityDetectorTarget = "";
+
+    /** Current entity match state — recomputed during server circuit evaluation, not persisted. */
+    public boolean entityDetectorPowered;
 
     /** Current signal strength (0-15) — computed by propagation; not persisted in NBT. */
     public int signalStrength;
@@ -188,6 +204,8 @@ public class RedstoneSlotData {
         this.signalSourceStrength = 0;
         this.blockDetectorTarget = "";
         this.blockDetectorPowered = false;
+        this.itemDetectorTarget = "";
+        this.itemDetectorPowered = false;
         this.signalStrength = 0;
     }
 
@@ -225,6 +243,8 @@ public class RedstoneSlotData {
         this.signalSourceStrength = 0;
         this.blockDetectorTarget = "";
         this.blockDetectorPowered = false;
+        this.itemDetectorTarget = "";
+        this.itemDetectorPowered = false;
         this.signalStrength = 0;
     }
 

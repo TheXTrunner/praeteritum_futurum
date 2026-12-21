@@ -49,21 +49,27 @@ Mine either block with a pickaxe to collect Salvage Scrap. Use a Salvage Cutter 
 
 ## Module Materials
 
-The table lists the mod-defined ingredients and output counts. The Inventory and I/O Module recipes produce several modules at once.
+The table lists the module and Redstone component recipes that use mod materials. The Inventory and I/O Module recipes produce several modules at once.
 
 | Module | Ingredients | Output |
 |--------|-------------|--------|
 | Inventory Module | Chest and 8 Salvage Scrap | 27 |
 | I/O Module | Hopper and 4 Salvage Scrap | 5 |
 | Filter Module | Iron Bars and 4 Refined Scrap | 1 |
-| Processing Modules* | A matching vanilla block and 4 Refined Scrap | 1 |
+| Processing Modules | A matching vanilla block and 4 Refined Scrap | 1 |
 | Ejection Module | Dispenser and 4 Refined Scrap | 1 |
+| Feeder Module | No crafting recipe; available in Creative | N/A |
+| Grinder Module | Iron Sword and 4 Refined Scrap | 1 |
 | Redstone Module | Comparator and 4 Refined Scrap | 1 |
 | Block Manipulator | Piston and 4 Refined Scrap | 1 |
+| Signal Source | Comparator, 2 Quartz, and 3 Redstone Dust | 1 |
+| Block Detector | Observer, 2 Quartz, and 2 Redstone Dust | 1 |
+| Item Detector | Hopper, 2 Quartz, and 2 Redstone Dust | 1 |
+| Entity Detector | Observer, 2 Ender Eyes, and 2 Redstone Dust | 1 |
 
 ![Examples of modules used in crafting recipes](images/module-example.png)
 
-**Recipe note:** Each Processing Module uses its matching vanilla block in the center, with 4 Refined Scrap around it. The Redstone Module uses a Comparator, and the Block Manipulator uses a Piston. See [[Modules]] or the in-game recipe viewer for other recipes.
+**Recipe note:** Each Processing Module uses its matching vanilla block in the center, with 4 Refined Scrap around it. See [[Modules]] or the in-game recipe viewer for other recipes and layouts.
 
 ## Materials
 
@@ -83,7 +89,7 @@ Craft 9 Salvage Scrap together to make a Scrap Block. Craft a Scrap Block back i
 
 ![Refined Scrap item](images/refined-scrap.png)
 
-Use a Salvage Cutter on Salvage Framing to get 1 to 2 Refined Scrap per block. Most processing modules and the Filter and Ejection Modules use it.
+Use a Salvage Cutter on Salvage Framing to get 1 to 2 Refined Scrap per block. Most processing modules and the Filter, Ejection, Grinder, Redstone, and Block Manipulator Modules use it.
 
 ### Strange Artifact
 

@@ -470,6 +470,8 @@ public final class RedstonePistonGameTests {
             case OBSERVER -> Items.OBSERVER;
             case SIGNAL_SOURCE -> ModItems.SIGNAL_SOURCE.get();
             case BLOCK_DETECTOR -> ModItems.BLOCK_DETECTOR.get();
+            case ITEM_DETECTOR -> ModItems.ITEM_DETECTOR.get();
+            case ENTITY_DETECTOR -> ModItems.ENTITY_DETECTOR.get();
             case REDSTONE_BLOCK -> Items.REDSTONE_BLOCK;
             case WALL -> ModItems.SCRAP_BLOCK_ITEM.get();
         };

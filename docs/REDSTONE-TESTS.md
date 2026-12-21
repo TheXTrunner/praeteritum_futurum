@@ -462,6 +462,11 @@ B C→ W
 **Expected:** A normal input change appears at the comparator output after 2 game ticks. The output remains latched during that delay, and a pulse that ends before the scheduled sample can be missed. Comparator signal-strength changes are delayed the same way.
 **Vanilla match:** ✓ Fixed 2-game-tick delay and scheduled input sampling; exact world tick-phase/order edge cases are simplified in the grid.
 
+### Test 5.12: Comparator Reads Adjacent Module Analog Output
+**Setup:** Place an Inventory Module directly behind the rear input of a comparator at a Redstone Module circuit boundary. Put a 32-count stack in its corresponding machine inventory slot, then repeat with the slot empty.
+**Expected:** The comparator reads strength 8 for a half-full 64-stack and 0 for an empty slot. The Inventory Module's output uses vanilla container-fullness scaling; modules that do not implement `IModuleAnalogOutput` read as 0.
+**Vanilla match:** The fullness calculation follows vanilla container comparator scaling. Reading a module at the circuit boundary is a machine-specific extension.
+
 ---
 
 ## 6. Lever Behavior
@@ -626,6 +631,21 @@ Turn the external repeater on briefly, then off while watching both repeater sta
 **Setup:** Set an I/O Module face to `OPEN` beside a Redstone Module. Put a wire on the matching circuit edge and connect it to a powered internal source; connect redstone dust outside that machine face and route it to a second `OPEN` face connected to another circuit edge. Then aim a repeater or comparator output directly into an `OPEN` face.
 **Expected:** Strong/direct world power can enter the circuit through the port and power the whole matching edge, including boundary wire, just as strong power does across a shared module wall. A lit boundary wire alone does not emit through the I/O Module, so it cannot silently propagate to outside dust or sibling faces. A directional repeater or comparator aimed outward from the boundary can deliberately send a signal through the adjacent I/O Module. The per-face echo guard still prevents a face from emitting its own equal-or-stronger incoming signal, while sibling output-enabled faces can emit an intentional directional boundary output. The automated GameTests `openIoOutputCannotWeaklyPowerItsOwnBoundaryWire`, `strongIoInputPowersTheWholeCircuitWallIncludingItsDust`, `ioInputRequiresDirectionalComponentToRouteThroughSiblingFaces`, and `strongInputSuppressesOutputOnlyOnItsOwnOpenFace` cover these distinctions.
 **Vanilla match:** Directional source output is vanilla behavior; the I/O port and circuit-edge routing are mod-specific.
+
+### Test 8.12: Entity Detector Sensing and Target Selection
+**Setup:** Place an Entity Detector at a circuit edge beside an I/O Module configured with an `INPUT` or `OPEN` face. Optionally configure a type filter with a spawn egg, then test with a matching entity, a different living entity, and finally an empty target with a player as the only observed entity.
+**Expected:** Only the selected entity type powers a configured detector. With an empty target it matches any living entity, including players. At a corner with two adjacent I/O Modules, right-click switches the sensing side.
+**Automated check:** `entityDetectorMatchesSelectedAndAnyLivingEntityIncludingPlayers` covers selected matching, mismatches, and player detection with an empty target.
+
+### Test 8.13: Item Detector Sensing and Target Selection
+**Setup:** Place an Item Detector at a circuit edge beside an Inventory Module. Test with an empty stack, a non-empty stack of a different item, and the target item. For a corner with two adjacent Inventory Modules, right-click to select which module is sensed.
+**Expected:** With no target item, any non-empty corresponding machine-inventory stack activates the detector. With a target item, only matching item types activate it; count and item components do not affect the match. Selecting a corner side changes which adjacent Inventory Module slot is read.
+**Automated check:** `itemDetectorReadsOnlyAdjacentInventoryModuleSlot` and `itemDetectorCanFilterAndPersistItsTarget` cover inventory-slot scope, target matching, and saved target data.
+
+### Test 8.14: Inventory Module Comparator Fullness
+**Setup:** Place an Inventory Module directly behind a comparator's rear input at a Redstone Module boundary. Set its corresponding inventory slot to empty, half-full, and full.
+**Expected:** The comparator reads 0, 8, and 15 respectively. Non-stackable or smaller-max-stack items use their own stack limit.
+**Automated check:** `comparatorReadsAdjacentInventoryStackFullness` covers half-full and empty states.
 
 ---
 
@@ -921,6 +941,14 @@ The Jukebox and basic Filter Module do not expose this control. Redstone control
 5. Leave the machine private and verify its normal processing and configured world-facing I/O continue.
 
 **Expected:** Private visitors can use operational item slots for processing but cannot edit configuration, change Redstone/Filter rules, install/remove modules, or toggle privacy. Owners and server operators can change configuration; Creative mode alone grants no override. Processing and configured I/O continue. Both lock icons update on open screens without a reopen. This describes the current work-in-progress behavior; its interaction rules may evolve, and feedback is welcome.
+
+### Test 13.13: Machine Overview Comparator Connector Marker
+
+**Setup:** Place a Redstone Module beside an Inventory Module with a non-empty corresponding machine-storage stack. In the Redstone circuit, put a comparator on the boundary facing the Inventory Module's grid slot. Open the machine overview that displays module connectors.
+
+**Steps:** Check the connector at the Redstone Module edge beside the Inventory Module. Empty the stack and check again, then refill it. Finally rotate the comparator so its rear input faces away from the Inventory Module and inspect the connector once more.
+
+**Expected:** A marker appears at the Redstone Module border facing the adjacent Inventory Module only while the correctly oriented boundary comparator reads a nonzero analog output. It disappears when the output becomes zero or the comparator faces away. Existing connector and redstone signal displays remain unchanged.
 
 ## References
 

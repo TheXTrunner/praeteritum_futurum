@@ -71,16 +71,19 @@ All block breaking logic lives here. The entry point is `breakBlockInSlot()`, wh
 
 `placeBlockFromSlot()` checks block types in this order:
 
-1. **Scaffolding** — stacks vertically or extends horizontally
-2. **Double-height blocks** (doors, tall plants) — checks floor support, places both halves
-3. **Beds** — places head + foot parts with correct facing
-4. **Stacking blocks** (candles, sea pickles, snow, pink petals, turtle eggs) — increases count
-5. **Pointed dripstone** — extends chains or starts new from ceiling/floor
-6. **Wall-attached blocks** (amethyst, glow lichen, vines, sculk vein) — tries all 6 directions
-7. **Bell** — floor > ceiling > wall priority
-8. **Kelp** — climbs water columns, places in empty water slots
-9. **Generic smart placement** — orientation-based placement for all other blocks
-10. **Floating block fallback** — places with stored state if config allows
+1. **Scaffolding** — stacks vertically or extends horizontally; if its special placement fails, it may continue to generic placement.
+2. **Double-height blocks** (doors, tall plants, end rods, and blocks with `DOUBLE_BLOCK_HALF`) — checks support and space, then places both halves; failure is terminal.
+3. **Beds** — places head and foot parts with the required facing; failure is terminal.
+4. **Candles, sea pickles, snow layers, and pink petals** — stack on compatible blocks at the target; failure is terminal.
+5. **Pointed dripstone** — extends chains or starts a new formation; failure is terminal.
+6. **Turtle eggs** — adds eggs to a compatible existing egg block or places a new block; failure is terminal.
+7. **Amethyst buds and clusters** — tries attachment directions, with the machine-facing side last; failure is terminal.
+8. **Glow lichen and vines** — tries valid attachment directions but never the machine-facing side; failure is terminal.
+9. **Bell** — prefers floor attachment, then a ceiling only when no floor exists, then the opposite wall only when neither floor nor ceiling exists; failure is terminal.
+10. **Sculk vein** — tries valid attachment directions but never the machine-facing side; failure is terminal.
+11. **Kelp** — climbs water columns and can stack on existing kelp; failure is terminal.
+12. **Generic smart placement** — orientation-based placement for other blocks.
+13. **Floating-block fallback** — only after generic smart placement fails, and only if the config allows it.
 
 ### Placement Compatibility Boundary
 

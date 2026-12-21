@@ -14,15 +14,13 @@ import com.thextrunner.praeteritum_futurum.network.ServerboundOpenModuleConfigPa
 import com.thextrunner.praeteritum_futurum.network.ServerboundSetModulePanelStatePacket;
 import com.thextrunner.praeteritum_futurum.network.ServerboundSetModuleSettingPacket;
 import com.thextrunner.praeteritum_futurum.network.ServerboundSetModuleSettingTargetPacket;
-import com.thextrunner.praeteritum_futurum.network.ServerboundCycleRedstoneControlPacket;
-import com.thextrunner.praeteritum_futurum.network.ServerboundToggleMachinePublicPacket;
 import com.thextrunner.praeteritum_futurum.network.ServerboundToggleRedstoneControlSourcePacket;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.ChatFormatting;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
@@ -48,16 +46,11 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
             ResourceLocation.withDefaultNamespace("textures/gui/container/shulker_box.png");
     private int configuringSlotIndex = -1;
     private boolean lastClickWasOverlay = false;
+    private boolean modulePanelClosedOnClick;
 
-    // Lock toggle button
-    private Button lockToggleButton;
+    private MachineAccessLockButton lockToggleButton;
 
-    // Inline text input panel state (for ITextInputModule implementations)
-    private EditBox textInputField = null;
-    private Button textInputSaveButton = null;
-    private Button textInputClearButton = null;
-    private int textInputSlotIndex = -1;
-    private String textInputExistingText = "";
+    private final MachineInfoTextInputPanel textInputPanel = new MachineInfoTextInputPanel();
 
     public MachineInfoScreen(MachineInfoMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title);
@@ -267,48 +260,24 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
     protected void init() {
         super.init();
 
-        // Add the public/private lock toggle button in the top-right area of the GUI
         int btnX = this.leftPos + this.imageWidth - 19;
         int btnY = this.topPos + 4;
+        lockToggleButton = new MachineAccessLockButton(this.menu, this.minecraft, btnX, btnY);
+        this.addRenderableWidget(lockToggleButton.button());
 
-        boolean isPublic = this.menu.isPublicForDisplay();
-
-        lockToggleButton = Button.builder(
-                Component.literal(isPublic ? "\uD83D\uDD13" : "\uD83D\uDD12"),  // Open padlock (public) / Closed padlock (private)
-                btn -> onLockToggle()
-        ).bounds(btnX, btnY, 12, 12)
-         .build();
-        lockToggleButton.active = this.menu.canChangeAccessForDisplay();
-        this.addRenderableWidget(lockToggleButton);
-
-        // If text input panel was active, re-create the widgets after screen resize/reinit
-        if (textInputSlotIndex >= 0) {
-            setupTextInputPanel();
-        }
-    }
-
-    private void onLockToggle() {
-        if (this.minecraft != null && this.minecraft.player != null) {
-            this.minecraft.player.playNotifySound(SoundEvents.UI_BUTTON_CLICK.value(),
-                    net.minecraft.sounds.SoundSource.PLAYERS, 0.5F, 1.0F);
-        }
-
-        PacketDistributor.sendToServer(new ServerboundToggleMachinePublicPacket(menu.getBlockPos()));
-
+        textInputPanel.reinitialize(this);
     }
 
     @Override
     public void render(@NotNull GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
         if (lockToggleButton != null) {
-            lockToggleButton.setMessage(Component.literal(menu.isPublicForDisplay() ? "\uD83D\uDD13" : "\uD83D\uDD12"));
-            lockToggleButton.visible = configuringSlotIndex < 0 && !isModulePanelOpen() && textInputSlotIndex < 0;
-            lockToggleButton.active = lockToggleButton.visible && menu.canChangeAccessForDisplay();
+            lockToggleButton.update(configuringSlotIndex < 0 && !isModulePanelOpen() && !textInputPanel.isActive());
         }
         this.renderBackground(guiGraphics, mouseX, mouseY, partialTick);
         super.render(guiGraphics, mouseX, mouseY, partialTick);
         MachineFrameworkBlockEntity blockEntity = this.menu.getBlockEntity();
         if (blockEntity != null) {
-            if (configuringSlotIndex < 0 && !isModulePanelOpen() && textInputSlotIndex < 0) {
+            if (configuringSlotIndex < 0 && !isModulePanelOpen() && !textInputPanel.isActive()) {
                 com.thextrunner.praeteritum_futurum.client.ModuleScreenRenderer.renderModuleFlowIndicators(
                         guiGraphics, this.menu.slots, blockEntity, this.leftPos, this.topPos);
             }
@@ -317,27 +286,8 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
         }
         java.util.List<Component> overlayTooltip = java.util.List.of();
 
-        // Render tooltip for the lock toggle button
-        if (configuringSlotIndex < 0 && !isModulePanelOpen() && textInputSlotIndex < 0
-                && lockToggleButton != null && lockToggleButton.isMouseOver(mouseX, mouseY)) {
-            if (blockEntity != null) {
-                boolean isPublic = menu.isPublicForDisplay();
-                guiGraphics.renderComponentTooltip(this.font, java.util.List.of(
-                        Component.translatable("tooltip.praeteritum_futurum.machine_access.title")
-                                .withStyle(ChatFormatting.AQUA),
-                        Component.translatable("tooltip.praeteritum_futurum.machine_owner",
-                                blockEntity.getOwnerName().isBlank()
-                                        ? Component.translatable("tooltip.praeteritum_futurum.unknown_owner")
-                                        : Component.literal(blockEntity.getOwnerName()))
-                                .withStyle(ChatFormatting.GRAY),
-                        Component.translatable(isPublic
-                                ? "tooltip.praeteritum_futurum.machine_public"
-                                : "tooltip.praeteritum_futurum.machine_private")
-                                .withStyle(isPublic ? ChatFormatting.GREEN : ChatFormatting.RED),
-                        Component.translatable("tooltip.praeteritum_futurum.machine_access.change_permission")
-                                .withStyle(ChatFormatting.GOLD)
-                ), mouseX, mouseY);
-            }
+        if (lockToggleButton != null && blockEntity != null) {
+            lockToggleButton.renderTooltip(guiGraphics, this.font, mouseX, mouseY, blockEntity);
         }
 
         if (configuringSlotIndex >= 0 && configuringSlotIndex < 27) {
@@ -401,23 +351,8 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
         }
 
         // Render the inline text input panel overlay ON TOP of everything else
-        if (textInputField != null && textInputSlotIndex >= 0 && textInputSlotIndex < 27) {
-            renderTextInputPanel(guiGraphics);
-            if (textInputClearButton != null && textInputClearButton.isMouseOver(mouseX, mouseY)) {
-                guiGraphics.renderComponentTooltip(this.font, java.util.List.of(
-                        Component.translatable("screen.praeteritum_futurum.text_input.clear_name")
-                                .withStyle(ChatFormatting.AQUA),
-                        Component.translatable("screen.praeteritum_futurum.text_input.clear_name.description")
-                                .withStyle(ChatFormatting.GRAY)
-                ), mouseX, mouseY);
-            } else if (textInputSaveButton != null && textInputSaveButton.isMouseOver(mouseX, mouseY)) {
-                guiGraphics.renderComponentTooltip(this.font, java.util.List.of(
-                        Component.translatable("screen.praeteritum_futurum.text_input.save_name")
-                                .withStyle(ChatFormatting.AQUA),
-                        Component.translatable("screen.praeteritum_futurum.text_input.save_name.description")
-                                .withStyle(ChatFormatting.GRAY)
-                ), mouseX, mouseY);
-            }
+        if (textInputPanel.isOpen()) {
+            textInputPanel.render(this, guiGraphics, mouseX, mouseY);
         } else if (!isModulePanelOpen() && !overlayTooltip.isEmpty()) {
             guiGraphics.renderComponentTooltip(this.font, overlayTooltip, mouseX, mouseY);
         }
@@ -545,182 +480,53 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
                 && baseModule.isPointInOverlay(mouseX, mouseY, slot.x + this.leftPos, slot.y + this.topPos);
     }
 
-    /**
-     * Sets up the inline text input panel widgets (EditBox, Save, Clear buttons).
-     * Positioned above the machine GUI menu so it doesn't intersect the module grid.
-     */
-    private void setupTextInputPanel() {
-        // Remove any existing text input widgets first (but keep other widgets)
-        removeTextInputWidgets();
-
-        MachineFrameworkBlockEntity blockEntity = this.menu.getBlockEntity();
-        if (blockEntity == null) { closeTextInputPanel(); return; }
-
-        ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(textInputSlotIndex);
-        if (!(moduleStack.getItem() instanceof ITextInputModule textModule)) { closeTextInputPanel(); return; }
-
-        // Panel positioned above the machine GUI
-        // The machine GUI is centered: leftPos = (width - 176) / 2, topPos = (height - 166) / 2
-        int panelWidth = 200;
-        int panelHeight = 26;
-        int panelX = this.leftPos + (this.imageWidth - panelWidth) / 2; // centered on the GUI
-        int panelY = this.topPos - panelHeight - 6; // 6px above the GUI
-
-        // Save and Clear buttons — compact, positioned to the right
-        int btnWidth = 36;
-        int btnHeight = 16;
-        int btnY = panelY + (panelHeight - btnHeight) / 2; // vertically centered in panel
-
-        textInputSaveButton = Button.builder(
-                        Component.translatable("screen.praeteritum_futurum.text_input.save"),
-                        btn -> saveTextInput())
-                .bounds(panelX + panelWidth - btnWidth - 4, btnY, btnWidth, btnHeight)
-                .build();
-        this.addRenderableWidget(textInputSaveButton);
-
-        textInputClearButton = Button.builder(
-                        Component.translatable("screen.praeteritum_futurum.text_input.clear"),
-                        btn -> clearTextInput())
-                .bounds(panelX + panelWidth - btnWidth * 2 - 8, btnY, btnWidth, btnHeight)
-                .build();
-        this.addRenderableWidget(textInputClearButton);
-
-        // Text input field — fills the remaining space to the left of the buttons
-        int fieldX = panelX + 4;
-        int fieldY = panelY + (panelHeight - 16) / 2; // vertically centered
-        int fieldWidth = panelWidth - btnWidth * 2 - 16; // space between buttons and field
-
-        textInputField = new EditBox(this.font, fieldX, fieldY, fieldWidth, 16, Component.empty());
-        Component hint = textModule.getTextInputHint();
-        if (hint != null) {
-            textInputField.setHint(hint);
-        }
-        textInputField.setFilter(s -> s.length() <= textModule.getMaxTextLength());
-        textInputField.setBordered(true);
-        textInputField.setValue(textInputExistingText);
-        textInputField.setResponder(this::onTextInputChanged);
-        this.addRenderableWidget(textInputField);
-
-        // Set focus AFTER adding to renderables so the EditBox can receive keyboard input
-        textInputField.setFocused(true);
-        updateTextInputSaveButtonState();
+    MachineInfoMenu getTextInputMenu() {
+        return menu;
     }
 
-    /**
-     * Removes only the text input panel widgets from the renderables list.
-     */
-    private void removeTextInputWidgets() {
-        if (textInputField != null) {
-            this.renderables.remove(textInputField);
-            textInputField = null;
-        }
-        if (textInputSaveButton != null) {
-            this.renderables.remove(textInputSaveButton);
-            textInputSaveButton = null;
-        }
-        if (textInputClearButton != null) {
-            this.renderables.remove(textInputClearButton);
-            textInputClearButton = null;
-        }
+    Font getTextInputFont() {
+        return font;
     }
 
-    /**
-     * Renders the text input panel overlay (dark background + label).
-     * Positioned above the machine GUI menu.
-     */
-    private void renderTextInputPanel(GuiGraphics guiGraphics) {
-        MachineFrameworkBlockEntity blockEntity = this.menu.getBlockEntity();
-        if (blockEntity == null) { closeTextInputPanel(); return; }
-
-        ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(textInputSlotIndex);
-        if (!(moduleStack.getItem() instanceof ITextInputModule textModule)) { closeTextInputPanel(); return; }
-
-        int panelWidth = 200;
-        int panelHeight = 26;
-        int panelX = this.leftPos + (this.imageWidth - panelWidth) / 2;
-        int panelY = this.topPos - panelHeight - 6;
-
-        // Dark semi-transparent background
-        guiGraphics.fill(panelX, panelY, panelX + panelWidth, panelY + panelHeight, 0xDD181818);
-        // Border
-        guiGraphics.fill(panelX, panelY, panelX + panelWidth, panelY + 1, 0xFF505050);
-        guiGraphics.fill(panelX, panelY + panelHeight - 1, panelX + panelWidth, panelY + panelHeight, 0xFF505050);
-        guiGraphics.fill(panelX, panelY, panelX + 1, panelY + panelHeight, 0xFF505050);
-        guiGraphics.fill(panelX + panelWidth - 1, panelY, panelX + panelWidth, panelY + panelHeight, 0xFF505050);
-
-        // Label above the panel
-        guiGraphics.drawCenteredString(this.font, textModule.getTextInputLabel(),
-                panelX + panelWidth / 2, panelY - 9, 0xFFAAAAAA);
+    int getTextInputLeftPos() {
+        return leftPos;
     }
 
-    private void onTextInputChanged(String newText) {
-        updateTextInputSaveButtonState();
+    int getTextInputTopPos() {
+        return topPos;
     }
 
-    private void updateTextInputSaveButtonState() {
-        if (textInputSaveButton == null || textInputField == null) return;
-        // Save button is active when there's any text to save
-        String text = textInputField.getValue().trim();
-        textInputSaveButton.active = !text.isEmpty();
+    int getTextInputImageWidth() {
+        return imageWidth;
     }
 
-    private void saveTextInput() {
-        if (textInputField == null || textInputSlotIndex < 0) return;
-        String text = textInputField.getValue().trim();
-        MachineFrameworkBlockEntity blockEntity = this.menu.getBlockEntity();
-        if (blockEntity == null) { closeTextInputPanel(); return; }
+    void addTextInputWidget(AbstractWidget widget) {
+        addRenderableWidget(widget);
+    }
 
-        ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(textInputSlotIndex);
-        if (moduleStack.getItem() instanceof ITextInputModule textModule) {
-            if (this.minecraft != null && this.minecraft.player != null) {
-                var setting = textModule.getTextInputSetting();
-                PacketDistributor.sendToServer(new ServerboundSetModuleSettingPacket(
-                        blockEntity.getBlockPos(), textInputSlotIndex, setting.id(),
-                        setting.encodeValue(text, this.minecraft.player.registryAccess())));
-            }
-        }
-        if (this.minecraft != null && this.minecraft.player != null) {
-            this.minecraft.player.playNotifySound(SoundEvents.UI_BUTTON_CLICK.value(),
+    void removeTextInputWidget(AbstractWidget widget) {
+        renderables.remove(widget);
+    }
+
+    boolean clickTextInputWidgets(double mouseX, double mouseY, int button) {
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Nullable
+    RegistryAccess getTextInputRegistryAccess() {
+        return minecraft == null || minecraft.player == null ? null : minecraft.player.registryAccess();
+    }
+
+    void playTextInputClickSound() {
+        if (minecraft != null && minecraft.player != null) {
+            minecraft.player.playNotifySound(SoundEvents.UI_BUTTON_CLICK.value(),
                     net.minecraft.sounds.SoundSource.PLAYERS, 0.5F, 1.0F);
         }
-        // Close the panel after saving so it can be reopened by clicking the config slot again
-        closeTextInputPanel();
-    }
-
-    private void clearTextInput() {
-        if (textInputSlotIndex < 0) return;
-        MachineFrameworkBlockEntity blockEntity = this.menu.getBlockEntity();
-        if (blockEntity == null) { closeTextInputPanel(); return; }
-
-        ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(textInputSlotIndex);
-        if (moduleStack.getItem() instanceof ITextInputModule textModule) {
-            if (this.minecraft != null && this.minecraft.player != null) {
-                var setting = textModule.getTextInputSetting();
-                PacketDistributor.sendToServer(new ServerboundSetModuleSettingPacket(
-                        blockEntity.getBlockPos(), textInputSlotIndex, setting.id(),
-                        setting.encodeValue("", this.minecraft.player.registryAccess())));
-            }
-        }
-        if (this.minecraft != null && this.minecraft.player != null) {
-            this.minecraft.player.playNotifySound(SoundEvents.UI_BUTTON_CLICK.value(),
-                    net.minecraft.sounds.SoundSource.PLAYERS, 0.5F, 1.0F);
-        }
-        closeTextInputPanel();
-    }
-
-    /**
-     * Closes the inline text input panel and returns to the normal config overlay.
-     */
-    private void closeTextInputPanel() {
-        // Remove widgets from the renderables list
-        removeTextInputWidgets();
-        textInputSlotIndex = -1;
-        textInputExistingText = "";
     }
 
     @Override
     protected boolean hasClickedOutside(double mouseX, double mouseY, int left, int top, int button) {
-        if (configuringSlotIndex >= 0 || isModulePanelOpen() || lastClickWasOverlay || textInputField != null) {
+        if (configuringSlotIndex >= 0 || isModulePanelOpen() || lastClickWasOverlay || textInputPanel.isOpen()) {
             return false;
         }
         return super.hasClickedOutside(mouseX, mouseY, left, top, button);
@@ -741,41 +547,14 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
             }
             return true;
         }
-        // When text input panel is active, let the EditBox handle all keyboard input first
-        if (textInputField != null) {
-            // Escape — close the text input panel
-            if (keyCode == 256) {
-                closeTextInputPanel();
-                return true;
-            }
-            // Let the EditBox handle the key press — it consumes what it needs (letters, numbers, backspace, etc.)
-            // and returns false for keys it doesn't care about
-            if (textInputField.keyPressed(keyCode, scanCode, modifiers)) {
-                return true;
-            }
-            // If the EditBox didn't consume it, still don't let the parent handle it
-            // to prevent keys like 'E' (inventory toggle) from closing the screen
-            return true;
-        }
+        if (textInputPanel.keyPressed(this, keyCode, scanCode, modifiers)) return true;
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override
     public boolean charTyped(char chr, int modifiers) {
         if (isModulePanelOpen()) return true;
-        // When text input panel is active, let the EditBox handle all character input
-        if (textInputField != null) {
-            // Handle Enter key to save text input
-            if (chr == '\n' || chr == '\r') {
-                if (textInputSaveButton != null && textInputSaveButton.active) {
-                    saveTextInput();
-                    return true;
-                }
-            }
-            // Let the EditBox handle the character
-            textInputField.charTyped(chr, modifiers);
-            return true;
-        }
+        if (textInputPanel.charTyped(this, chr, modifiers)) return true;
         return super.charTyped(chr, modifiers);
     }
 
@@ -791,6 +570,7 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
             ModulePanelClientView.Context context = createModulePanelContext(null, mouseX, mouseY, button);
             if (view != null && context != null && view.mouseClicked(context)) {
                 lastClickWasOverlay = true;
+                modulePanelClosedOnClick = !isModulePanelOpen();
                 return true;
             }
             if (isModulePanelAt(mouseX, mouseY)) {
@@ -809,24 +589,10 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
             return true;
         }
 
-        // If text input panel is active, handle clicks
-        if (textInputField != null) {
-            // Check if click is inside the panel bounds (positioned above the GUI)
-            int panelWidth = 200;
-            int panelHeight = 26;
-            int panelX = this.leftPos + (this.imageWidth - panelWidth) / 2;
-            int panelY = this.topPos - panelHeight - 6;
-
-            if (mouseX >= panelX && mouseX < panelX + panelWidth && mouseY >= panelY && mouseY < panelY + panelHeight) {
-                // Click inside panel — let widgets handle it
-                lastClickWasOverlay = true;
-                return super.mouseClicked(mouseX, mouseY, button);
-            } else {
-                // Click outside panel — close it
-                closeTextInputPanel();
-                lastClickWasOverlay = true;
-                return true;
-            }
+        Boolean textInputClickHandled = textInputPanel.mouseClicked(this, mouseX, mouseY, button);
+        if (textInputClickHandled != null) {
+            lastClickWasOverlay = true;
+            return textInputClickHandled;
         }
 
         if (configuringSlotIndex >= 0 && configuringSlotIndex < 27) {
@@ -851,8 +617,11 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
                                 this.minecraft.player.playNotifySound(SoundEvents.UI_BUTTON_CLICK.value(),
                                         net.minecraft.sounds.SoundSource.PLAYERS, 0.5F, 1.0F);
                                 baseModule.cycleRedstoneControlMode(moduleStack, reverse);
-                                PacketDistributor.sendToServer(new ServerboundCycleRedstoneControlPacket(
-                                        slot.index, blockEntity.getBlockPos(), reverse));
+                                var setting = baseModule.getRedstoneControlModeSetting();
+                                PacketDistributor.sendToServer(new ServerboundSetModuleSettingPacket(
+                                        blockEntity.getBlockPos(), slot.index, setting.id(),
+                                        setting.encodeValue(baseModule.getRedstoneControlMode(moduleStack).getId(),
+                                                this.minecraft.player.registryAccess())));
                             }
                             return true;
                         }
@@ -875,16 +644,13 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
                         }
 
                         // ITextInputModule: open inline text input panel on center slot click
-                        if (moduleStack.getItem() instanceof ITextInputModule textModule &&
+                        if (moduleStack.getItem() instanceof ITextInputModule &&
                                 mouseX >= slotX && mouseX < slotX + 16 && mouseY >= slotY && mouseY < slotY + 16) {
                             if (this.minecraft != null && this.minecraft.player != null) {
                                 this.minecraft.player.playNotifySound(SoundEvents.UI_BUTTON_CLICK.value(),
                                         net.minecraft.sounds.SoundSource.PLAYERS, 0.5F, 1.0F);
                             }
-                            // Open inline text input panel
-                            textInputSlotIndex = slot.index;
-                            textInputExistingText = textModule.getExistingText(moduleStack);
-                            setupTextInputPanel();
+                            textInputPanel.open(this, slot.index);
                             return true;
                         }
 
@@ -933,7 +699,37 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
     }
 
     @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (isModulePanelOpen()) {
+            ModulePanel panel = menu.getActiveModulePanel();
+            ModulePanelClientView view = panel == null ? null : ModulePanelClientRegistry.getView(panel);
+            ModulePanelClientView.Context context = createModulePanelContext(null, mouseX, mouseY, button);
+            if (view != null && context != null && view.mouseDragged(context)) {
+                lastClickWasOverlay = true;
+                return true;
+            }
+            if (lastClickWasOverlay && isModulePanelAt(mouseX, mouseY)) return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (modulePanelClosedOnClick) {
+            modulePanelClosedOnClick = false;
+            lastClickWasOverlay = false;
+            return true;
+        }
+        if (isModulePanelOpen()) {
+            ModulePanel panel = menu.getActiveModulePanel();
+            ModulePanelClientView view = panel == null ? null : ModulePanelClientRegistry.getView(panel);
+            ModulePanelClientView.Context context = createModulePanelContext(null, mouseX, mouseY, button);
+            boolean handled = view != null && context != null && view.mouseReleased(context);
+            lastClickWasOverlay = false;
+            if (handled) return true;
+            return super.mouseReleased(mouseX, mouseY, button);
+        }
+
         boolean handled;
         if (configuringSlotIndex >= 0 && configuringSlotIndex < 27 && lastClickWasOverlay) {
             Slot slot = this.menu.slots.get(configuringSlotIndex);
@@ -957,7 +753,7 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
             handled = super.mouseReleased(mouseX, mouseY, button);
         }
 
-        if (lockToggleButton != null && this.getFocused() == lockToggleButton) {
+        if (lockToggleButton != null && this.getFocused() == lockToggleButton.button()) {
             this.clearFocus();
         }
         return handled;
@@ -967,7 +763,7 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
     @Override
     protected void slotClicked(@Nullable Slot slot, int slotId, int mouseButton, @NotNull ClickType type) {
         // Block all slot interactions when text input panel is active
-        if (textInputField != null) {
+        if (textInputPanel.isOpen()) {
             return;
         }
 

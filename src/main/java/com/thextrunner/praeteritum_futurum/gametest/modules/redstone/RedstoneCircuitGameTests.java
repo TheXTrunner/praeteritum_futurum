@@ -41,6 +41,20 @@ public class RedstoneCircuitGameTests {
             return;
         }
 
+        if (!new ServerboundRedstoneConfigPacket(0, 0,
+                ServerboundRedstoneConfigPacket.ACTION_SET_ITEM_DETECTOR_TARGET, -1,
+                "minecraft:diamond", BlockPos.ZERO).isValid()) {
+            helper.fail("An item detector target action with a valid item ID must be accepted");
+            return;
+        }
+
+        if (!new ServerboundRedstoneConfigPacket(0, 0,
+                ServerboundRedstoneConfigPacket.ACTION_SET_ENTITY_DETECTOR_TARGET, -1,
+                "", "minecraft:zombie", BlockPos.ZERO).isValid()) {
+            helper.fail("An entity detector target action with a valid entity ID must be accepted");
+            return;
+        }
+
         if (!new ServerboundRedstoneConfigPacket(MachineFrameworkBlockEntity.GRID_SIZE - 1,
                 RedstoneCircuit.GRID_SIZE - 1, ServerboundRedstoneConfigPacket.ACTION_CYCLE_REPEATER_DELAY,
                 BlockPos.ZERO).isValid()) {
@@ -58,7 +72,7 @@ public class RedstoneCircuitGameTests {
                     ServerboundRedstoneConfigPacket.ACTION_TOGGLE_LEVER, BlockPos.ZERO).isValid() ||
             new ServerboundRedstoneConfigPacket(0, 0, -1, BlockPos.ZERO).isValid() ||
             new ServerboundRedstoneConfigPacket(0, 0,
-                    ServerboundRedstoneConfigPacket.ACTION_CYCLE_BLOCK_DETECTOR_SENSING_SIDE + 1, BlockPos.ZERO).isValid()) {
+                    ServerboundRedstoneConfigPacket.ACTION_SET_ENTITY_DETECTOR_TARGET + 1, BlockPos.ZERO).isValid()) {
             helper.fail("Out-of-range indices and unknown actions must be rejected");
             return;
         }

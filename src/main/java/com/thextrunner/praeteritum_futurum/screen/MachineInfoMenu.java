@@ -35,7 +35,7 @@ import java.util.Map;
  * use operational item slots, but cannot change module configuration or placement.
  * Opened when the player right-clicks the Machine Framework without holding any item.
  */
-public class MachineInfoMenu extends BaseMachineContainerMenu implements IModuleSettingMenu {
+public class MachineInfoMenu extends BaseMachineContainerMenu implements IModuleSettingMenu, MachineAccessMenu {
     private static final int MODULE_DATA_COUNT = MachineFrameworkBlockEntity.GRID_SIZE * 4;
     private static final int PUBLIC_STATE_DATA_INDEX = MODULE_DATA_COUNT;
     private static final int ACCESS_PERMISSION_DATA_INDEX = MODULE_DATA_COUNT + 1;

@@ -32,13 +32,13 @@ Use `/tp @s 1006 -59 1000` to travel to the setup area and `/tp @s 920 -59 1000`
 
 | Log Prefix | Meaning |
 |---|---|
-| `[PISTON DEBUG] ===== moveBlocks START` | Piston activation detected, about to process |
-| `[PISTON DEBUG] ===== moveBlocks COMPLETE` | Piston successfully moved blocks |
-| `[PISTON DEBUG] ===== moveBlocks ABORT` | Machine piston move rejected; read the abort reason |
-| `[PISTON DEBUG] ===== moveBlocks VANILLA` | No machine in push list; vanilla handles it |
-| `[PISTON DEBUG] ===== RESTORED machine` | Machine data successfully restored after animation |
-| `[PISTON DEBUG] ===== FAILED: Could not restore` | **BUG**: Machine data could not be restored |
-| `[PISTON DEBUG] ===== moveBlocks ABORT: Destination chunk is NOT loaded` | Preflight canceled the move before changing blocks |
+| `[PISTON DEBUG] moveBlocks called: ...` | The piston move hook ran; by itself this does not mean the custom machine path was selected |
+| `[PISTON DEBUG] MachineFrameworkBlock detected, taking over moveBlocks` | The resolved move includes a Machine Framework block and uses the custom path |
+| `[PISTON DEBUG] resolve() found N blocks to push` | Number of blocks in the custom move list |
+| `[PISTON DEBUG] Aborting machine move because ...` | The custom path rejected an unsupported block entity, unavailable position, or destination block-entity overwrite before mutation |
+| `[PISTON DEBUG] moveBlocks completed successfully` | The custom movement code finished; wait for the piston animation and restoration |
+| `[PISTON DEBUG] Restored machine at ...: dataKeys=..., modules=..., inventory=..., owner=..., public=...` | Machine block-entity data was applied after movement; verify actual contents in-game too |
+| `[PISTON DEBUG] Could not restore machine at ...` | **BUG**: Machine data could not be restored |
 | `[IO PULL]` / `[IO PUSH]` with `transferred N items` | IO transfer completed |
 | `[IO PULL]` / `[IO PUSH]` with `skipping capability lookup` | Neighbor chunk was unloaded; IO did not query its capability |
 | `[MACHINE TICK]` | Machine ticker ran; its chunk was ticking at that logged time |
@@ -52,23 +52,13 @@ Use `/tp @s 1006 -59 1000` to travel to the setup area and `/tp @s 920 -59 1000`
 
 **Expected Log Output:**
 ```
-[PISTON DEBUG] ===== moveBlocks START: pos=..., dir=..., extending=true, isSticky=false
-[PISTON DEBUG] Resolver result: resolved=true, blocksToPush=1
-[PISTON DEBUG] Block #0: pos=..., state=..., chunkLoaded=true
+[PISTON DEBUG] moveBlocks called: pos=..., dir=..., extending=true, isSticky=false
 [PISTON DEBUG] MachineFrameworkBlock detected, taking over moveBlocks
+[PISTON DEBUG] resolve() found 1 blocks to push
 [PISTON DEBUG] Captured MachineFrameworkBlockEntity at index 0 pos ...
-[PISTON DEBUG]   - Owner: ..., Public: ...
-[PISTON DEBUG]   - Modules: 1 slots occupied
-[PISTON DEBUG]   - Inventory: 0 slots occupied
-[PISTON DEBUG]   - NBT keys: [Modules, Inventory, ModuleData, OwnerUUID, IsPublic]
-[PISTON DEBUG] Movement direction: moveDir=... (extending=true, pistonDir=...)
-[PISTON DEBUG] Moving block #0: ... -> ... (state=...)
-[PISTON DEBUG]   - Destination chunk loaded: true
-[PISTON DEBUG] Attached held block entity data to PistonMovingBlockEntity at ...
-[PISTON DEBUG] ===== moveBlocks COMPLETE: Successfully moved 1 blocks
-[PISTON DEBUG] ===== restoreHeldData START at ...
-[PISTON DEBUG] ===== RESTORED machine at ...
-[PISTON DEBUG]   - Modules: 1 slots occupied
+[PISTON DEBUG] Attached held block entity to PistonMovingBlockEntity at ...
+[PISTON DEBUG] moveBlocks completed successfully
+[PISTON DEBUG] Restored machine at ...: dataKeys=..., modules=1, inventory=0, owner=..., public=...
 ```
 
 **Expected In-Game:** Piston extends, machine moves forward one block, piston head appears, machine retains its modules and inventory.
@@ -85,14 +75,13 @@ Use `/tp @s 1006 -59 1000` to travel to the setup area and `/tp @s 920 -59 1000`
 
 **Expected Log Output:**
 ```
-[PISTON DEBUG] ===== moveBlocks START: pos=..., dir=..., extending=false, isSticky=true
-[PISTON DEBUG] Resolver result: resolved=true, blocksToPush=...
+[PISTON DEBUG] moveBlocks called: pos=..., dir=..., extending=false, isSticky=true
 [PISTON DEBUG] Sticky retract at ...: candidate=..., candidateState=..., resolverPositions=[...], finalPositions=[...]
 [PISTON DEBUG] MachineFrameworkBlock detected, taking over moveBlocks
+[PISTON DEBUG] resolve() found ... blocks to push
 [PISTON DEBUG] Captured MachineFrameworkBlockEntity at index ... pos ...
-[PISTON DEBUG] Movement direction: moveDir=... (extending=false, pistonDir=...)
-[PISTON DEBUG] ===== moveBlocks COMPLETE: Successfully moved 1 blocks
-[PISTON DEBUG] ===== RESTORED machine at ...
+[PISTON DEBUG] moveBlocks completed successfully
+[PISTON DEBUG] Restored machine at ...: dataKeys=..., modules=..., inventory=..., owner=..., public=...
 ```
 
 **Expected In-Game:** Piston retracts, pulling the machine back to its original position. Machine retains all data.
@@ -109,16 +98,10 @@ Use `/tp @s 1006 -59 1000` to travel to the setup area and `/tp @s 920 -59 1000`
 
 **Expected Log Output:**
 ```
-[PISTON DEBUG] Resolver result: resolved=true, blocksToPush=4
-[PISTON DEBUG] Block #0: pos=..., state=machine_framework, chunkLoaded=true
-[PISTON DEBUG] Block #1: pos=..., state=cobblestone, chunkLoaded=true
-[PISTON DEBUG] Block #2: pos=..., state=cobblestone, chunkLoaded=true
-[PISTON DEBUG] Block #3: pos=..., state=cobblestone, chunkLoaded=true
-[PISTON DEBUG] Moving block #3: ... -> ...
-[PISTON DEBUG] Moving block #2: ... -> ...
-[PISTON DEBUG] Moving block #1: ... -> ...
-[PISTON DEBUG] Moving block #0: ... -> ...
-[PISTON DEBUG] ===== RESTORED machine at ...
+[PISTON DEBUG] MachineFrameworkBlock detected, taking over moveBlocks
+[PISTON DEBUG] resolve() found 4 blocks to push
+[PISTON DEBUG] moveBlocks completed successfully
+[PISTON DEBUG] Restored machine at ...: dataKeys=..., modules=..., inventory=..., owner=..., public=...
 ```
 
 **Expected In-Game:** All 4 blocks move forward together. The machine is at the front (closest to piston head) and retains its data.
@@ -165,14 +148,7 @@ Use `/tp @s 1006 -59 1000` to travel to the setup area and `/tp @s 920 -59 1000`
 
 **Expected Log Output:**
 ```
-[PISTON DEBUG]   - Owner: <your-uuid>, Public: false
-[PISTON DEBUG]   - Modules: 2 slots occupied
-[PISTON DEBUG]   - Inventory: 1 slots occupied
-[PISTON DEBUG]   - NBT keys: [Modules, Inventory, ModuleData, OwnerUUID, IsPublic]
-[PISTON DEBUG] ===== RESTORED machine at ...
-[PISTON DEBUG]   - Modules: 2 slots occupied
-[PISTON DEBUG]   - Inventory: 1 slots occupied
-[PISTON DEBUG]   - Owner: <your-uuid>, Public: false
+[PISTON DEBUG] Restored machine at ...: dataKeys=..., modules=2, inventory=1, owner=<your-uuid>, public=false
 ```
 
 **Expected In-Game:** Open the machine after it's pushed. All modules, face configurations, inventory items, owner, and public/private setting should be intact.
@@ -192,10 +168,10 @@ Use `/tp @s 1006 -59 1000` to travel to the setup area and `/tp @s 920 -59 1000`
 
 **Expected Log Output:**
 ```
-[PISTON DEBUG] Block #0: pos=..., state=..., chunkLoaded=true
-[PISTON DEBUG] Moving block #0: ... -> ... (state=...)
-[PISTON DEBUG]   - Destination chunk loaded: true
-[PISTON DEBUG] ===== RESTORED machine at ...
+[PISTON DEBUG] MachineFrameworkBlock detected, taking over moveBlocks
+[PISTON DEBUG] resolve() found 1 blocks to push
+[PISTON DEBUG] moveBlocks completed successfully
+[PISTON DEBUG] Restored machine at ...: dataKeys=..., modules=..., inventory=..., owner=..., public=...
 ```
 
 **Expected In-Game:** Machine moves across the chunk boundary. Data is preserved.
@@ -212,12 +188,12 @@ Use `/tp @s 1006 -59 1000` to travel to the setup area and `/tp @s 920 -59 1000`
 
 **Expected Log Output:** Multiple cycles of:
 ```
-[PISTON DEBUG] ===== moveBlocks START: ... extending=true ...
-[PISTON DEBUG] ===== moveBlocks COMPLETE: Successfully moved 1 blocks
-[PISTON DEBUG] ===== RESTORED machine at ...
-[PISTON DEBUG] ===== moveBlocks START: ... extending=false ...
-[PISTON DEBUG] ===== moveBlocks COMPLETE: Successfully moved 1 blocks
-[PISTON DEBUG] ===== RESTORED machine at ...
+[PISTON DEBUG] moveBlocks called: ... extending=true ...
+[PISTON DEBUG] moveBlocks completed successfully
+[PISTON DEBUG] Restored machine at ...: dataKeys=..., modules=..., inventory=..., owner=..., public=...
+[PISTON DEBUG] moveBlocks called: ... extending=false ...
+[PISTON DEBUG] moveBlocks completed successfully
+[PISTON DEBUG] Restored machine at ...: dataKeys=..., modules=..., inventory=..., owner=..., public=...
 ```
 
 **Expected In-Game:** Machine oscillates back and forth. After stopping, machine should be in a valid state with all data intact.
@@ -270,12 +246,12 @@ This test has a normal chunk-boundary case and a controlled unloaded-destination
 2. Put a module and items in the machine. Activate the piston while nearby, then move to about `(920, -59, 1000)` and wait 10 seconds.
 3. Run `/execute if loaded 1008 -60 1000 run say DESTINATION_LOADED` and `/execute unless loaded 1008 -60 1000 run say DESTINATION_UNLOADED`; inspect the piston log.
 
-**Expected:** If the destination is loaded, the piston may move the machine across the boundary. Expect destination loaded, `moveBlocks COMPLETE`, and successful data restoration. Verify the machine and contents at the destination.
+**Expected:** If the destination is loaded, the piston may move the machine across the boundary. Expect destination loaded, `moveBlocks completed successfully`, and a later `Restored machine at ...` message. Verify the machine and contents at the destination.
 
 **Controlled unloaded-destination case:** The abort branch is exercised only if the destination really reports unloaded while the piston/machine can still execute. Walking away does not reliably create this condition because adjacent border chunks may remain loaded. Use a dedicated GameTest or development-only chunk-status fixture that keeps the source machine chunk ticking while the destination is absent; do not force-load the destination. Trigger one extension and verify:
 
 ```
-[PISTON DEBUG] ===== moveBlocks ABORT: Destination chunk is NOT loaded at ...
+[PISTON DEBUG] Aborting machine move because a position is unavailable or a destination block entity would be overwritten
 ```
 
 The piston must not move, no machine data should be detached, and no restore/failure log should follow. Also test an unloaded position in the `toDestroy` list if verifying push-limit behavior across a boundary. If no fixture is available, mark this branch **not exercised**; the normal boundary case is not equivalent.
@@ -326,7 +302,7 @@ They cover unavailable extension and sticky-retraction destinations plus the `to
 
 **Expected Log Output:**
 ```
-[PISTON DEBUG] ===== moveBlocks ABORT: Resolver rejected movement
+[PISTON DEBUG] Resolver rejected movement at ...; no sticky-pulled machine candidate
 ```
 
 **Expected In-Game:** Piston does not extend. The machine and obsidian stay in place.
@@ -346,7 +322,7 @@ This exercises the pull/retraction path after a sticky piston has already pushed
 2. Wait for the extension and moving-block animation to finish. Confirm the machine is at `(1032, -60, 1000)` and its data is present.
 3. Remove power with `/setblock 1030 -60 1001 minecraft:air` and wait for the sticky retraction and animation to finish.
 
-**Expected Log Output:** A retraction entry with `extending=false, isSticky=true`, followed by machine capture and `RESTORED machine` at the pulled-to position. No `FAILED: Could not restore` message should occur.
+**Expected Log Output:** A `moveBlocks called` entry with `extending=false, isSticky=true`, followed by the sticky-retraction details, machine capture, `moveBlocks completed successfully`, and `Restored machine at ...`. No `Could not restore machine` message should occur.
 
 **Expected In-Game:** The piston retracts, the machine returns to `(1031, -60, 1000)`, and the Inventory Module and all 3 diamonds remain. There is exactly one machine.
 
@@ -362,7 +338,7 @@ This checks that a destroyable 13th block is removed while a machine at the end 
 
 **Action:** Power the piston once with `/setblock 1040 -60 1001 minecraft:redstone_block`.
 
-**Expected:** The resolver accepts 12 pushable blocks. The torch breaks and drops exactly one torch item; the first 12 blocks move one block east. The machine moves to `(1053, -60, 1000)` with its module and 3 diamonds intact. The log should show `moveBlocks COMPLETE: Successfully moved 12 blocks` and successful machine restoration, with no failure message. The current log does not print the `toDestroy` list, so verify the torch destruction in-game.
+**Expected:** The resolver accepts 12 pushable blocks. The torch breaks and drops exactly one torch item; the first 12 blocks move one block east. The machine moves to `(1053, -60, 1000)` with its module and 3 diamonds intact. The log should show `resolve() found 12 blocks to push`, `moveBlocks completed successfully`, and successful machine restoration, with no `Could not restore machine` message. The current log does not print the `toDestroy` list, so verify the torch destruction in-game.
 
 **Pass Criteria:** One torch is destroyed/dropped, the machine and the 11 cobblestone blocks move once, machine data is preserved, and there are no duplicate blocks or restore errors.
 
@@ -376,7 +352,7 @@ Remove power after each run by replacing the powering block with air. For the fi
 
 After running each test, check the logs for:
 
-- [ ] No `[PISTON DEBUG] ===== FAILED` messages
+- [ ] No `[PISTON DEBUG] Could not restore machine at ...` messages
 - [ ] Unloaded IO targets log `skipping capability lookup`; item counts remain unchanged
 - [ ] Test 9 records loaded status with `/execute if loaded` and ticking status from `[IO PUSH DIAGNOSTIC]` or the skip/transfer logs
 - [ ] Piston preflight aborts before block/data mutation when a required chunk is unloaded

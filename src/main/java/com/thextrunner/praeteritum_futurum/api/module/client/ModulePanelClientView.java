@@ -38,6 +38,27 @@ public interface ModulePanelClientView {
     boolean mouseClicked(Context context);
 
     /**
+     * Handles pointer movement while a mouse button is held. The host calls this before routing
+     * the drag to container slots.
+     *
+     * @param context current pointer and panel context; its graphics value is {@code null}
+     * @return whether the panel handled the drag
+     */
+    default boolean mouseDragged(Context context) {
+        return false;
+    }
+
+    /**
+     * Handles release of a mouse button after a panel interaction.
+     *
+     * @param context current pointer and panel context; its graphics value is {@code null}
+     * @return whether the panel handled the release
+     */
+    default boolean mouseReleased(Context context) {
+        return false;
+    }
+
+    /**
      * Determines whether the host may show its normal tooltip for a panel-owned menu slot.
      *
      * @param context current pointer and panel context; its graphics value is {@code null}

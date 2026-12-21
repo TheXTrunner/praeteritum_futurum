@@ -7,12 +7,9 @@
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1-blue.svg)](https://minecraft.net)
 [![Build](https://github.com/TheXTrunner/praeteritum_futurum/actions/workflows/build.yml/badge.svg)](https://github.com/TheXTrunner/praeteritum_futurum/actions/workflows/build.yml)
 
-Praeteritum Futurum is a modular automation mod for Minecraft 1.21.1 on NeoForge. Build a Machine Framework from interchangeable modules to route items and automate jobs like smelting and crafting. Add a Redstone Module to control compatible parts of your setup, and explore Ruined Outposts to find materials for your machines.
+Praeteritum Futurum is a Minecraft 1.21.1 NeoForge mod made to facilitate automation through exploration. Explore the world, find Ruined Outposts, gather materials to create and manipulate your machines. Build a Machine Framework with interchangeable modules to route items and automate jobs like smelting and crafting. Configure your modules however you want.
 
 ---
-
-## See it in action
-
 
 ![A configured Machine Framework showing its modules and item routes](https://raw.githubusercontent.com/TheXtrunner/praeteritum_futurum/main/docs/images/showcase/machine-framework-layout.png)
 ![Items moving through a processing setup built with the Machine Framework](https://raw.githubusercontent.com/TheXtrunner/praeteritum_futurum/main/docs/images/showcase/item-processing-loop.gif)
@@ -24,29 +21,29 @@ Praeteritum Futurum is a modular automation mod for Minecraft 1.21.1 on NeoForge
 ![The Block Manipulator placing a block from its configured inventory](https://raw.githubusercontent.com/TheXTrunner/praeteritum_futurum/main/docs/images/showcase/block-manipulator-placement.gif)
 ![A Ruined Outpost standing among trees at night](https://raw.githubusercontent.com/TheXTrunner/praeteritum_futurum/main/docs/images/showcase/ruined-outpost.png)
 
-## Make the machine your own
+## Gameplay Loop
 
-### Set up one machine for the job
-
-Place modules in the Machine Framework and combine storage, I/O, filters, and processors to suit your base. Start with a small smelting setup, then build out from there. The overview makes item movement, Filter effects, and redstone connections between neighboring modules visible at a glance.
-
-### Give items somewhere to go
-
-I/O Modules connect the machine to nearby inventories, and Filter Modules let you choose which item types pass through a route. Processing modules handle jobs such as smelting, crafting, brewing, and stonecutting.
-
-### Put redstone logic inside the machine
-
-Build a compact 2D circuit in a Redstone Module and use it to control compatible modules or exchange signals through I/O faces. The circuit is vanilla-inspired, not a full simulation of every vanilla redstone behavior.
-
-### Let the machine work with nearby blocks
-
-The Block Manipulator can place blocks from configured inventories or break blocks into configured destinations. Its placement behavior has limits, especially for unusual or modded blocks, so check the [Block Manipulator guide](https://github.com/TheXTrunner/praeteritum_futurum/wiki/Block-Manipulator) for setup and compatibility details.
-
-### Explore for machine materials
+### Explore for ancient materials
 
 Find Ruined Outposts with the Anomaly Compass, then salvage materials used to craft the Machine Framework and modules. The [Exploration guide](https://github.com/TheXTrunner/praeteritum_futurum/wiki/Exploration) covers the route from your first discovery to your first machine.
 
-## New to the mod?
+### Machine customization
+
+Place modules in the Machine Framework and combine storage, I/O, filters, and processors organized to your liking. Start with a small smelting setup, then build out from there. The overview makes item movement, Filter effects, and redstone connections between neighboring modules visible at a glance.
+
+### Routing items
+
+I/O Modules connect the machine to nearby inventories, and Filter Modules let you control which item types pass through. Processing modules handle jobs such as smelting, crafting, brewing, etc.
+
+### Redstone sandbox
+
+Build a compact 2D circuit in a Redstone Module and use it to control compatible modules or exchange signals through I/O faces. The circuit is vanilla-inspired, not a full simulation of every vanilla redstone behavior.
+
+### Manipulate the world
+
+The Block Manipulator Module allows the machine to place blocks or break blocks into configured inventories. Its placement behavior has limits, especially for unusual or modded blocks, so check the [Block Manipulator guide](https://github.com/TheXTrunner/praeteritum_futurum/wiki/Block-Manipulator) for setup and compatibility details.
+
+## Don't know where to start?
 
 Follow the [First Machine walkthrough](https://github.com/TheXTrunner/praeteritum_futurum/wiki/First-Machine) to build a simple automated smelting setup. For more detail, browse the [player wiki](https://github.com/TheXTrunner/praeteritum_futurum/wiki), including its [module guide](https://github.com/TheXTrunner/praeteritum_futurum/wiki/Modules) and [FAQ](https://github.com/TheXTrunner/praeteritum_futurum/wiki/FAQ).
 
@@ -62,10 +59,11 @@ Follow the [First Machine walkthrough](https://github.com/TheXTrunner/praeteritu
 ## More player guides
 
 - [Getting Started](https://github.com/TheXTrunner/praeteritum_futurum/wiki/Getting-Started)
+- [Exploration](https://github.com/TheXTrunner/praeteritum_futurum/wiki/Exploration)
 - [All modules](https://github.com/TheXTrunner/praeteritum_futurum/wiki/Modules)
+- [Mob Farm Automation](https://github.com/TheXTrunner/praeteritum_futurum/wiki/Mob-Farm-Automation)
 - [Redstone](https://github.com/TheXTrunner/praeteritum_futurum/wiki/Redstone)
 - [Block Manipulator](https://github.com/TheXTrunner/praeteritum_futurum/wiki/Block-Manipulator)
-- [Exploration](https://github.com/TheXTrunner/praeteritum_futurum/wiki/Exploration)
 - [Frequently asked questions](https://github.com/TheXTrunner/praeteritum_futurum/wiki/FAQ)
 
 ## Contributing and development

@@ -23,7 +23,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.MenuProvider;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -35,8 +34,6 @@ import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.RedStoneWireBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.AABB;
-import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.IItemHandlerModifiable;
 import net.neoforged.neoforge.items.ItemStackHandler;
@@ -141,6 +138,10 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
     /**
      * Stores an arbitrary object owned by a module at the given slot index.
      * Used to persist references across ticks without the block entity knowing their type.
+     * Passing {@code null} removes the stored object.
+     *
+     * @param slotIndex module slot that owns the object
+     * @param object module-owned runtime object, or {@code null} to clear it
      */
     public void setModuleObject(int slotIndex, Object object) {
         if (object == null) {
@@ -166,6 +167,15 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
      * Returns the shared handler for an inventory stored in a module stack.
      * Separate players' menus must use the same server-side handler so a slot cannot be
      * transferred twice from independent snapshots.
+     * Invalid slots or a mismatched installed module use the supplied loader without caching.
+     *
+     * @param moduleSlot module grid slot that owns the inventory
+     * @param moduleStack expected installed module stack
+     * @param slotCount number of slots required by the inventory
+     * @param registries registry lookup used for NBT serialization
+     * @param loader creates and loads the inventory handler from a module stack
+     * @param saver persists handler changes back onto the module stack
+     * @return the shared live handler for this installed module, or an uncached loaded handler for an invalid target
      */
     public ItemStackHandler getOrCreateModuleInventoryHandler(int moduleSlot, ItemStack moduleStack, int slotCount,
                                                                HolderLookup.Provider registries,
@@ -209,6 +219,13 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         return handler;
     }
 
+    /**
+     * Registers a player as viewing a module's configuration menu.
+     *
+     * @param slotIndex configured module's grid slot
+     * @param player viewer to register
+     * @return whether the viewer is registered after this call; invalid targets return {@code false}
+     */
     public boolean addModuleConfigViewer(int slotIndex, Player player) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE || player == null
                 || moduleHandler.getStackInSlot(slotIndex).isEmpty()) {
@@ -218,6 +235,7 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
                 || moduleConfigViewers.get(slotIndex).contains(player.getUUID());
     }
 
+    /** Removes a player's configuration-viewer registration, if present. */
     public void removeModuleConfigViewer(int slotIndex, Player player) {
         if (player == null) return;
         Set<UUID> viewers = moduleConfigViewers.get(slotIndex);
@@ -226,11 +244,13 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         if (viewers.isEmpty()) moduleConfigViewers.remove(slotIndex);
     }
 
+    /** @return whether the given player is currently registered as viewing this module's config */
     public boolean hasModuleConfigViewer(int slotIndex, Player player) {
         Set<UUID> viewers = moduleConfigViewers.get(slotIndex);
         return player != null && viewers != null && viewers.contains(player.getUUID());
     }
 
+    /** @return whether at least one player is currently registered as viewing this module's config */
     public boolean hasModuleConfigViewers(int slotIndex) {
         Set<UUID> viewers = moduleConfigViewers.get(slotIndex);
         return viewers != null && !viewers.isEmpty();
@@ -248,6 +268,10 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
     /**
      * Registers a cleanup action for a module slot. Called when the machine is destroyed.
      * Modules should use this to stop any ongoing operations (sounds, timers, etc.).
+     * A later registration for the same slot replaces the earlier action.
+     *
+     * @param slotIndex module slot that owns the cleanup action
+     * @param cleanup action to run when module-owned runtime state is cleared
      */
     public void registerModuleCleanup(int slotIndex, Runnable cleanup) {
         moduleCleanups.put(slotIndex, cleanup);
@@ -285,6 +309,9 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
      * Gets the redstone signal emitted toward a world direction by configured I/O modules that are
      * currently adjacent to a Redstone Module. I/O output is weak power only; the machine does not
      * directly power the neighboring block.
+     *
+     * @param worldDirection direction from the machine toward the queried world side
+     * @return strongest stored signal on connected I/O modules' matching side, clamped to 0-15
      */
     public int getRedstoneOutputSignal(Direction worldDirection) {
         if (worldDirection == null) return 0;
@@ -383,10 +410,27 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         return side == null ? 0 : getRedstoneInputSignal(ioModuleSlot, true, side);
     }
 
+    /**
+     * Reads enabled input faces from one I/O Module, optionally using strong-input rules.
+     * Strong-only reads ignore redstone dust and preserve comparator output strength.
+     *
+     * @param ioModuleSlot module-grid slot containing the I/O Module
+     * @param strongOnly whether to ignore weak dust power and accept strong inputs
+     * @return strongest accepted input signal, clamped to 0-15
+     */
     private int getRedstoneInputSignal(int ioModuleSlot, boolean strongOnly) {
         return getRedstoneInputSignal(ioModuleSlot, strongOnly, null);
     }
 
+    /**
+     * Reads enabled input faces from one I/O Module, optionally restricted to one relative side.
+     * Strong-only reads ignore redstone dust and preserve comparator output strength.
+     *
+     * @param ioModuleSlot module-grid slot containing the I/O Module
+     * @param strongOnly whether to ignore weak dust power and accept strong inputs
+     * @param onlySide relative I/O face to inspect, or {@code null} to inspect every enabled face
+     * @return strongest accepted input signal, clamped to 0-15
+     */
     private int getRedstoneInputSignal(int ioModuleSlot, boolean strongOnly, RelativeSide onlySide) {
         var level = getLevel();
         if (level == null || ioModuleSlot < 0 || ioModuleSlot >= moduleHandler.getSlots()) return 0;
@@ -425,6 +469,14 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         return strongestInput;
     }
 
+    /**
+     * Chooses the direction passed to Minecraft's signal query for a source adjacent to the machine.
+     * Directional components and attached controls use the machine-facing side; other sources use the opposite side.
+     *
+     * @param sourceState state of the adjacent signal source
+     * @param worldDirection direction from the machine toward that source
+     * @return side of the source to inspect for its output signal
+     */
     private static Direction getWorldInputSignalDirection(BlockState sourceState, Direction worldDirection) {
         // These directional sources emit toward the machine-facing side used by signal queries;
         // buttons and levers strongly power the block they are attached to.
@@ -951,7 +1003,8 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
             return;
         }
 
-        IItemHandler sourceHandler = resolveAdjacentInventory(sourcePos, side.getOpposite());
+        IItemHandler sourceHandler = MachineInventoryTransfer.resolveAdjacentInventory(
+                level, sourcePos, side.getOpposite());
         if (sourceHandler == null) return;
 
         int[] adjacentIndices = getAdjacentSlots(moduleSlot);
@@ -965,7 +1018,7 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
             if (adjModule.is(ModItems.INVENTORY_MODULE.get())) {
                 IItemHandler targetHandler = new SingleSlotItemHandler(inventoryHandler, adj);
                 int before = countItems(inventoryHandler);
-                transferItems(sourceHandler, targetHandler, moduleSlot, adj);
+                MachineInventoryTransfer.transferItems(this, sourceHandler, targetHandler, moduleSlot, adj);
                 int after = countItems(inventoryHandler);
                 if (Config.isDebugLoggingEnabled() && after > before) {
                     LOGGER.info("[IO PULL] pos={}, from={}, chunkTicking={}, transferred {} items",
@@ -981,7 +1034,7 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
                 );
                 if (targetHandler != null) {
                     int before = countItems(targetHandler);
-                    transferItems(sourceHandler, targetHandler, moduleSlot, adj);
+                    MachineInventoryTransfer.transferItems(this, sourceHandler, targetHandler, moduleSlot, adj);
                     int after = countItems(targetHandler);
                     if (Config.isDebugLoggingEnabled() && after > before) {
                         LOGGER.info("[IO PULL] pos={}, from={}, toModule={}, transferred {} items",
@@ -1014,7 +1067,8 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
             return;
         }
 
-        IItemHandler targetHandler = resolveAdjacentInventory(targetPos, side.getOpposite());
+        IItemHandler targetHandler = MachineInventoryTransfer.resolveAdjacentInventory(
+                level, targetPos, side.getOpposite());
         if (targetHandler == null) return;
 
         int[] adjacentIndices = getAdjacentSlots(moduleSlot);
@@ -1028,7 +1082,7 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
             if (adjModule.is(ModItems.INVENTORY_MODULE.get())) {
                 IItemHandler sourceHandler = new SingleSlotItemHandler(inventoryHandler, adj);
                 int before = countItems(inventoryHandler);
-                transferItems(sourceHandler, targetHandler, moduleSlot, adj);
+                MachineInventoryTransfer.transferItems(this, sourceHandler, targetHandler, moduleSlot, adj);
                 int after = countItems(inventoryHandler);
                 if (Config.isDebugLoggingEnabled() && before > after) {
                     LOGGER.info("[IO PUSH] pos={}, to={}, chunkTicking={}, transferred {} items",
@@ -1044,7 +1098,7 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
                 );
                 if (sourceHandler != null) {
                     int before = countItems(sourceHandler);
-                    transferItems(sourceHandler, targetHandler, moduleSlot, adj);
+                    MachineInventoryTransfer.transferItems(this, sourceHandler, targetHandler, moduleSlot, adj);
                     int after = countItems(sourceHandler);
                     if (Config.isDebugLoggingEnabled() && before > after) {
                         LOGGER.info("[IO PUSH] pos={}, to={}, fromModule={}, transferred {} items",
@@ -1053,30 +1107,6 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
                 }
             }
         }
-    }
-
-    @Nullable
-    private IItemHandler resolveAdjacentInventory(BlockPos adjacentPos, Direction blockAccessSide) {
-        IItemHandler blockHandler = level.getCapability(
-                Capabilities.ItemHandler.BLOCK,
-                adjacentPos,
-                blockAccessSide
-        );
-        if (blockHandler != null) return blockHandler;
-
-        List<IItemHandler> entityHandlers = new ArrayList<>();
-        for (Entity entity : level.getEntitiesOfClass(Entity.class, new AABB(adjacentPos), Entity::isAlive)) {
-            IItemHandler entityHandler = entity.getCapability(
-                    Capabilities.ItemHandler.ENTITY_AUTOMATION,
-                    blockAccessSide
-            );
-            if (entityHandler != null) {
-                entityHandlers.add(entityHandler);
-            }
-        }
-
-        if (entityHandlers.isEmpty()) return null;
-        return entityHandlers.get(level.random.nextInt(entityHandlers.size()));
     }
 
     /**
@@ -1107,35 +1137,6 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         }
 
         return new CombinedInvWrapper(targetHandlers.toArray(new IItemHandlerModifiable[0]));
-    }
-
-    /**
-     * Helper method to transfer items between handlers while respecting filter restrictions.
-     */
-    private void transferItems(IItemHandler source, IItemHandler target, int ioModuleSlot, int targetSlotIndex) {
-        for (int i = 0; i < source.getSlots(); i++) {
-            ItemStack extracted = source.extractItem(i, 1, true);
-
-            if (!extracted.isEmpty()) {
-                if (FilterModuleItem.isItemBlockedByFilters(this, extracted, ioModuleSlot, targetSlotIndex)) {
-                    continue;
-                }
-
-                ItemStack remainder = extracted.copy();
-
-                for (int j = 0; j < target.getSlots(); j++) {
-                    remainder = target.insertItem(j, remainder, false);
-                    if (remainder.isEmpty()) break;
-                }
-
-                int moved = extracted.getCount() - remainder.getCount();
-                if (moved > 0) {
-                    source.extractItem(i, moved, false);
-                    setChanged();
-                    break;
-                }
-            }
-        }
     }
 
     @NotNull

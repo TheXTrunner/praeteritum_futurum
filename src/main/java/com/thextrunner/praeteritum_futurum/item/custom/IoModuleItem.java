@@ -2,6 +2,7 @@ package com.thextrunner.praeteritum_futurum.item.custom;
 
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.api.module.CyclingMode;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleAnalogOutput;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleIoHandler;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleFlowIndicator;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
@@ -41,7 +42,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
-public class IoModuleItem extends LogisticsModuleItem implements IModuleIoHandler {
+public class IoModuleItem extends LogisticsModuleItem implements IModuleIoHandler, IModuleAnalogOutput {
     private static final ResourceLocation REDSTONE_LINK_ICON = ResourceLocation.fromNamespaceAndPath(
             PraeteritumFuturumMod.MODID, "textures/gui/redstone/control_bolt.png");
 
@@ -355,6 +356,18 @@ public class IoModuleItem extends LogisticsModuleItem implements IModuleIoHandle
             case UP -> 4;
             case DOWN -> 5;
         };
+    }
+
+    @Override
+    public int getComparatorOutputSignal(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity,
+                                         int slotIndex, ItemStack moduleStack) {
+        if (blockEntity == null || slotIndex < 0 || slotIndex >= MachineFrameworkBlockEntity.GRID_SIZE) return 0;
+        int strongestSignal = 0;
+        for (RelativeSide side : RelativeSide.values()) {
+            strongestSignal = Math.max(strongestSignal,
+                    blockEntity.getModuleData(slotIndex, getRedstoneSignalChannel(side)));
+        }
+        return Math.clamp(strongestSignal, 0, 15);
     }
 
     @Override

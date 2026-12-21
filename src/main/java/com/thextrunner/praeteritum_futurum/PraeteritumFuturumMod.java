@@ -13,6 +13,8 @@ import com.thextrunner.praeteritum_futurum.gametest.modules.blockmanipulator.Blo
 import com.thextrunner.praeteritum_futurum.gametest.modules.blockmanipulator.BlockManipulatorEdgeCaseGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.blockmanipulator.BlockManipulatorSpecialPlacementGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.EjectionModuleGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.FeederModuleGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.GrinderModuleGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.CrafterModuleGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.LogisticsFilterGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.ProcessingModuleGameTests;
@@ -22,17 +24,21 @@ import com.thextrunner.praeteritum_futurum.gametest.piston.PistonChunkUnloadGame
 import com.thextrunner.praeteritum_futurum.gametest.piston.PistonUnloadedDestinationGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstoneCircuitGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstoneBlockDetectorGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstoneModuleAnalogOutputGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstoneBoundaryInputSmokeTest;
 import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstoneMachineClockGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstoneMachineIntegrationGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstoneModuleControlGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstonePistonGameTests;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
+import com.thextrunner.praeteritum_futurum.item.custom.GrinderModuleItem;
 import com.thextrunner.praeteritum_futurum.loot.ModLootModifiers;
 import com.thextrunner.praeteritum_futurum.network.*;
 import com.thextrunner.praeteritum_futurum.recipe.DataCleaningRecipe;
 import com.thextrunner.praeteritum_futurum.recipe.ModRecipeSerializers;
 import com.thextrunner.praeteritum_futurum.screen.CrafterModulePanel;
+import com.thextrunner.praeteritum_futurum.screen.FeederModulePanel;
+import com.thextrunner.praeteritum_futurum.screen.GrinderModulePanel;
 import com.thextrunner.praeteritum_futurum.screen.ModMenuTypes;
 import com.thextrunner.praeteritum_futurum.worldgen.ModStructurePlacements;
 import net.neoforged.bus.api.IEventBus;
@@ -75,6 +81,8 @@ public class PraeteritumFuturumMod {
      */
     public PraeteritumFuturumMod(IEventBus modEventBus, ModContainer modContainer) {
         ModulePanelRegistry.register(CrafterModulePanel.INSTANCE);
+        ModulePanelRegistry.register(FeederModulePanel.INSTANCE);
+        ModulePanelRegistry.register(GrinderModulePanel.INSTANCE);
 
         // Register the mod's config system — this tells NeoForge to create the TOML
         // config file and load any user-edited values. The config spec is defined
@@ -100,6 +108,7 @@ public class PraeteritumFuturumMod {
         modEventBus.addListener(this::registerCapabilities);
         modEventBus.addListener(this::registerGameTests);
         NeoForge.EVENT_BUS.addListener(DataCleaningRecipe::returnRedstoneComponents);
+        NeoForge.EVENT_BUS.addListener(GrinderModuleItem::captureDrops);
 
         // Register the custom structure placement type so it can be referenced
         // in structure_set JSON files. This allows the config-driven spawn rate
@@ -189,19 +198,6 @@ public class PraeteritumFuturumMod {
                 ServerboundSetCrafterRecipeFilterPacket::handle
         );
 
-        // Toggle between whitelist and blacklist mode on a filter module
-        registrar.playToServer(
-                ServerboundToggleFilterModePacket.TYPE,
-                ServerboundToggleFilterModePacket.STREAM_CODEC,
-                ServerboundToggleFilterModePacket::handle
-        );
-
-        registrar.playToServer(
-                ServerboundCycleRedstoneControlPacket.TYPE,
-                ServerboundCycleRedstoneControlPacket.STREAM_CODEC,
-                ServerboundCycleRedstoneControlPacket::handle
-        );
-
         registrar.playToServer(
                 ServerboundToggleRedstoneControlSourcePacket.TYPE,
                 ServerboundToggleRedstoneControlSourcePacket.STREAM_CODEC,
@@ -254,11 +250,14 @@ public class PraeteritumFuturumMod {
         event.register(RedstoneMachineIntegrationGameTests.class);
         event.register(RedstoneBoundaryInputSmokeTest.class);
         event.register(RedstoneBlockDetectorGameTests.class);
+        event.register(RedstoneModuleAnalogOutputGameTests.class);
         event.register(RedstoneModuleControlGameTests.class);
         event.register(RedstonePistonGameTests.class);
         event.register(ProcessingModuleGameTests.class);
         event.register(CrafterModuleGameTests.class);
         event.register(EjectionModuleGameTests.class);
+        event.register(FeederModuleGameTests.class);
+        event.register(GrinderModuleGameTests.class);
         event.register(LogisticsFilterGameTests.class);
         event.register(SpawnerItemPlacementGameTests.class);
         event.register(BlockManipulatorPistonGameTests.class);
