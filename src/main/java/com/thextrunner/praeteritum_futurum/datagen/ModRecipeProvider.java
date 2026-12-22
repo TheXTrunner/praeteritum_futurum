@@ -201,6 +201,16 @@ public class ModRecipeProvider extends RecipeProvider implements IConditionBuild
                 .unlockedBy("has_refined_scrap", has(ModItems.REFINED_SCRAP.get()))
                 .save(recipeOutput);
 
+        // Feeder Module: Hay bale and refined scrap
+        ShapedRecipeBuilder.shaped(RecipeCategory.MISC, ModItems.FEEDER_MODULE.get())
+                .define('R', ModItems.REFINED_SCRAP.get())
+                .define('H', Items.HAY_BLOCK)
+                .pattern(" R ")
+                .pattern("RHR")
+                .pattern(" R ")
+                .unlockedBy("has_refined_scrap", has(ModItems.REFINED_SCRAP.get()))
+                .save(recipeOutput);
+
         // Grinder Module: iron sword and refined scrap
         ShapedRecipeBuilder.shaped(RecipeCategory.MISC, ModItems.GRINDER_MODULE.get())
                 .define('R', ModItems.REFINED_SCRAP.get())
