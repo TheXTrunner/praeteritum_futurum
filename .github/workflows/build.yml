@@ -138,15 +138,16 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - name: Checkout main for update metadata PR
+      - name: Checkout main for release metadata PR
         uses: actions/checkout@v4
         with:
           ref: main
 
-      - name: Update NeoForge update metadata
+      - name: Update changelog date and NeoForge metadata
         env:
           RELEASE_VERSION: ${{ github.ref_name }}
         run: |
+          export RELEASE_DATE="$(date -u +%Y-%m-%d)"
           python3 - <<'PY'
           import json
           import os
@@ -154,8 +155,26 @@ jobs:
           from pathlib import Path
 
           version = os.environ["RELEASE_VERSION"]
+          release_date = os.environ["RELEASE_DATE"]
           if not re.fullmatch(r"\d+\.\d+\.\d+", version):
               raise SystemExit(f"Release tag '{version}' is not a supported x.y.z version.")
+          if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", release_date):
+              raise SystemExit(f"Release date '{release_date}' is not in YYYY-MM-DD format.")
+
+          changelog_path = Path("CHANGELOG.md")
+          changelog_lines = changelog_path.read_text(encoding="utf-8").splitlines()
+          heading_pattern = re.compile(r"^## \[([^\]]+)\](?:\s+-\s+.*)?\s*$")
+          matching_headings = [
+              index
+              for index, line in enumerate(changelog_lines)
+              if (match := heading_pattern.fullmatch(line)) and match.group(1) == version
+          ]
+          if len(matching_headings) != 1:
+              raise SystemExit(
+                  f"Expected exactly one CHANGELOG.md heading for '{version}', found {len(matching_headings)}."
+              )
+          changelog_lines[matching_headings[0]] = f"## [{version}] - {release_date}"
+          changelog_path.write_text("\n".join(changelog_lines) + "\n", encoding="utf-8")
 
           update_path = Path("update.json")
           update_data = json.loads(update_path.read_text(encoding="utf-8"))
@@ -180,17 +199,19 @@ jobs:
           )
           PY
 
-      - name: Open update metadata pull request
+      - name: Open release metadata pull request
         uses: peter-evans/create-pull-request@v7
         with:
           token: ${{ github.token }}
-          add-paths: update.json
-          branch: update-json-${{ github.ref_name }}
+          add-paths: |
+            CHANGELOG.md
+            update.json
+          branch: release-metadata-${{ github.ref_name }}
           delete-branch: true
-          commit-message: "Update NeoForge metadata for ${{ github.ref_name }}"
-          title: "Update NeoForge metadata for ${{ github.ref_name }}"
+          commit-message: "Update release metadata for ${{ github.ref_name }}"
+          title: "Update release metadata for ${{ github.ref_name }}"
           body: |
             This pull request was created by the release workflow.
 
-            It adds the release to `update.json` and promotes it to both `latest` and `recommended`, matching the current policy that every published release is Beta. Update that policy in the workflow when non-Beta releases are introduced.
+            It dates the matching release heading in `CHANGELOG.md`, adds the release to `update.json`, and promotes it to both `latest` and `recommended`, matching the current policy that every published release is Beta. Update that policy in the workflow when non-Beta releases are introduced.
           base: main
