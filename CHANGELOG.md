@@ -5,7 +5,7 @@ All notable changes to Praeteritum Futurum will be documented in this file.
 
 [Project README](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/README.md) | [Documentation index](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/README.md)
 
-## [0.5.1]
+## [0.5.1] - 2026-12-22
 
 ### Fixed
 - Added the missing Feeder Module crafting recipe using a Hay Bale and four Refined Scrap.
