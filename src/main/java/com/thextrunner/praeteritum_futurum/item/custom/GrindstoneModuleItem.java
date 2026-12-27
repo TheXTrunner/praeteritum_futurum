@@ -1,13 +1,17 @@
 package com.thextrunner.praeteritum_futurum.item.custom;
 
 import com.thextrunner.praeteritum_futurum.api.module.ProcessingMode;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleRedstoneControl;
+import com.thextrunner.praeteritum_futurum.api.module.ModuleSoundHelper;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.GrindstoneMenu;
 import net.minecraft.world.inventory.Slot;
@@ -21,7 +25,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-public class GrindstoneModuleItem extends ProcessingModuleItem {
+public class GrindstoneModuleItem extends ProcessingModuleItem implements IModuleRedstoneControl {
+    @Override
+    public List<Component> getMachineOverviewTooltip(ItemStack stack) {
+        return getConfiguredDirectionSummary(stack);
+    }
 
     public enum SlotMode implements ProcessingMode {
         DISABLED("D", 0xFF555555, "This slot is ignored", Role.DISABLED),
@@ -82,7 +90,8 @@ public class GrindstoneModuleItem extends ProcessingModuleItem {
     @Override
     protected void processModule(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity, int slotIndex, ItemStack stack) {
         Map<GridDirection, ProcessingMode> modes = getSlotModes(stack, NBT_KEY);
-        ResolvedIoSlots resolved = ProcessingModuleItem.resolveAdjacentIoSlots(blockEntity, slotIndex, modes);
+        ModuleInventoryLinks.ResolvedIoSlots resolved = ModuleInventoryLinks.resolveAdjacentIoSlots(
+                blockEntity, slotIndex, modes);
 
         List<Integer> inputSlots = resolved.inputs().stream().limit(3).toList();
         List<Integer> outputSlots = resolved.outputs().stream().limit(1).toList();
@@ -122,6 +131,7 @@ public class GrindstoneModuleItem extends ProcessingModuleItem {
         for (int recipeInputSlot : recipeInputSlots) {
             itemHandler.extractItem(recipeInputSlot, 1, false);
         }
+        ModuleSoundHelper.play(level, pos, SoundEvents.GRINDSTONE_USE);
     }
 
     @Override

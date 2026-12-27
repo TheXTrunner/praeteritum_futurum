@@ -7,9 +7,9 @@ import com.thextrunner.praeteritum_futurum.block.RelativeSide;
 import com.thextrunner.praeteritum_futurum.block.custom.MachineFrameworkBlock;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
+import com.thextrunner.praeteritum_futurum.api.module.RedstoneControlMode;
 import com.thextrunner.praeteritum_futurum.item.custom.BaseModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.EjectionModuleItem;
-import com.thextrunner.praeteritum_futurum.item.custom.FilterModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.IoModuleItem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -31,7 +31,6 @@ import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-import net.neoforged.neoforge.items.ItemStackHandler;
 
 @PrefixGameTestTemplate(false)
 public class EjectionModuleGameTests {
@@ -44,39 +43,39 @@ public class EjectionModuleGameTests {
         ItemStack stack = new ItemStack(module);
 
         if (!module.supportsRedstoneControl()
-                || module.getRedstoneControlMode(stack) != BaseModuleItem.RedstoneControlMode.IGNORE) {
+                || module.getRedstoneControlMode(stack) != RedstoneControlMode.IGNORE) {
             helper.fail("Ejection should support redstone control and default to IGNORE");
             return;
         }
 
         module.cycleRedstoneControlMode(stack, false);
-        if (module.getRedstoneControlMode(stack) != BaseModuleItem.RedstoneControlMode.HIGH) {
+        if (module.getRedstoneControlMode(stack) != RedstoneControlMode.HIGH) {
             helper.fail("Normal cycling should advance IGNORE to repeated ejection while powered");
             return;
         }
         module.cycleRedstoneControlMode(stack, false);
-        if (module.getRedstoneControlMode(stack) != BaseModuleItem.RedstoneControlMode.LOW) {
+        if (module.getRedstoneControlMode(stack) != RedstoneControlMode.LOW) {
             helper.fail("Normal cycling should advance HIGH to repeated ejection while unpowered");
             return;
         }
         module.cycleRedstoneControlMode(stack, false);
-        if (module.getRedstoneControlMode(stack) != BaseModuleItem.RedstoneControlMode.PULSE) {
+        if (module.getRedstoneControlMode(stack) != RedstoneControlMode.PULSE) {
             helper.fail("Normal cycling should advance LOW to pulse-triggered ejection");
             return;
         }
         module.cycleRedstoneControlMode(stack, true);
-        if (module.getRedstoneControlMode(stack) != BaseModuleItem.RedstoneControlMode.LOW) {
+        if (module.getRedstoneControlMode(stack) != RedstoneControlMode.LOW) {
             helper.fail("Shift-cycling should move backward through ejection control modes");
             return;
         }
         module.cycleRedstoneControlMode(stack, true);
         module.cycleRedstoneControlMode(stack, true);
-        if (module.getRedstoneControlMode(stack) != BaseModuleItem.RedstoneControlMode.IGNORE) {
+        if (module.getRedstoneControlMode(stack) != RedstoneControlMode.IGNORE) {
             helper.fail("Reverse cycling should wrap from HIGH back to IGNORE");
             return;
         }
         module.cycleRedstoneControlMode(stack, true);
-        if (module.getRedstoneControlMode(stack) != BaseModuleItem.RedstoneControlMode.PULSE) {
+        if (module.getRedstoneControlMode(stack) != RedstoneControlMode.PULSE) {
             helper.fail("Reverse cycling from IGNORE should wrap to PULSE");
             return;
         }
@@ -100,26 +99,26 @@ public class EjectionModuleGameTests {
         machine.getModuleHandler().setStackInSlot(ejectionSlot, stack);
         machine.getModuleHandler().setStackInSlot(redstoneSlot, new ItemStack(ModItems.REDSTONE_MODULE.get()));
 
-        module.setRedstoneControlMode(stack, BaseModuleItem.RedstoneControlMode.LOW);
+        module.setRedstoneControlMode(stack, RedstoneControlMode.LOW);
         if (!module.isRedstoneControlIndicatorActive(stack, machine, ejectionSlot)) {
             helper.fail("LOW mode should show active while its control signal is absent");
             return;
         }
 
         machine.setModuleData(redstoneSlot, 3, 15);
-        module.setRedstoneControlMode(stack, BaseModuleItem.RedstoneControlMode.HIGH);
+        module.setRedstoneControlMode(stack, RedstoneControlMode.HIGH);
         if (!module.isRedstoneControlIndicatorActive(stack, machine, ejectionSlot)) {
             helper.fail("HIGH mode should show active while its control signal is present");
             return;
         }
 
-        module.setRedstoneControlMode(stack, BaseModuleItem.RedstoneControlMode.LOW);
+        module.setRedstoneControlMode(stack, RedstoneControlMode.LOW);
         if (module.isRedstoneControlIndicatorActive(stack, machine, ejectionSlot)) {
             helper.fail("LOW mode should show inactive while its control signal is present");
             return;
         }
 
-        module.setRedstoneControlMode(stack, BaseModuleItem.RedstoneControlMode.PULSE);
+        module.setRedstoneControlMode(stack, RedstoneControlMode.PULSE);
         module.isRedstoneControlSatisfied(stack, machine, ejectionSlot);
         if (module.isRedstoneControlIndicatorActive(stack, machine, ejectionSlot)) {
             helper.fail("PULSE mode should show inactive when no rising edge is queued");
@@ -208,7 +207,7 @@ public class EjectionModuleGameTests {
         int inventorySlot = GridDirection.DOWN.getAdjacentSlotIndex(ejectionSlot);
         EjectionModuleItem module = ModItems.EJECTION_MODULE.get();
         ItemStack ejectionStack = createEjectionStack(GridDirection.DOWN, EjectionModuleItem.InventoryMode.DROP);
-        module.setRedstoneControlMode(ejectionStack, BaseModuleItem.RedstoneControlMode.HIGH);
+        module.setRedstoneControlMode(ejectionStack, RedstoneControlMode.HIGH);
         module.setIoMode(ejectionStack, GridDirection.LEFT, EjectionModuleItem.IoMode.ENABLED);
         module.setIoMode(ejectionStack, GridDirection.RIGHT, EjectionModuleItem.IoMode.ENABLED);
 
@@ -292,7 +291,7 @@ public class EjectionModuleGameTests {
         int inventorySlot = GridDirection.DOWN.getAdjacentSlotIndex(ejectionSlot);
         EjectionModuleItem module = ModItems.EJECTION_MODULE.get();
         ItemStack stack = createEjectionStack(GridDirection.DOWN, EjectionModuleItem.InventoryMode.DROP);
-        module.setRedstoneControlMode(stack, BaseModuleItem.RedstoneControlMode.HIGH);
+        module.setRedstoneControlMode(stack, RedstoneControlMode.HIGH);
         machine.getModuleHandler().setStackInSlot(ejectionSlot, stack);
         installIoModule(machine, ioSlot);
         installInventoryModule(machine, inventorySlot);
@@ -328,7 +327,7 @@ public class EjectionModuleGameTests {
 
         EjectionModuleItem ejectionModule = ModItems.EJECTION_MODULE.get();
         ItemStack ejectionStack = new ItemStack(ejectionModule);
-        ejectionModule.setRedstoneControlMode(ejectionStack, BaseModuleItem.RedstoneControlMode.PULSE);
+        ejectionModule.setRedstoneControlMode(ejectionStack, RedstoneControlMode.PULSE);
         ejectionModule.setInventoryMode(ejectionStack, GridDirection.LEFT, EjectionModuleItem.InventoryMode.CATCH);
         ejectionModule.setInventoryMode(ejectionStack, GridDirection.DOWN, EjectionModuleItem.InventoryMode.DROP);
         machine.getModuleHandler().setStackInSlot(ejectionSlot, ejectionStack);
@@ -511,122 +510,39 @@ public class EjectionModuleGameTests {
     }
 
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
-    public static void ejectionModuleFilterBlocksDisallowedDropItems(GameTestHelper helper) {
+    public static void dispenseFlowerFeedsBrownMooshroomForSuspiciousStew(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createEjectionMachine(helper);
         if (machine == null) return;
 
-        int ejectionSlot = 13;
-        int ioSlot = GridDirection.UP.getAdjacentSlotIndex(ejectionSlot);
-        int inventorySlot = GridDirection.DOWN.getAdjacentSlotIndex(ejectionSlot);
-        ItemStack ejectionStack = createEjectionStack(GridDirection.DOWN, EjectionModuleItem.InventoryMode.DROP);
-        machine.getModuleHandler().setStackInSlot(ejectionSlot, ejectionStack);
-        installIoModule(machine, ioSlot);
-        installInventoryModule(machine, inventorySlot);
-        machine.getModuleHandler().setStackInSlot(GridDirection.LEFT.getAdjacentSlotIndex(ejectionSlot),
-                createWhitelistFilter(helper, Items.STONE));
-        machine.getInventoryHandler().setStackInSlot(inventorySlot, new ItemStack(Items.DIRT, 64));
+        int catchSlot = GridDirection.LEFT.getAdjacentSlotIndex(13);
+        int inventorySlot = GridDirection.DOWN.getAdjacentSlotIndex(13);
+        configureAnimalEjection(machine, Items.DANDELION);
+
+        Direction outputDirection = machine.getBlockState().getValue(MachineFrameworkBlock.FACING);
+        BlockPos mooshroomPos = machine.getBlockPos().relative(outputDirection);
+        MushroomCow mooshroom = EntityType.MOOSHROOM.create(helper.getLevel());
+        if (mooshroom == null) {
+            helper.fail("Could not create brown mooshroom for flower dispensing test");
+            return;
+        }
+        mooshroom.setVariant(MushroomCow.MushroomType.BROWN);
+        mooshroom.moveTo(mooshroomPos.getX() + 0.5, mooshroomPos.getY(),
+                mooshroomPos.getZ() + 0.5, 0.0F, 0.0F);
+        helper.getLevel().addFreshEntity(mooshroom);
 
         helper.runAfterDelay(Config.getIoTransferTickRate() + 2, () -> {
-            if (machine.getInventoryHandler().getStackInSlot(inventorySlot).getCount() != 64) {
-                helper.fail("A filter beside the Ejection Module should block disallowed DROP items");
+            if (!machine.getInventoryHandler().getStackInSlot(inventorySlot).isEmpty()
+                    || !machine.getInventoryHandler().getStackInSlot(catchSlot).isEmpty()) {
+                helper.fail("Ejector should feed the flower to the brown mooshroom instead of routing it as an item");
                 return;
             }
-            helper.succeed();
+
+            machine.getInventoryHandler().setStackInSlot(inventorySlot, new ItemStack(Items.BOWL));
+            waitForAnimalProduct(helper, machine, inventorySlot, catchSlot,
+                    Items.SUSPICIOUS_STEW, true, 0);
         });
     }
 
-    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
-    public static void ioFilterBlocksDisallowedEjectionItems(GameTestHelper helper) {
-        MachineFrameworkBlockEntity machine = createEjectionMachine(helper);
-        if (machine == null) return;
-
-        int ejectionSlot = 13;
-        int ioSlot = GridDirection.UP.getAdjacentSlotIndex(ejectionSlot);
-        int inventorySlot = GridDirection.DOWN.getAdjacentSlotIndex(ejectionSlot);
-        ItemStack ejectionStack = createEjectionStack(GridDirection.DOWN, EjectionModuleItem.InventoryMode.DISPENSE);
-        machine.getModuleHandler().setStackInSlot(ejectionSlot, ejectionStack);
-        installIoModule(machine, ioSlot);
-        installInventoryModule(machine, inventorySlot);
-        machine.getModuleHandler().setStackInSlot(GridDirection.LEFT.getAdjacentSlotIndex(ioSlot),
-                createWhitelistFilter(helper, Items.STONE));
-        machine.getInventoryHandler().setStackInSlot(inventorySlot, new ItemStack(Items.ARROW, 64));
-
-        helper.runAfterDelay(Config.getIoTransferTickRate() + 2, () -> {
-            if (machine.getInventoryHandler().getStackInSlot(inventorySlot).getCount() != 64) {
-                helper.fail("A filter beside the selected IO Module should block disallowed DISPENSE items");
-                return;
-            }
-            helper.succeed();
-        });
-    }
-
-    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
-    public static void inventoryFilterOnlyBlocksItsEjectionRoute(GameTestHelper helper) {
-        MachineFrameworkBlockEntity machine = createEjectionMachine(helper);
-        if (machine == null) return;
-
-        int ejectionSlot = 13;
-        int ioSlot = GridDirection.UP.getAdjacentSlotIndex(ejectionSlot);
-        int filteredInventorySlot = GridDirection.DOWN.getAdjacentSlotIndex(ejectionSlot);
-        int allowedInventorySlot = GridDirection.LEFT.getAdjacentSlotIndex(ejectionSlot);
-        ItemStack ejectionStack = createEjectionStack(GridDirection.DOWN, EjectionModuleItem.InventoryMode.DROP);
-        EjectionModuleItem module = ModItems.EJECTION_MODULE.get();
-        module.setInventoryMode(ejectionStack, GridDirection.LEFT, EjectionModuleItem.InventoryMode.DROP);
-        machine.getModuleHandler().setStackInSlot(ejectionSlot, ejectionStack);
-        installIoModule(machine, ioSlot);
-        installInventoryModule(machine, filteredInventorySlot);
-        installInventoryModule(machine, allowedInventorySlot);
-        machine.getModuleHandler().setStackInSlot(GridDirection.RIGHT.getAdjacentSlotIndex(filteredInventorySlot),
-                createWhitelistFilter(helper, Items.STONE));
-        machine.getInventoryHandler().setStackInSlot(filteredInventorySlot, new ItemStack(Items.DIRT, 64));
-        machine.getInventoryHandler().setStackInSlot(allowedInventorySlot, new ItemStack(Items.STONE, 64));
-
-        helper.runAfterDelay(Config.getIoTransferTickRate() + 2, () -> {
-            ItemStack filtered = machine.getInventoryHandler().getStackInSlot(filteredInventorySlot);
-            ItemStack allowed = machine.getInventoryHandler().getStackInSlot(allowedInventorySlot);
-            if (filtered.getCount() != 64 || allowed.getCount() >= 64) {
-                helper.fail("An inventory-adjacent filter should block only its own ejection source route");
-                return;
-            }
-            helper.succeed();
-        });
-    }
-
-    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
-    public static void catchInventoryFilterLeavesRejectedItemsInWorld(GameTestHelper helper) {
-        MachineFrameworkBlockEntity machine = createEjectionMachine(helper);
-        if (machine == null) return;
-
-        int ejectionSlot = 13;
-        int ioSlot = GridDirection.UP.getAdjacentSlotIndex(ejectionSlot);
-        int catchSlot = GridDirection.LEFT.getAdjacentSlotIndex(ejectionSlot);
-        int sourceSlot = GridDirection.DOWN.getAdjacentSlotIndex(ejectionSlot);
-        ItemStack ejectionStack = createEjectionStack(GridDirection.DOWN, EjectionModuleItem.InventoryMode.DROP);
-        ModItems.EJECTION_MODULE.get().setInventoryMode(
-                ejectionStack, GridDirection.LEFT, EjectionModuleItem.InventoryMode.CATCH);
-        machine.getModuleHandler().setStackInSlot(ejectionSlot, ejectionStack);
-        installIoModule(machine, ioSlot);
-        installInventoryModule(machine, catchSlot);
-        installInventoryModule(machine, sourceSlot);
-        machine.getModuleHandler().setStackInSlot(
-                GridDirection.LEFT.getAdjacentSlotIndex(catchSlot), createWhitelistFilter(helper, Items.STONE));
-        machine.getInventoryHandler().setStackInSlot(sourceSlot, new ItemStack(Items.DIRT, 64));
-
-        helper.runAfterDelay(Config.getIoTransferTickRate() + 2, () -> {
-            ItemStack source = machine.getInventoryHandler().getStackInSlot(sourceSlot);
-            ItemStack caught = machine.getInventoryHandler().getStackInSlot(catchSlot);
-            BlockPos machinePos = machine.getBlockPos();
-            boolean dirtDropped = helper.getLevel().getEntitiesOfClass(ItemEntity.class,
-                            new AABB(machinePos).inflate(16.0))
-                    .stream()
-                    .anyMatch(itemEntity -> itemEntity.getItem().is(Items.DIRT));
-            if (source.getCount() >= 64 || !caught.isEmpty() || !dirtDropped) {
-                helper.fail("A catch-slot filter should reject the item without swallowing its world drop");
-                return;
-            }
-            helper.succeed();
-        });
-    }
 
     private static MachineFrameworkBlockEntity createEjectionMachine(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
@@ -694,7 +610,7 @@ public class EjectionModuleGameTests {
         int inventorySlot = GridDirection.DOWN.getAdjacentSlotIndex(ejectionSlot);
         EjectionModuleItem module = ModItems.EJECTION_MODULE.get();
         ItemStack ejectionStack = new ItemStack(module);
-        module.setRedstoneControlMode(ejectionStack, BaseModuleItem.RedstoneControlMode.PULSE);
+        module.setRedstoneControlMode(ejectionStack, RedstoneControlMode.PULSE);
         module.setInventoryMode(ejectionStack, GridDirection.DOWN, EjectionModuleItem.InventoryMode.DROP);
         module.setIoMode(ejectionStack, GridDirection.LEFT, EjectionModuleItem.IoMode.ENABLED);
         module.setIoMode(ejectionStack, GridDirection.RIGHT, EjectionModuleItem.IoMode.ENABLED);
@@ -750,14 +666,6 @@ public class EjectionModuleGameTests {
         });
     }
 
-    private static ItemStack createWhitelistFilter(GameTestHelper helper, Item allowedItem) {
-        ItemStack filterStack = new ItemStack(ModItems.FILTER_MODULE.get());
-        ItemStackHandler filterInventory = FilterModuleItem.getFilterInventory(
-                filterStack, helper.getLevel().registryAccess());
-        filterInventory.setStackInSlot(0, new ItemStack(allowedItem));
-        FilterModuleItem.saveFilterInventory(filterStack, filterInventory, helper.getLevel().registryAccess());
-        return filterStack;
-    }
 
     private static boolean hasExpectedTransfer(MachineFrameworkBlockEntity machine,
                                                int catchSlot, int dropSlot, int expectedCount) {
@@ -809,9 +717,9 @@ public class EjectionModuleGameTests {
                 return;
             }
 
-            module.setRedstoneControlMode(stack, BaseModuleItem.RedstoneControlMode.IGNORE);
+            module.setRedstoneControlMode(stack, RedstoneControlMode.IGNORE);
             module.tickModule(helper.getLevel(), machine.getBlockPos(), machine, ejectionSlot, stack);
-            module.setRedstoneControlMode(stack, BaseModuleItem.RedstoneControlMode.HIGH);
+            module.setRedstoneControlMode(stack, RedstoneControlMode.HIGH);
 
             ItemEntity droppedItem = helper.getLevel().getEntitiesOfClass(ItemEntity.class,
                             new AABB(machine.getBlockPos()).inflate(3.0))

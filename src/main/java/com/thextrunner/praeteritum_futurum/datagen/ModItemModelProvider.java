@@ -116,6 +116,14 @@ public class ModItemModelProvider extends ItemModelProvider {
                 mcLoc("item/generated"))
                 .texture("layer0", modLoc("item/feeder_module"));
 
+        withExistingParent(ModItems.APIARY_MODULE.getId().getPath(),
+                mcLoc("item/generated"))
+                .texture("layer0", modLoc("item/apiary_module"));
+
+        withExistingParent(ModItems.FORESTER_MODULE.getId().getPath(),
+                mcLoc("item/generated"))
+                .texture("layer0", modLoc("item/forester_module"));
+
         withExistingParent(ModItems.GRINDER_MODULE.getId().getPath(),
                 mcLoc("item/generated"))
                 .texture("layer0", modLoc("item/grinder_module"));

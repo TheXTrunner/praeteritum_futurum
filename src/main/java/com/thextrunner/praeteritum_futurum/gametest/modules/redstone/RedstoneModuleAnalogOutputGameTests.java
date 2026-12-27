@@ -222,8 +222,12 @@ public class RedstoneModuleAnalogOutputGameTests {
         if (!assertOutput(helper, machine, composterStack, TEST_MODULE_SLOT, 6,
                 "Composter level 6 should report 6")) return;
         machine.setModuleData(TEST_MODULE_SLOT, 0, 7);
+        machine.setModuleData(TEST_MODULE_SLOT, 1, 20);
+        if (!assertOutput(helper, machine, composterStack, TEST_MODULE_SLOT, 7,
+                "A full Composter should report 7 while its compost is maturing")) return;
+        machine.setModuleData(TEST_MODULE_SLOT, 1, 0);
         if (!assertOutput(helper, machine, composterStack, TEST_MODULE_SLOT, 8,
-                "A full Composter level 7 should report 8, matching vanilla")) return;
+                "A ready Composter should report 8, matching vanilla")) return;
 
         ItemStack jukeboxStack = new ItemStack(ModItems.JUKEBOX_MODULE.get());
         machine.getModuleHandler().setStackInSlot(TEST_MODULE_SLOT, jukeboxStack);

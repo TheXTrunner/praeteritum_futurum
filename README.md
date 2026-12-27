@@ -17,8 +17,8 @@ Praeteritum Futurum is a Minecraft 1.21.1 NeoForge mod made to facilitate automa
 ![The Redstone Module activating connected modules through its embedded circuit](https://raw.githubusercontent.com/TheXtrunner/praeteritum_futurum/main/docs/images/showcase/redstone-module-control.gif)
 ![The Redstone Module's 2D circuit grid](https://raw.githubusercontent.com/TheXtrunner/praeteritum_futurum/main/docs/images/showcase/redstone-module.gif)
 
-![A chain of Machine Frameworks set up as a basic bonemeal farm beside a crop field](https://raw.githubusercontent.com/TheXTrunner/praeteritum_futurum/main/docs/images/showcase/machine-framework-in-world.png)
 ![The Block Manipulator placing a block from its configured inventory](https://raw.githubusercontent.com/TheXTrunner/praeteritum_futurum/main/docs/images/showcase/block-manipulator-placement.gif)
+![A chain of Machine Frameworks set up as a basic bonemeal farm beside a crop field](https://raw.githubusercontent.com/TheXTrunner/praeteritum_futurum/main/docs/images/showcase/machine-framework-in-world.png)
 ![A Ruined Outpost standing among trees at night](https://raw.githubusercontent.com/TheXTrunner/praeteritum_futurum/main/docs/images/showcase/ruined-outpost.png)
 
 ## Gameplay Loop

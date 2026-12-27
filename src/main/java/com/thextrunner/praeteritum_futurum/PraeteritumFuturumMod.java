@@ -8,15 +8,23 @@ import com.thextrunner.praeteritum_futurum.api.module.ModulePanelRegistry;
 import com.thextrunner.praeteritum_futurum.gametest.blueprint.BlueprintItemGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.machine.MachineFrameworkBlockEntityGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.machine.ModuleMenuProviderGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.machine.ModuleSummaryTooltipGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.machine.StandaloneModuleLifecycleGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.machine.YoolMachinePickupGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.blockmanipulator.BlockManipulatorGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.blockmanipulator.BlockManipulatorEdgeCaseGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.blockmanipulator.BlockManipulatorSpecialPlacementGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.blockmanipulator.BlockManipulatorPulseGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.EjectionModuleGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.EjectionInventoryRoutingGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.ApiaryModuleGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.ForesterModuleGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.FeederModuleGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.GrinderModuleGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.IoEntityInventoryGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.CrafterModuleGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.LogisticsFilterGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.ModuleFlowIndicatorGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.ProcessingModuleGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.SpawnerItemPlacementGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.piston.BlockManipulatorPistonGameTests;
@@ -24,11 +32,13 @@ import com.thextrunner.praeteritum_futurum.gametest.piston.PistonChunkUnloadGame
 import com.thextrunner.praeteritum_futurum.gametest.piston.PistonUnloadedDestinationGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstoneCircuitGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstoneBlockDetectorGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstoneComparatorIntegrationGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstoneModuleAnalogOutputGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstoneBoundaryInputSmokeTest;
 import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstoneMachineClockGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstoneMachineIntegrationGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstoneModuleControlGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstoneModuleObserverGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstonePistonGameTests;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.item.custom.GrinderModuleItem;
@@ -242,30 +252,45 @@ public class PraeteritumFuturumMod {
 
     private void registerGameTests(RegisterGameTestsEvent event) {
         event.register(BlueprintItemGameTests.class);
+
+        event.register(MachineFrameworkBlockEntityGameTests.class);
+        event.register(ModuleMenuProviderGameTests.class);
+        event.register(ModuleSummaryTooltipGameTests.class);
+        event.register(StandaloneModuleLifecycleGameTests.class);
+        event.register(YoolMachinePickupGameTests.class);
+
+        event.register(ApiaryModuleGameTests.class);
+        event.register(CrafterModuleGameTests.class);
+        event.register(EjectionModuleGameTests.class);
+        event.register(EjectionInventoryRoutingGameTests.class);
+        event.register(FeederModuleGameTests.class);
+        event.register(ForesterModuleGameTests.class);
+        event.register(GrinderModuleGameTests.class);
+        event.register(IoEntityInventoryGameTests.class);
+        event.register(LogisticsFilterGameTests.class);
+        event.register(ModuleFlowIndicatorGameTests.class);
+        event.register(ProcessingModuleGameTests.class);
+        event.register(SpawnerItemPlacementGameTests.class);
+
         event.register(BlockManipulatorGameTests.class);
         event.register(BlockManipulatorEdgeCaseGameTests.class);
         event.register(BlockManipulatorSpecialPlacementGameTests.class);
+        event.register(BlockManipulatorPulseGameTests.class);
+
         event.register(RedstoneCircuitGameTests.class);
-        event.register(RedstoneMachineClockGameTests.class);
-        event.register(RedstoneMachineIntegrationGameTests.class);
         event.register(RedstoneBoundaryInputSmokeTest.class);
         event.register(RedstoneBlockDetectorGameTests.class);
+        event.register(RedstoneComparatorIntegrationGameTests.class);
         event.register(RedstoneModuleAnalogOutputGameTests.class);
+        event.register(RedstoneMachineClockGameTests.class);
+        event.register(RedstoneMachineIntegrationGameTests.class);
         event.register(RedstoneModuleControlGameTests.class);
+        event.register(RedstoneModuleObserverGameTests.class);
         event.register(RedstonePistonGameTests.class);
-        event.register(ProcessingModuleGameTests.class);
-        event.register(CrafterModuleGameTests.class);
-        event.register(EjectionModuleGameTests.class);
-        event.register(FeederModuleGameTests.class);
-        event.register(GrinderModuleGameTests.class);
-        event.register(LogisticsFilterGameTests.class);
-        event.register(SpawnerItemPlacementGameTests.class);
+
         event.register(BlockManipulatorPistonGameTests.class);
         event.register(PistonChunkUnloadGameTests.class);
         event.register(PistonUnloadedDestinationGameTests.class);
-        event.register(YoolMachinePickupGameTests.class);
-        event.register(MachineFrameworkBlockEntityGameTests.class);
-        event.register(ModuleMenuProviderGameTests.class);
     }
 
     /**

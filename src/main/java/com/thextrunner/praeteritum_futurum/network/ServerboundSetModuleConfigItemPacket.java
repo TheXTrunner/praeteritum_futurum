@@ -1,6 +1,6 @@
 package com.thextrunner.praeteritum_futurum.network;
 
-import com.thextrunner.praeteritum_futurum.item.custom.ProcessingModuleItem;
+import com.thextrunner.praeteritum_futurum.item.custom.GridModuleBase;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -40,8 +40,8 @@ public record ServerboundSetModuleConfigItemPacket(int slotIndex, ItemStack targ
         context.enqueueWork(() -> {
             ServerPlayer player = (ServerPlayer) context.player();
             ModulePacketHandler.applySettingUpdate(player, packet.blockPos(), packet.slotIndex(), (stack, registries) -> {
-                if (stack.getItem() instanceof ProcessingModuleItem processingModule) {
-                    var setting = processingModule.getConfigItemSetting();
+                if (stack.getItem() instanceof GridModuleBase gridModule) {
+                    var setting = gridModule.getConfigItemSetting();
                     if (setting != null) {
                         return new ModulePacketHandler.SettingUpdate(
                                 setting.id(), setting.encodeValue(packet.targetItem(), registries));

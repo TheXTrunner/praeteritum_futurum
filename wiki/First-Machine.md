@@ -19,14 +19,14 @@ Craft a Machine Framework block. This is the base of each machine; modules fit i
 
 ## Step 2: Place the Machine Framework
 
-Place the Machine Framework block, then right-click it to open the interface. The machine has 27 module slots arranged like a chest inventory: 9 columns by 3 rows.
+Place the Machine Framework block, then right-click it empty-handed to open its information screen. The machine has 27 module slots arranged like a chest inventory: 9 columns by 3 rows.
 
 ![Machine Framework placed in the world](images/quickstart-framework-placed.png)
 ![Empty Machine Framework interface](images/empty-machine.png)
 
 ## Step 3: Place the Modules
 
-Use the **Yool wrench** to place modules in the grid. For this setup, you'll need:
+Right-click the framework while holding a **Yool** to open its configuration screen, then place the module items in the grid. For this setup, you'll need:
 
 - **3 Inventory Modules** - for storing items and fuel
 - **1 Smelting Module** - for smelting
@@ -44,7 +44,7 @@ Place the third Inventory Module in another slot next to the Smelting Module. It
 
 ## Step 4: Open the Machine Interface
 
-Right-click the Machine Framework without the Yool wrench to open its interface. You should see the modules you installed.
+Right-click the Machine Framework without the Yool to open its information screen. You should see the modules you installed.
 
 ![Machine interface showing the installed modules](images/quickstart-machine-ui.png)
 
@@ -71,7 +71,7 @@ Left-click a direction button to cycle through `DISABLED`, `INPUT`, `FUEL`, and 
 
 ## Step 7: Run the Machine
 
-Once the modules are configured and stocked, the Smelting Module starts working automatically. Its progress indicator shows the current operation. Finished items appear in the output Inventory Module.
+Once the modules are configured and stocked, the Smelting Module starts automatically. Its progress indicator shows the current operation, and finished items appear in the output Inventory Module.
 
 ![Smelting setup running with its progress indicator](images/quickstart-machine-running.png)
 

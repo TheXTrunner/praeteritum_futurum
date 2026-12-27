@@ -19,10 +19,8 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.piston.PistonMovingBlockEntity;
-import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-@GameTestHolder(PraeteritumFuturumMod.MODID)
 @PrefixGameTestTemplate(false)
 public final class PistonChunkUnloadGameTests {
     private static final int MAX_CHUNK_WAIT_TICKS = 100;
@@ -31,7 +29,8 @@ public final class PistonChunkUnloadGameTests {
     private PistonChunkUnloadGameTests() {
     }
 
-    @GameTest(template = "pistonunloadeddestinationgametests.empty", batch = "pistonChunkUnload",
+    @GameTest(template = "pistonunloadeddestinationgametests.empty", templateNamespace = PraeteritumFuturumMod.MODID,
+            batch = "pistonChunkUnload",
             timeoutTicks = 360)
     public static void movingMachineSurvivesRemoteChunkUnloadAndReload(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();

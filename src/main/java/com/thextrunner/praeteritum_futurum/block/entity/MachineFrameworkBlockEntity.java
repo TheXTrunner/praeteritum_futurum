@@ -4,6 +4,7 @@ import com.mojang.logging.LogUtils;
 import com.thextrunner.praeteritum_futurum.Config;
 import com.thextrunner.praeteritum_futurum.ModTags;
 import com.thextrunner.praeteritum_futurum.api.module.IItemHandlerModule;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleAmbientSound;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleIoHandler;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleTickHandler;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
@@ -19,6 +20,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
@@ -28,6 +31,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.LeverBlock;
@@ -57,9 +61,9 @@ import java.util.function.Function;
  *   <li>Module-owned objects and cleanup actions</li>
  * </ul>
  * <p>
- * All server-side logic (IO transfers, processing, ticking) runs through this block entity.
- * The server tick method ({@link #serverTick}) is called every tick and orchestrates the
- * processing cycle: pull → module input → process → push.
+ * Server-side IO transfers and processing run through this block entity. Its client tick dispatches
+ * optional ambient-sound callbacks for installed modules. The server tick method ({@link #serverTick})
+ * orchestrates the processing cycle: pull → module input → process → push.
  * <p>
  * Implements {@link MenuProvider} so players can open the machine's GUI screens.
  */
@@ -108,6 +112,7 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
     /** Whether the machine contents have been captured by a dropped block item. */
     private boolean contentsStoredInItem;
 
+
     /**
      * Maps module slot indices to clean up runnables registered by modules.
      * When the machine is destroyed, all registered cleanups are executed.
@@ -129,8 +134,14 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
     /** Generation counters invalidate cached module inventories when a module is removed. */
     private final int[] moduleInventoryGenerations = new int[GRID_SIZE];
 
-    /** Players currently viewing each module's configuration menu. */
-    private final Map<Integer, Set<UUID>> moduleConfigViewers = new HashMap<>();
+    /** Rotating start position for input I/O modules, preventing fixed slot-order priority. */
+    private int nextInputIoStartIndex;
+
+    /** Next adjacent destination to try for each I/O module and external input face. */
+    private final int[][] nextInputDestinationIndices = new int[GRID_SIZE][Direction.values().length];
+
+    /** Tracks players currently viewing module configuration menus. */
+    private final ModuleConfigViewerTracker moduleConfigViewers = new ModuleConfigViewerTracker();
 
     private record ModuleInventoryCache(Item item, int generation, ItemStackHandler handler) {
     }
@@ -231,29 +242,24 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
                 || moduleHandler.getStackInSlot(slotIndex).isEmpty()) {
             return false;
         }
-        return moduleConfigViewers.computeIfAbsent(slotIndex, ignored -> new HashSet<>()).add(player.getUUID())
-                || moduleConfigViewers.get(slotIndex).contains(player.getUUID());
+        moduleConfigViewers.add(slotIndex, player.getUUID());
+        return true;
     }
 
     /** Removes a player's configuration-viewer registration, if present. */
     public void removeModuleConfigViewer(int slotIndex, Player player) {
         if (player == null) return;
-        Set<UUID> viewers = moduleConfigViewers.get(slotIndex);
-        if (viewers == null) return;
-        viewers.remove(player.getUUID());
-        if (viewers.isEmpty()) moduleConfigViewers.remove(slotIndex);
+        moduleConfigViewers.remove(slotIndex, player.getUUID());
     }
 
     /** @return whether the given player is currently registered as viewing this module's config */
     public boolean hasModuleConfigViewer(int slotIndex, Player player) {
-        Set<UUID> viewers = moduleConfigViewers.get(slotIndex);
-        return player != null && viewers != null && viewers.contains(player.getUUID());
+        return player != null && moduleConfigViewers.contains(slotIndex, player.getUUID());
     }
 
     /** @return whether at least one player is currently registered as viewing this module's config */
     public boolean hasModuleConfigViewers(int slotIndex) {
-        Set<UUID> viewers = moduleConfigViewers.get(slotIndex);
-        return viewers != null && !viewers.isEmpty();
+        return moduleConfigViewers.hasViewers(slotIndex);
     }
 
     /** Marks module-stack changes for persistence and sends the current machine data to tracking clients. */
@@ -526,7 +532,7 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
                 moduleInventories.remove(slot);
                 moduleInventoryGenerations[slot]++;
             }
-            if (current.isEmpty()) moduleConfigViewers.remove(slot);
+            if (current.isEmpty()) moduleConfigViewers.clearSlot(slot);
             markModuleSlotChanged(slot);
         }
 
@@ -568,8 +574,10 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
             ItemStack extracted = super.extractItem(slot, amount, simulate);
 
             if (!simulate && !extracted.isEmpty()) {
-                if (extracted.is(ModTags.Items.PROCESSING_MODULES)) {
-                    ProcessingModuleItem.saveProgressData(MachineFrameworkBlockEntity.this, slot, extracted);
+                if (extracted.getItem() instanceof GridModuleBase gridModule) {
+                    gridModule.saveModuleChannelsOnPickup(MachineFrameworkBlockEntity.this, slot, extracted);
+                } else if (extracted.is(ModTags.Items.PROCESSING_MODULES)) {
+                    GridModuleBase.saveModuleChannels(MachineFrameworkBlockEntity.this, slot, extracted);
                 }
 
                 for (int ch = 0; ch < NUM_CHANNELS; ch++) {
@@ -620,6 +628,24 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
     /** Returns the module slot item handler (27 slots). */
     public ItemStackHandler getModuleHandler() {
         return moduleHandler;
+    }
+
+    /** Returns whether this machine currently has an Apiary module installed. */
+    public boolean hasApiaryModule() {
+        return getApiaryModuleSlot() >= 0;
+    }
+
+    /** Returns the first installed Apiary module slot, or -1 if none is installed. */
+    public int getApiaryModuleSlot() {
+        for (int slot = 0; slot < moduleHandler.getSlots(); slot++) {
+            if (moduleHandler.getStackInSlot(slot).is(ModItems.APIARY_MODULE.get())) return slot;
+        }
+        return -1;
+    }
+
+    /** Delegates Apiary occupant release to each installed module when the machine is destroyed. */
+    public void releaseStoredApiaryBeesBeforeRemoval(ServerLevel serverLevel) {
+        ApiaryBeeHome.releaseStoredBeesBeforeRemoval(serverLevel, this);
     }
 
     /** Sets the owner UUID when the block is first placed. */
@@ -804,6 +830,13 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         if (tag.contains("Modules")) {
             moduleHandler.deserializeNBT(registries, tag.getCompound("Modules"));
         }
+        if (tag.contains("ApiaryBees", Tag.TAG_LIST) || tag.contains("ApiaryHoneyLevel")) {
+            int apiaryModuleSlot = getApiaryModuleSlot();
+            if (apiaryModuleSlot >= 0) {
+                ApiaryModuleItem.importLegacyData(moduleHandler.getStackInSlot(apiaryModuleSlot),
+                        tag.getList("ApiaryBees", Tag.TAG_COMPOUND), tag.getInt("ApiaryHoneyLevel"));
+            }
+        }
         if (tag.contains("Inventory")) {
             inventoryHandler.deserializeNBT(registries, tag.getCompound("Inventory"));
         }
@@ -837,31 +870,17 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
     }
 
     /**
-     * Calculates the adjacent grid slot indices (up, down, left, right) for a given slot index.
-     * Used by IO modules to find neighboring modules for item transfer.
+     * Calculates adjacent grid slot indices in machine-grid reading order (top-to-bottom,
+     * then left-to-right). Used by modules to find neighboring inventories and other modules.
      *
      * @param slotIndex The slot index (0-26)
-     * @return Array of adjacent slot indices (1-4 elements, depending on grid position)
+     * @return Array of adjacent slot indices in ascending grid order
      */
     public int[] getAdjacentSlots(int slotIndex) {
-        int row = slotIndex / GRID_WIDTH;
-        int col = slotIndex % GRID_WIDTH;
-
         List<Integer> neighbors = new ArrayList<>();
-
-        if (row > 0) {
-            neighbors.add(slotIndex - GRID_WIDTH);
+        for (GridDirection direction : GridDirection.getAdjacentDirectionsInSlotOrder(slotIndex)) {
+            neighbors.add(direction.getAdjacentSlotIndex(slotIndex));
         }
-        if (row < GRID_ROWS - 1) {
-            neighbors.add(slotIndex + GRID_WIDTH);
-        }
-        if (col > 0) {
-            neighbors.add(slotIndex - 1);
-        }
-        if (col < GRID_WIDTH - 1) {
-            neighbors.add(slotIndex + 1);
-        }
-
         return neighbors.stream().mapToInt(i -> i).toArray();
     }
 
@@ -913,6 +932,19 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         return IoModuleItem.FaceMode.OPEN;
     }
 
+    /** Calls installed modules' optional ambient-sound callbacks on the logical client. */
+    public static void clientTick(Level level, BlockPos blockPos, BlockState state,
+                                  MachineFrameworkBlockEntity blockEntity) {
+        if (!level.isClientSide()) return;
+
+        for (int i = 0; i < blockEntity.moduleHandler.getSlots(); i++) {
+            ItemStack moduleStack = blockEntity.moduleHandler.getStackInSlot(i);
+            if (moduleStack.getItem() instanceof IModuleAmbientSound ambientSound) {
+                ambientSound.tickAmbientSound(level, blockPos, blockEntity, i, moduleStack);
+            }
+        }
+    }
+
     /**
      * Server-side tick logic running every game tick to process modules and handle item transfers
      * according to their configurations.
@@ -939,15 +971,12 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         int tickRate = Config.getIoTransferTickRate();
         boolean shouldTransfer = (level.getGameTime() % tickRate == 0);
 
+        ApiaryBeeHome.tickMachine((ServerLevel) level, blockPos, blockEntity);
+
         // Phase 1: Pull external items into internal inventory modules
         // Only runs on ticks matching the configured IO transfer rate
         if (shouldTransfer) {
-            for (int i = 0; i < blockEntity.moduleHandler.getSlots(); i++) {
-                ItemStack moduleStack = blockEntity.moduleHandler.getStackInSlot(i);
-                if (moduleStack.getItem() instanceof IModuleIoHandler ioModule) {
-                    ioModule.tickInputs(level, blockPos, blockEntity, i, moduleStack);
-                }
-            }
+            blockEntity.tickInputIoModules(level, blockPos);
         }
 
         // Phase 2: Run module input collection first, then apply redstone control to normal processing.
@@ -980,6 +1009,29 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         }
     }
 
+    private void tickInputIoModules(Level level, BlockPos blockPos) {
+        List<Integer> ioModuleSlots = new ArrayList<>();
+        for (int slot = 0; slot < moduleHandler.getSlots(); slot++) {
+            if (moduleHandler.getStackInSlot(slot).getItem() instanceof IModuleIoHandler) {
+                ioModuleSlots.add(slot);
+            }
+        }
+        if (ioModuleSlots.isEmpty()) {
+            nextInputIoStartIndex = 0;
+            return;
+        }
+
+        int startIndex = Math.floorMod(nextInputIoStartIndex, ioModuleSlots.size());
+        for (int offset = 0; offset < ioModuleSlots.size(); offset++) {
+            int slot = ioModuleSlots.get((startIndex + offset) % ioModuleSlots.size());
+            ItemStack moduleStack = moduleHandler.getStackInSlot(slot);
+            if (moduleStack.getItem() instanceof IModuleIoHandler ioModule) {
+                ioModule.tickInputs(level, blockPos, this, slot, moduleStack);
+            }
+        }
+        nextInputIoStartIndex = (startIndex + 1) % ioModuleSlots.size();
+    }
+
     /**
      * Pulls items from an external inventory into adjacent modules.
      * Supports both Inventory modules (pulls into their inventory slot) and
@@ -1008,7 +1060,12 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         if (sourceHandler == null) return;
 
         int[] adjacentIndices = getAdjacentSlots(moduleSlot);
-        for (int adj : adjacentIndices) {
+        if (adjacentIndices.length == 0) return;
+        int sideIndex = side.ordinal();
+        int startIndex = Math.floorMod(nextInputDestinationIndices[moduleSlot][sideIndex], adjacentIndices.length);
+        for (int offset = 0; offset < adjacentIndices.length; offset++) {
+            int destinationIndex = (startIndex + offset) % adjacentIndices.length;
+            int adj = adjacentIndices[destinationIndex];
             // Guard against out-of-bounds adjacent slot indices (e.g. from corrupted NBT data)
             if (adj < 0 || adj >= GRID_SIZE) continue;
 
@@ -1017,12 +1074,15 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
             // Inventory modules: pull into their corresponding inventory slot
             if (adjModule.is(ModItems.INVENTORY_MODULE.get())) {
                 IItemHandler targetHandler = new SingleSlotItemHandler(inventoryHandler, adj);
-                int before = countItems(inventoryHandler);
-                MachineInventoryTransfer.transferItems(this, sourceHandler, targetHandler, moduleSlot, adj);
-                int after = countItems(inventoryHandler);
-                if (Config.isDebugLoggingEnabled() && after > before) {
+                int transferred = MachineInventoryTransfer.transferItems(this, sourceHandler, targetHandler,
+                        moduleSlot, adj);
+                if (transferred > 0) {
+                    nextInputDestinationIndices[moduleSlot][sideIndex] = (destinationIndex + 1)
+                            % adjacentIndices.length;
+                }
+                if (Config.isDebugLoggingEnabled() && transferred > 0) {
                     LOGGER.info("[IO PULL] pos={}, from={}, chunkTicking={}, transferred {} items",
-                            worldPosition, sourcePos, sourceChunkTicking, after - before);
+                            worldPosition, sourcePos, sourceChunkTicking, transferred);
                 }
                 continue;
             }
@@ -1033,12 +1093,15 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
                         level, worldPosition, this, adj, adjModule, side
                 );
                 if (targetHandler != null) {
-                    int before = countItems(targetHandler);
-                    MachineInventoryTransfer.transferItems(this, sourceHandler, targetHandler, moduleSlot, adj);
-                    int after = countItems(targetHandler);
-                    if (Config.isDebugLoggingEnabled() && after > before) {
+                    int transferred = MachineInventoryTransfer.transferItems(this, sourceHandler, targetHandler,
+                            moduleSlot, adj);
+                    if (transferred > 0) {
+                        nextInputDestinationIndices[moduleSlot][sideIndex] = (destinationIndex + 1)
+                                % adjacentIndices.length;
+                    }
+                    if (Config.isDebugLoggingEnabled() && transferred > 0) {
                         LOGGER.info("[IO PULL] pos={}, from={}, toModule={}, transferred {} items",
-                                worldPosition, sourcePos, BuiltInRegistries.ITEM.getKey(adjModule.getItem()), after - before);
+                                worldPosition, sourcePos, BuiltInRegistries.ITEM.getKey(adjModule.getItem()), transferred);
                     }
                 }
             }

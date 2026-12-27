@@ -6,6 +6,7 @@ import com.thextrunner.praeteritum_futurum.api.module.IModuleMenuContext;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleMenuProvider;
 import com.thextrunner.praeteritum_futurum.api.module.ITextInputModule;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleSetting;
+import com.thextrunner.praeteritum_futurum.api.module.RedstoneControlMode;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleSettingContext;
 import com.thextrunner.praeteritum_futurum.block.ModBlocks;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
@@ -382,10 +383,10 @@ public class ModuleMenuProviderGameTests {
             return;
         }
 
-        for (BaseModuleItem.RedstoneControlMode mode : new BaseModuleItem.RedstoneControlMode[]{
-                BaseModuleItem.RedstoneControlMode.IGNORE,
-                BaseModuleItem.RedstoneControlMode.HIGH,
-                BaseModuleItem.RedstoneControlMode.LOW
+        for (RedstoneControlMode mode : new RedstoneControlMode[]{
+                RedstoneControlMode.IGNORE,
+                RedstoneControlMode.HIGH,
+                RedstoneControlMode.LOW
         }) {
             ModulePacketHandler.applySettingUpdate(owner, machinePos, 0, modeSetting.id(),
                     modeSetting.encodeValue(mode.getId(), owner.registryAccess()));
@@ -396,9 +397,9 @@ public class ModuleMenuProviderGameTests {
         }
 
         ModulePacketHandler.applySettingUpdate(owner, machinePos, 0, modeSetting.id(),
-                modeSetting.encodeValue(BaseModuleItem.RedstoneControlMode.PULSE.getId(), owner.registryAccess()));
+                modeSetting.encodeValue(RedstoneControlMode.PULSE.getId(), owner.registryAccess()));
         if (module.getRedstoneControlMode(machine.getModuleHandler().getStackInSlot(0))
-                != BaseModuleItem.RedstoneControlMode.LOW) {
+                != RedstoneControlMode.LOW) {
             helper.fail("A mode unsupported by this module must be rejected without changing its saved mode");
             return;
         }
@@ -437,8 +438,7 @@ public class ModuleMenuProviderGameTests {
     }
 
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
-    @SuppressWarnings("deprecation")
-    public static void moduleMenuContextKeepsLegacyProviderCallbacksCompatible(GameTestHelper helper) {
+    public static void moduleMenuContextCallbacksReceiveConfiguredTarget(GameTestHelper helper) {
         Player player = helper.makeMockPlayer(GameType.SURVIVAL);
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
         helper.getLevel().setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
@@ -451,42 +451,83 @@ public class ModuleMenuProviderGameTests {
         machine.getModuleHandler().setStackInSlot(0, moduleStack);
         GenericModuleConfigMenu menu = new GenericModuleConfigMenu(
                 0, player.getInventory(), moduleStack, 0, machinePos);
-        AtomicBoolean legacySaveCalled = new AtomicBoolean();
-        AtomicBoolean legacyClickCalled = new AtomicBoolean();
-        IModuleMenuProvider legacyProvider = new IModuleMenuProvider() {
+        AtomicBoolean slotsReceivedIndex = new AtomicBoolean();
+        AtomicBoolean saveCalled = new AtomicBoolean();
+        AtomicBoolean clickCalled = new AtomicBoolean();
+        IModuleMenuProvider provider = new IModuleMenuProvider() {
             @Override
             public void addModuleSlots(Inventory playerInventory, ItemStack stack, BlockPos pos,
-                                      Consumer<Slot> slotAdder) {
+                                      Consumer<Slot> slotAdder, int moduleSlotIndex) {
+                slotsReceivedIndex.set(moduleSlotIndex == 0);
             }
 
             @Override
-            public void saveMenuData(GenericModuleConfigMenu legacyMenu, HolderLookup.Provider registries) {
-                legacySaveCalled.set(legacyMenu == menu);
+            public void saveMenuData(IModuleMenuContext context, HolderLookup.Provider registries) {
+                saveCalled.set(context == menu);
             }
 
             @Override
-            public void handleMenuClick(GenericModuleConfigMenu legacyMenu, int slotId, int button,
+            public void handleMenuClick(IModuleMenuContext context, int slotId, int button,
                                         ClickType clickType, Player clicker) {
-                legacyClickCalled.set(legacyMenu == menu);
+                clickCalled.set(context == menu);
             }
 
             @Override
-            public ItemStack handleQuickMove(GenericModuleConfigMenu legacyMenu, Player clicker, int index) {
-                return legacyMenu == menu ? new ItemStack(Items.APPLE) : ItemStack.EMPTY;
+            public ItemStack handleQuickMove(IModuleMenuContext context, Player clicker, int index) {
+                return context == menu ? new ItemStack(Items.APPLE) : ItemStack.EMPTY;
             }
         };
 
         IModuleMenuContext context = menu;
-        legacyProvider.saveMenuData(context, player.registryAccess());
-        legacyProvider.handleMenuClick(context, 0, 0, ClickType.PICKUP, player);
-        ItemStack quickMoveResult = legacyProvider.handleQuickMove(context, player, 0);
-        if (!legacySaveCalled.get() || !legacyClickCalled.get() || !quickMoveResult.is(Items.APPLE)) {
-            helper.fail("Context callbacks should forward to providers using the legacy generic-menu signatures");
+        provider.addModuleSlots(player.getInventory(), moduleStack, machinePos, ignored -> {}, 0);
+        provider.saveMenuData(context, player.registryAccess());
+        provider.handleMenuClick(context, 0, 0, ClickType.PICKUP, player);
+        ItemStack quickMoveResult = provider.handleQuickMove(context, player, 0);
+        if (!slotsReceivedIndex.get() || !saveCalled.get() || !clickCalled.get()
+                || !quickMoveResult.is(Items.APPLE)) {
+            helper.fail("Module menu providers should receive the slot index and context-based callbacks");
             return;
         }
         if (!context.getBlockPos().equals(machinePos) || context.getSlotIndexInMachine() != 0
                 || context.getModuleStack().getItem() != ModItems.FEEDER_MODULE.get()) {
             helper.fail("The generic menu context should expose its configured module target");
+            return;
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void moduleConfigViewerTrackingSupportsMultiplePlayersAndClearsOnRemoval(GameTestHelper helper) {
+        BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
+        helper.getLevel().setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
+        if (!(helper.getLevel().getBlockEntity(machinePos) instanceof MachineFrameworkBlockEntity machine)) {
+            helper.fail("Machine framework block must create its block entity");
+            return;
+        }
+
+        Player firstViewer = helper.makeMockPlayer(GameType.SURVIVAL);
+        Player secondViewer = helper.makeMockPlayer(GameType.SURVIVAL);
+        machine.getModuleHandler().setStackInSlot(0, new ItemStack(ModItems.FEEDER_MODULE.get()));
+        if (!machine.addModuleConfigViewer(0, firstViewer)
+                || !machine.addModuleConfigViewer(0, secondViewer)
+                || !machine.addModuleConfigViewer(0, firstViewer)
+                || !machine.hasModuleConfigViewer(0, firstViewer)
+                || !machine.hasModuleConfigViewers(0)) {
+            helper.fail("Each configured viewer should be tracked, and duplicate registration should be safe");
+            return;
+        }
+
+        machine.removeModuleConfigViewer(0, firstViewer);
+        if (machine.hasModuleConfigViewer(0, firstViewer)
+                || !machine.hasModuleConfigViewer(0, secondViewer)
+                || !machine.hasModuleConfigViewers(0)) {
+            helper.fail("Removing one viewer should leave other viewers registered");
+            return;
+        }
+
+        machine.getModuleHandler().setStackInSlot(0, ItemStack.EMPTY);
+        if (machine.hasModuleConfigViewers(0)) {
+            helper.fail("Removing the configured module should clear its viewer registrations");
             return;
         }
         helper.succeed();

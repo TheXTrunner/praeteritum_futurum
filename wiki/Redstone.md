@@ -48,7 +48,7 @@ The Signal Source editor has a slider and `-` and `+` buttons for choosing an ex
 - **Redstone Torch:** A standing torch is always on in this grid. An attached torch reads the block or grid border it is attached to and inverts its power state. Attached torches have scheduled transitions and can burn out after repeated rapid toggles.
 - **Lever:** A toggleable signal source. When attached to a wall, it also strongly powers that support; it can still power eligible neighboring circuit components.
 - **Button:** A momentary signal source. Stone and polished blackstone buttons pulse for 20 game ticks. Wooden buttons pulse for 30 game ticks. The selected support can be a nearby wall or the grid border, or the button can be floor-perched.
-- **Observer:** Watches the adjacent slot in its selected direction. A watched change produces a delayed pulse lasting two game ticks. The grid compares a simplified slot state rather than every vanilla block update.
+- **Observer:** Watches the adjacent slot in its selected direction. A watched change produces a delayed pulse lasting two game ticks. The grid compares a simplified slot state rather than every vanilla block update. At a circuit edge, it can also watch a directly adjacent module that exposes Observer state; see below.
 - **Redstone Block:** A constant strength-15 source.
 - **Scrap Block wall:** Acts as the grid's abstract wall cell. A powered wall can pass strong power to adjacent dust, but it does not represent every vanilla block's conductivity.
 - **Block Detector:** Checks for a selected block, or any non-air block when no target is set, through an adjacent I/O Module's `INPUT` or `OPEN` face. Its signal enters the inner circuit, not the outer edge. At a corner with two adjacent I/O Modules, it stays inactive until you choose which one to sense; see the setup below.
@@ -80,6 +80,10 @@ For fullness-based outputs, the module averages the fullness of the relevant slo
 
 In the Machine Mode screen, a small cyan marker appears on the connector between a Redstone Module and an adjacent analog-output module when a boundary comparator is configured to read that module and its current output is nonzero. The marker is separate from the circuit editor and does not change the usual redstone connector displays.
 
+### Boundary Observer Outputs
+
+An Observer at the outer edge of a Redstone Module can watch the directly adjacent machine module when it faces outward across that edge. The observed module must expose Observer state; modules that do not opt in remain invisible to boundary Observers. An Apiary changes its observed state when honey becomes ready or is harvested. The Forester, Ejection, and Grinder Modules change state when their output queue becomes occupied or empties. Adding or removing items while one of these queues remains occupied does not create another pulse. The Observer still uses its usual delayed pulse, while a Comparator remains the right component for reading an analog value such as fullness.
+
 For a corner Block Detector with two adjacent I/O Modules, configure the detector to choose which I/O face to sense. Set that face to `INPUT` and the other to `OUTPUT`, then connect the detector through the circuit to the output edge. Place a repeater or comparator at that edge facing the output I/O Module; a border wire alone does not send a signal through the I/O Module. The detector's tooltip shows its selected sensing side. An `OPEN` face can still participate in feedback. Weak outside dust is ignored at the Redstone Module port, while a repeater or comparator aimed into the face deliberately carries its signal to the matching circuit edge.
 
 For a corner Item Detector with two adjacent Inventory Modules, right-click to select the inventory slot it checks. The detector matches item type, not stack count or item components. With no target item set, any non-empty slot activates it.
@@ -110,18 +114,18 @@ If multiple Redstone Modules touch the same I/O Module, their matching edge outp
 
 ![Redstone control button in a module's configuration overlay](images/redstone-control.png)
 
-The redstone button in a supported module's configuration overlay sets when it can work:
+The redstone button in a supported module's configuration overlay controls when it can work or accept new work:
 
 - **IGNORE:** Run normally without checking redstone. This is the default.
 - **HIGH:** Run when the strongest eligible signal is above zero.
 - **LOW:** Run when the strongest eligible signal is zero.
 - **PULSE:** An off-to-on signal edge triggers or queues one module-specific work pass. Holding the signal high does not trigger another pass; queueing and retry behavior depend on the module.
 
-Available modes depend on the module. A paused processing module keeps its items and progress. Separate I/O transfers may continue.
+Available modes depend on the module. A paused processing module keeps its items and progress. Separate I/O transfers may continue. For the Jukebox, redstone gates playlist loading but never interrupts a disc that is already playing. In `PULSE`, each rising edge queues one disc, and the next disc waits for another edge.
 
 The control signal is the strongest of the world inputs from I/O faces set to `INPUT` or `OPEN` and the output from any immediately adjacent Redstone Module. You do not need a Redstone Module to control a module with a world signal. Only modules that support redstone control show this button.
 
-Some modules let you choose which adjacent signals to use. Right-click the badge beside an eligible I/O or Redstone Module to include or ignore that source. This affects redstone control only; it does not change the module's operational route. By default, eligible sources contribute to the signal.
+Every module with redstone control lets you choose which adjacent signals to use. Right-click the red badge beside an eligible I/O or Redstone Module to include or ignore that source. This affects redstone control only; it does not change the module's operational route. By default, eligible sources contribute to the signal.
 
 ![Red badge used to include or ignore an adjacent redstone source](images/red-badge.png)
 

@@ -1,6 +1,5 @@
 package com.thextrunner.praeteritum_futurum.gametest.modules;
 
-import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -21,10 +20,8 @@ import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
 import net.minecraft.world.level.block.entity.TrialSpawnerBlockEntity;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-@GameTestHolder(PraeteritumFuturumMod.MODID)
 @PrefixGameTestTemplate(false)
 public class SpawnerItemPlacementGameTests {
     private static final String TEST_TEMPLATE = "ruined_outpost";

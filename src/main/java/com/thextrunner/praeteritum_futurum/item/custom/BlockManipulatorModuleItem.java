@@ -2,13 +2,12 @@ package com.thextrunner.praeteritum_futurum.item.custom;
 
 import com.thextrunner.praeteritum_futurum.Config;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
-import com.thextrunner.praeteritum_futurum.api.module.IModuleAnalogOutput;
-import com.thextrunner.praeteritum_futurum.api.module.ModuleFlowIndicator;
-import com.thextrunner.praeteritum_futurum.api.module.RedstonePulseTracker;
+import com.thextrunner.praeteritum_futurum.api.module.*;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.blockmanipulator.BlockManipulatorProcessingEngine;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -17,13 +16,9 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.Slot;
-import net.minecraft.ChatFormatting;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
-import org.jetbrains.annotations.NotNull;
-
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -33,11 +28,23 @@ import java.util.Map;
  * Module-item behavior for automated block placement and breaking.
  * <p>
  * Owns per-direction PLACE/BREAK modes, selection of an adjacent IO Module, overlay
- * interaction, redstone control state, and the configured processing cadence. The actual
+ * interaction, redstone control state, and the configured module tick cadence. The actual
  * world operations and adjacent-module coordination are delegated to the engines in the
  * {@code blockmanipulator} package.
  */
-public class BlockManipulatorModuleItem extends ProcessingModuleItem {
+public class BlockManipulatorModuleItem extends LogisticsModuleItem
+        implements IModuleAnalogOutput, IModuleRedstoneControl {
+
+    @Override
+    public List<Component> getMachineOverviewTooltip(ItemStack stack) {
+        return getConfiguredDirectionSummary(stack);
+    }
+
+    @Override
+    public boolean isRedstoneControlIndicatorActive(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
+                                                    int slotIndex) {
+        return getRedstoneControlMode(stack).allowsSignal(getRedstoneControlSignal(stack, blockEntity, slotIndex));
+    }
 
     private static final String IO_SELECTION_CONFIGURED_KEY = "ioSelectionConfigured";
     private static final String REDSTONE_PULSE_STATE_KEY = "ManipulatorRedstonePulse";
@@ -50,7 +57,7 @@ public class BlockManipulatorModuleItem extends ProcessingModuleItem {
      * Inventory neighbors use the modes for item pools; {@code PLACE} marks a selected IO neighbor.
      */
     public enum ManipulatorMode {
-        /** The Inventory Module is in neither pool, or the adjacent IO Module is unselected. */
+        /** The Inventory Module is in neither pool, nor the adjacent IO Module is unselected. */
         DISABLED("D", 0xFF555555),
         /** Adds an inventory to the placement pool, or marks an IO neighbor as selected. */
         PLACE("P", 0xFF33CC33),
@@ -91,12 +98,17 @@ public class BlockManipulatorModuleItem extends ProcessingModuleItem {
     }
 
     @Override
+    public boolean opensInlineOverlay() {
+        return true;
+    }
+
+    @Override
     public int getComparatorOutputSignal(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity,
                                          int slotIndex, ItemStack moduleStack) {
         if (blockEntity == null || slotIndex < 0 || slotIndex >= MachineFrameworkBlockEntity.GRID_SIZE) return 0;
         List<Integer> linkedInventorySlots = new ArrayList<>();
         Map<Direction, ManipulatorMode> modes = getManipulatorModes(moduleStack, getModuleConfigKey());
-        for (GridDirection direction : GridDirection.VALUES) {
+        for (GridDirection direction : GridDirection.getAdjacentDirectionsInSlotOrder(slotIndex)) {
             int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex);
             ManipulatorMode mode = modes.get(toWorldDirection(direction));
             if (adjacentSlot >= 0 && mode != ManipulatorMode.DISABLED
@@ -107,14 +119,9 @@ public class BlockManipulatorModuleItem extends ProcessingModuleItem {
         return IModuleAnalogOutput.getItemHandlerSignal(blockEntity.getInventoryHandler(), linkedInventorySlots);
     }
 
-    @Override
-    public boolean supportsRedstoneControlSourceSelection() {
-        return true;
-    }
-
     /** Adds rising-edge pulse control to the normal powered and unpowered policies. */
     @Override
-    public RedstoneControlMode[] getSupportedRedstoneControlModes() {
+    public RedstoneControlMode[] getRedstoneControlModes() {
         return new RedstoneControlMode[]{
                 RedstoneControlMode.IGNORE,
                 RedstoneControlMode.HIGH,
@@ -525,8 +532,8 @@ public class BlockManipulatorModuleItem extends ProcessingModuleItem {
      * {@link BlockManipulatorProcessingEngine}.
      */
     @Override
-    protected void processModule(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity,
-                                 int slotIndex, ItemStack stack) {
+    protected void tickGridModule(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity,
+                                  int slotIndex, ItemStack stack) {
         int tickRate = Config.getBlockModuleTickRate();
         if (level.getGameTime() % tickRate != 0) {
             return;
@@ -538,18 +545,5 @@ public class BlockManipulatorModuleItem extends ProcessingModuleItem {
                 hasExplicitIoModuleSelection(stack), pulseMode,
                 () -> RedstonePulseTracker.consumePendingPulse(stack, REDSTONE_PULSE_STATE_KEY,
                         PENDING_PULSES_KEY));
-    }
-
-
-    @Override
-    public void appendHoverText(@NotNull ItemStack stack, @NotNull TooltipContext context,
-                                @NotNull List<Component> tooltipComponents,
-                                @NotNull TooltipFlag tooltipFlag) {
-        Map<Direction, ManipulatorMode> modes = getManipulatorModes(stack, getModuleConfigKey());
-        boolean configured = modes.values().stream().anyMatch(mode -> mode != ManipulatorMode.DISABLED);
-        if (configured) {
-            tooltipComponents.add(Component.translatable("tooltip.praeteritum_futurum.configured")
-                    .withStyle(ChatFormatting.GRAY));
-        }
     }
 }

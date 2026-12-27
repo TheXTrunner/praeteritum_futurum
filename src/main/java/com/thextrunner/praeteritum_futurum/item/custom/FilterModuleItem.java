@@ -58,6 +58,48 @@ import java.util.function.Consumer;
 public class FilterModuleItem extends LogisticsModuleItem
         implements IModuleMenuProvider, ICustomScreenProvider, IModuleAnalogOutput {
 
+    @Override
+    public List<Component> getMachineOverviewTooltip(ItemStack stack) {
+        FilterMode mode = getFilterMode(stack);
+        return List.of(Component.translatable("tooltip.praeteritum_futurum.filter_mode",
+                Component.translatable("module.praeteritum_futurum.filter_module.mode."
+                        + mode.name().toLowerCase(java.util.Locale.ROOT)))
+                .withStyle(ChatFormatting.GRAY));
+    }
+
+    @Override
+    public List<Component> getMachineOverviewTooltip(ItemStack stack,
+                                                      MachineFrameworkBlockEntity blockEntity,
+                                                      int slotIndex) {
+        List<Component> tooltip = new ArrayList<>(getMachineOverviewTooltip(stack));
+        if (blockEntity == null || blockEntity.getLevel() == null) {
+            return tooltip;
+        }
+
+        ItemStackHandler filters = getFilterInventory(stack, blockEntity.getLevel().registryAccess());
+        int activeFilters = 0;
+        for (int slot = 0; slot < filters.getSlots(); slot++) {
+            if (!filters.getStackInSlot(slot).isEmpty()) {
+                activeFilters++;
+            }
+        }
+        tooltip.add(Component.translatable("tooltip.praeteritum_futurum.filter_items",
+                activeFilters, FILTER_SLOTS).withStyle(ChatFormatting.GRAY));
+        return tooltip;
+    }
+
+    @Override
+    public boolean isMachineOverviewConfigured(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
+                                               int slotIndex) {
+        if (getFilterMode(stack) != FilterMode.WHITELIST) return true;
+        if (blockEntity == null || blockEntity.getLevel() == null) return false;
+        ItemStackHandler filters = getFilterInventory(stack, blockEntity.getLevel().registryAccess());
+        for (int slot = 0; slot < filters.getSlots(); slot++) {
+            if (!filters.getStackInSlot(slot).isEmpty()) return true;
+        }
+        return false;
+    }
+
     /** Number of filter slots in the module's config screen (3×9 grid). */
     public static final int FILTER_SLOTS = 27;
     public static final ResourceLocation CONFIG_SCREEN_ID =
@@ -183,11 +225,6 @@ public class FilterModuleItem extends LogisticsModuleItem
             buf.writeInt(slotIndex);
             buf.writeBlockPos(blockPos);
         });
-    }
-
-    @Override
-    public void addModuleSlots(Inventory playerInventory, ItemStack moduleStack, BlockPos blockPos, Consumer<Slot> slotAdder) {
-        addModuleSlots(playerInventory, moduleStack, blockPos, slotAdder, -1);
     }
 
     @Override
@@ -365,29 +402,16 @@ public class FilterModuleItem extends LogisticsModuleItem
     }
 
     @Override
-    public void appendHoverText(@NotNull ItemStack stack, Item.@NotNull TooltipContext context, @NotNull List<Component> tooltipComponents, @NotNull TooltipFlag tooltipFlag) {
+    protected boolean hasItemTooltipConfiguration(ItemStack stack, Item.TooltipContext context) {
+        boolean configured = getFilterMode(stack) != FilterMode.WHITELIST;
         if (context.registries() != null) {
             ItemStackHandler handler = getFilterInventory(stack, context.registries());
-            FilterMode mode = getFilterMode(stack);
-            int activeFilters = 0;
-            for (int i = 0; i < handler.getSlots(); i++) {
-                if (!handler.getStackInSlot(i).isEmpty()) {
-                    activeFilters++;
-                }
+            for (int slot = 0; slot < handler.getSlots() && !configured; slot++) {
+                configured = !handler.getStackInSlot(slot).isEmpty();
             }
-
-            tooltipComponents.add(Component.translatable("tooltip.praeteritum_futurum.filter_mode",
-                    Component.translatable("module.praeteritum_futurum.filter_module.mode." +
-                            mode.name().toLowerCase(java.util.Locale.ROOT)))
-                    .withStyle(ChatFormatting.GOLD));
-            if (activeFilters > 0) {
-                tooltipComponents.add(Component.translatable("tooltip.praeteritum_futurum.filter_configured",
-                        activeFilters, FILTER_SLOTS).withStyle(ChatFormatting.GREEN));
-            } else {
-                tooltipComponents.add(Component.translatable("tooltip.praeteritum_futurum.filter_empty")
-                        .withStyle(ChatFormatting.RED));
-            }
+        } else {
+            configured |= stack.getMaxStackSize() == 1;
         }
-        super.appendHoverText(stack, context, tooltipComponents, tooltipFlag);
+        return configured;
     }
 }

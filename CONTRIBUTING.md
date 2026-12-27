@@ -40,6 +40,8 @@ On Windows, run `.\gradlew.bat runGameTestServer`; on macOS or Linux, run `./gra
 
 The GameTest server uses the separate `run-gametest/` directory. Its worlds and logs are generated files and are ignored by Git. Test source and structure templates live under `src/main/java/.../gametest/` and `src/main/resources/data/praeteritum_futurum/structure/`.
 
+See [docs/GAMETESTS.md](docs/GAMETESTS.md) for the suite map, registration convention, and focused rerun commands.
+
 ### Data Generation
 If you add new blocks, items, or recipes, run the data generators:
 On Windows, run `.\gradlew.bat runData`; on macOS or Linux, run `./gradlew runData`.

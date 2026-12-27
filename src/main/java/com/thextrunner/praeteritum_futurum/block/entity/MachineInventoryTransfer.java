@@ -65,8 +65,8 @@ final class MachineInventoryTransfer {
      * @param ioModuleSlot grid slot of the I/O module performing the transfer
      * @param targetSlotIndex grid slot of the adjacent module whose filter context applies
      */
-    static void transferItems(MachineFrameworkBlockEntity machine, IItemHandler source, IItemHandler target,
-                              int ioModuleSlot, int targetSlotIndex) {
+    static int transferItems(MachineFrameworkBlockEntity machine, IItemHandler source, IItemHandler target,
+                             int ioModuleSlot, int targetSlotIndex) {
         for (int i = 0; i < source.getSlots(); i++) {
             ItemStack extracted = source.extractItem(i, 1, true);
 
@@ -86,9 +86,10 @@ final class MachineInventoryTransfer {
                 if (moved > 0) {
                     source.extractItem(i, moved, false);
                     machine.setChanged();
-                    break;
+                    return moved;
                 }
             }
         }
+        return 0;
     }
 }

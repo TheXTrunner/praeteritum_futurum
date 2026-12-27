@@ -1,7 +1,9 @@
 package com.thextrunner.praeteritum_futurum.item.custom;
 
 import com.thextrunner.praeteritum_futurum.api.module.ProcessingMode;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleRedstoneControl;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleFlowIndicator;
+import com.thextrunner.praeteritum_futurum.api.module.ModuleSoundHelper;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
@@ -10,7 +12,9 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -23,7 +27,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-public class BrewingModuleItem extends ProcessingModuleItem {
+public class BrewingModuleItem extends ProcessingModuleItem implements IModuleRedstoneControl {
+    @Override
+    public List<Component> getMachineOverviewTooltip(ItemStack stack) {
+        return getConfiguredDirectionSummary(stack);
+    }
+
+    @Override
+    protected List<Component> getMachineOverviewStatus(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
+                                                       int slotIndex) {
+        return getBurnAndCookStatus(blockEntity, slotIndex);
+    }
 
     public enum SlotMode implements ProcessingMode {
         DISABLED("D", 0xFF555555, "This slot is ignored", Role.DISABLED),
@@ -258,7 +272,8 @@ public class BrewingModuleItem extends ProcessingModuleItem {
 
                 // Reset brew timer and clear progress data
                 blockEntity.setModuleData(slotIndex, 2, 0);
-                clearProgressData(stack);
+                GridModuleBase.clearSavedModuleChannels(stack);
+                ModuleSoundHelper.play(level, pos, SoundEvents.BREWING_STAND_BREW);
             }
         } else if (isBurning && brewTime > 0) {
             brewTime = Math.max(0, brewTime - 2);

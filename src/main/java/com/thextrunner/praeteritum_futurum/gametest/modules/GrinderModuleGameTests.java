@@ -7,6 +7,7 @@ import com.thextrunner.praeteritum_futurum.block.ModBlocks;
 import com.thextrunner.praeteritum_futurum.block.custom.MachineFrameworkBlock;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
+import com.thextrunner.praeteritum_futurum.api.module.RedstoneControlMode;
 import com.thextrunner.praeteritum_futurum.item.custom.BaseModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.GrinderModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.IoModuleItem;
@@ -15,6 +16,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ExperienceOrb;
@@ -169,7 +171,7 @@ public class GrinderModuleGameTests {
         BlockPos processPosition = setClearProcessPosition(helper, machine);
         ItemStack grinderStack = machine.getModuleHandler().getStackInSlot(GRINDER_SLOT);
         GrinderModuleItem grinder = (GrinderModuleItem) grinderStack.getItem();
-        grinder.setRedstoneControlMode(grinderStack, BaseModuleItem.RedstoneControlMode.HIGH);
+        grinder.setRedstoneControlMode(grinderStack, RedstoneControlMode.HIGH);
         grinder.setHostileTargetEnabled(grinderStack, GrinderModuleItem.HostileTarget.ZOMBIE, true);
         ItemStackHandler buffer = grinder.getOrCreateOutputBuffer(
                 machine, GRINDER_SLOT, grinderStack, helper.getLevel().registryAccess());
@@ -315,7 +317,7 @@ public class GrinderModuleGameTests {
         });
     }
 
-    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, batch = "grinderCowDeselection")
     public static void stopsLuringCowWhenSpeciesIsDeselected(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
         if (machine == null) return;
@@ -337,7 +339,11 @@ public class GrinderModuleGameTests {
         cow.moveTo(cowPosition.getX() + 0.5D, cowPosition.getY(), cowPosition.getZ() + 0.5D,
                 0.0F, 0.0F);
         helper.getLevel().addFreshEntity(cow);
+        cow.setOnGround(true);
         ItemStack grinderStack = machine.getModuleHandler().getStackInSlot(GRINDER_SLOT);
+        GrinderModuleItem grinder = (GrinderModuleItem) grinderStack.getItem();
+        // The cow is four blocks away horizontally and half a block below the machine's query center.
+        grinder.setAttractionRange(grinderStack, GrinderModuleItem.MIN_ATTRACTION_RANGE + 1);
         ModItems.GRINDER_MODULE.get().setAdultsToKeep(grinderStack, 0);
         machine.getModuleHandler().setStackInSlot(GRINDER_SLOT, grinderStack);
 
@@ -345,12 +351,12 @@ public class GrinderModuleGameTests {
         long remainder = Math.floorMod(helper.getLevel().getGameTime(), tickRate);
         int delay = (int) (tickRate - remainder);
         helper.runAfterDelay(delay, () -> {
-            GrinderModuleItem grinder = (GrinderModuleItem) grinderStack.getItem();
             cow.getNavigation().stop();
             grinder.tickModule(helper.getLevel(), machine.getBlockPos(), machine, GRINDER_SLOT, grinderStack);
             var path = cow.getNavigation().getPath();
             if (path == null || !processPosition.equals(path.getTarget())) {
-                helper.fail("Grinder should initially lure a selected cow to its configured face");
+                helper.fail("Grinder should initially lure the selected cow to its configured face; "
+                        + describeLureState(helper, machine, cow, processPosition));
                 return;
             }
 
@@ -358,7 +364,8 @@ public class GrinderModuleGameTests {
             machine.getModuleHandler().setStackInSlot(GRINDER_SLOT, grinderStack);
             grinder.tickModule(helper.getLevel(), machine.getBlockPos(), machine, GRINDER_SLOT, grinderStack);
             if (cow.getNavigation().isInProgress()) {
-                helper.fail("Grinder should stop luring a cow after its species is deselected");
+                helper.fail("Grinder should stop luring the cow after its species is deselected; "
+                        + describeLureState(helper, machine, cow, processPosition));
                 return;
             }
             helper.succeed();
@@ -369,6 +376,10 @@ public class GrinderModuleGameTests {
     public static void preservesDefaultAdultReservePerSpecies(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
         if (machine == null) return;
+        ItemStack grinderStack = machine.getModuleHandler().getStackInSlot(GRINDER_SLOT);
+        ModItems.GRINDER_MODULE.get().setAttractionRange(grinderStack,
+                GrinderModuleItem.MIN_ATTRACTION_RANGE);
+        machine.getModuleHandler().setStackInSlot(GRINDER_SLOT, grinderStack);
         BlockPos processPosition = setClearProcessPosition(helper, machine);
         Direction side = machine.getBlockState().getValue(MachineFrameworkBlock.FACING).getClockWise();
         Cow firstCow = createCow(helper, processPosition);
@@ -664,6 +675,27 @@ public class GrinderModuleGameTests {
         helper.getLevel().setBlock(position, Blocks.AIR.defaultBlockState(), 3);
         helper.getLevel().setBlock(position.above(), Blocks.AIR.defaultBlockState(), 3);
         helper.getLevel().setBlock(position.below(), Blocks.STONE.defaultBlockState(), 3);
+    }
+
+    private static String describeLureState(GameTestHelper helper, MachineFrameworkBlockEntity machine,
+                                             Cow targetCow, BlockPos processPosition) {
+        ItemStack grinderStack = machine.getModuleHandler().getStackInSlot(GRINDER_SLOT);
+        GrinderModuleItem grinder = (GrinderModuleItem) grinderStack.getItem();
+        int range = grinder.getAttractionRange(grinderStack);
+        var nearbyCows = helper.getLevel().getEntitiesOfClass(Cow.class,
+                        new AABB(machine.getBlockPos()).inflate(range)).stream()
+                .map(cow -> cow.blockPosition() + " path="
+                        + (cow.getNavigation().getPath() == null ? null : cow.getNavigation().getPath().getTarget())
+                        + " inProgress=" + cow.getNavigation().isInProgress())
+                .toList();
+        var path = targetCow.getNavigation().getPath();
+        return "targetCowPos=" + targetCow.blockPosition()
+                + ", expectedTarget=" + processPosition
+                + ", targetPath=" + (path == null ? null : path.getTarget())
+                + ", targetPathInProgress=" + targetCow.getNavigation().isInProgress()
+                + ", attractionRange=" + range
+                + ", speciesMask=" + grinder.getSpeciesMask(grinderStack)
+                + ", nearbyCows=" + nearbyCows;
     }
 
     private static boolean hasItem(ItemStackHandler handler, net.minecraft.world.item.Item item) {

@@ -3,6 +3,7 @@ package com.thextrunner.praeteritum_futurum.gametest.modules;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.ModBlocks;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
+import com.thextrunner.praeteritum_futurum.api.module.RedstoneControlMode;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.item.custom.BaseModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.CrafterModuleItem;
@@ -171,7 +172,7 @@ public class CrafterModuleGameTests {
                 new GridDirection[]{GridDirection.UP}, new GridDirection[]{GridDirection.LEFT});
         int redstoneSlot = GridDirection.RIGHT.getAdjacentSlotIndex(CRAFTER_SLOT);
         machine.getModuleHandler().setStackInSlot(redstoneSlot, new ItemStack(ModItems.REDSTONE_MODULE.get()));
-        crafter.setRedstoneControlMode(moduleStack, BaseModuleItem.RedstoneControlMode.PULSE);
+        crafter.setRedstoneControlMode(moduleStack, RedstoneControlMode.PULSE);
         setFilters(moduleStack, helper, new int[]{0, 3}, Items.OAK_PLANKS);
         int inputSlot = GridDirection.UP.getAdjacentSlotIndex(CRAFTER_SLOT);
         int outputSlot = GridDirection.LEFT.getAdjacentSlotIndex(CRAFTER_SLOT);
@@ -211,6 +212,18 @@ public class CrafterModuleGameTests {
             helper.fail("Each distinct pulse should craft once, while a held signal crafts only once");
             return;
         }
+
+        machine.setModuleData(redstoneSlot, 2, 0);
+        if (crafter.isRedstoneControlSatisfied(moduleStack, machine, CRAFTER_SLOT)) {
+            helper.fail("A falling edge should clear the Crafter's pulse state before source filtering");
+            return;
+        }
+        crafter.toggleRedstoneControlSource(moduleStack, machine, CRAFTER_SLOT, GridDirection.RIGHT);
+        machine.setModuleData(redstoneSlot, 2, 15);
+        if (crafter.isRedstoneControlSatisfied(moduleStack, machine, CRAFTER_SLOT)) {
+            helper.fail("An ignored adjacent Redstone Module must not trigger a Crafter pulse");
+            return;
+        }
         helper.succeed();
     }
 
@@ -222,7 +235,7 @@ public class CrafterModuleGameTests {
         CrafterModuleItem crafter = ModItems.CRAFTER_MODULE.get();
         ItemStack moduleStack = createCrafterWithIo(machine, crafter,
                 new GridDirection[]{GridDirection.UP}, new GridDirection[]{GridDirection.RIGHT});
-        crafter.setRedstoneControlMode(moduleStack, BaseModuleItem.RedstoneControlMode.HIGH);
+        crafter.setRedstoneControlMode(moduleStack, RedstoneControlMode.HIGH);
         setFilters(moduleStack, helper, new int[]{0, 3}, Items.OAK_PLANKS);
         int inputSlot = GridDirection.UP.getAdjacentSlotIndex(CRAFTER_SLOT);
         machine.getInventoryHandler().setStackInSlot(inputSlot, new ItemStack(Items.OAK_PLANKS, 2));

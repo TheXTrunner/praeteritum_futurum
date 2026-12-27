@@ -1,10 +1,16 @@
 package com.thextrunner.praeteritum_futurum.item.custom;
 
 import com.mojang.serialization.Codec;
+import com.thextrunner.praeteritum_futurum.ModTags;
 import com.thextrunner.praeteritum_futurum.api.module.IItemHandlerModule;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleFamily;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleOverviewTooltip;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleSettingProvider;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleTickHandler;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleRedstoneControl;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleFlowIndicator;
+import com.thextrunner.praeteritum_futurum.api.module.ModuleFamily;
+import com.thextrunner.praeteritum_futurum.api.module.RedstoneControlMode;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleSetting;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.RelativeSide;
@@ -30,6 +36,7 @@ import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.items.IItemHandlerModifiable;
 import net.neoforged.neoforge.items.ItemStackHandler;
+import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -44,14 +51,25 @@ import java.util.Map;
  * can override only the behaviors they need; processing and logistics modules build on
  * this class to provide their own runtime conventions.
  */
-public class BaseModuleItem extends Item implements IItemHandlerModule, IModuleTickHandler, IModuleSettingProvider {
+public abstract class BaseModuleItem extends Item implements IItemHandlerModule, IModuleTickHandler,
+        IModuleSettingProvider, IModuleOverviewTooltip, IModuleFamily {
     /**
-     * Creates a module item with the shared machine-grid, overlay, inventory, and lifecycle hooks.
+     * Creates a module item with shared overlay, inventory, and lifecycle hooks. Grid-specific
+     * configuration is provided by {@link GridModuleBase}.
      *
      * @param properties item properties used to construct this module
      */
     public BaseModuleItem(Properties properties) {
         super(properties);
+    }
+
+    /**
+     * Returns this module's semantic family, independent of the implementation base class it uses.
+     */
+    @Override
+    @Nullable
+    public ModuleFamily getModuleFamily() {
+        return null;
     }
 
     /**
@@ -118,6 +136,15 @@ public class BaseModuleItem extends Item implements IItemHandlerModule, IModuleT
     public boolean isPointInOverlay(double mouseX, double mouseY, int slotX, int slotY) {
         return isInsideOverlay(mouseX, mouseY, slotX, slotY)
                 || isRedstoneControlButton(mouseX, mouseY, slotX, slotY);
+    }
+
+    /**
+     * Tests whether the pointer should suppress an underlying item tooltip while over this overlay.
+     * The default uses the same bounds as overlay interaction; modules may allow a small visual-edge
+     * tolerance without widening their clickable area.
+     */
+    public boolean isPointInOverlayForTooltip(double mouseX, double mouseY, int slotX, int slotY) {
+        return isPointInOverlay(mouseX, mouseY, slotX, slotY);
     }
 
     /**
@@ -211,6 +238,64 @@ public class BaseModuleItem extends Item implements IItemHandlerModule, IModuleT
             return List.of(Component.translatable("tooltip.praeteritum_futurum.close_configuration")
                     .withStyle(ChatFormatting.RED));
         }
+        return List.of();
+    }
+
+    /**
+     * Returns a concise summary of this module's saved configuration for the machine overview tooltip.
+     * Every concrete module chooses which saved settings, if any, are useful to show.
+     *
+     * @param stack installed module stack
+     * @return configuration lines, or an empty list when this module has no useful summary
+     */
+    @Override
+    public abstract List<Component> getMachineOverviewTooltip(ItemStack stack);
+
+    @Override
+    public boolean isMachineOverviewConfigured(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
+                                               int slotIndex) {
+        for (GridDirection direction : GridDirection.VALUES) {
+            if (isDirectionConfigured(stack, direction)) {
+                return true;
+            }
+        }
+        if (getFaceModes(stack).values().stream().anyMatch(mode -> mode != IoModuleItem.FaceMode.DISABLED)) {
+            return true;
+        }
+        return this instanceof GridModuleBase gridModule && gridModule.hasConfigSlot()
+                && blockEntity != null && blockEntity.getLevel() != null
+                && !gridModule.getConfigSlotItem(stack, blockEntity.getLevel().registryAccess()).isEmpty();
+    }
+
+    /**
+     * Returns whether this configurable module has saved item data to show in its standalone tooltip.
+     * Modules can override this when empty or runtime-only custom data should not count as configuration.
+     */
+    protected boolean hasItemTooltipConfiguration(ItemStack stack, Item.TooltipContext context) {
+        CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
+        return stack.is(ModTags.Items.CONFIGURABLE_MODULES)
+                && customData != null && !customData.copyTag().isEmpty();
+    }
+
+    @Override
+    public void appendHoverText(@NotNull ItemStack stack, Item.@NotNull TooltipContext context,
+                                @NotNull List<Component> tooltipComponents,
+                                @NotNull net.minecraft.world.item.TooltipFlag tooltipFlag) {
+        if (hasItemTooltipConfiguration(stack, context)) {
+            tooltipComponents.add(Component.translatable("tooltip.praeteritum_futurum.configured")
+                    .withStyle(ChatFormatting.GRAY));
+        }
+        super.appendHoverText(stack, context, tooltipComponents, tooltipFlag);
+    }
+
+    /**
+     * Kept as an empty summary for subclasses that previously delegated their overview tooltip here.
+     * Connection indicators already show configured directions in the machine overview.
+     *
+     * @param stack installed module stack
+     * @return no generic direction summary
+     */
+    protected List<Component> getConfiguredDirectionSummary(ItemStack stack) {
         return List.of();
     }
 
@@ -646,14 +731,9 @@ public class BaseModuleItem extends Item implements IItemHandlerModule, IModuleT
      */
     public void renderCustomOverlay(GuiGraphics graphics, int slotX, int slotY, ItemStack stack, MachineFrameworkBlockEntity blockEntity, Font font) {}
 
-    /**
-     * Whether this module opts into redstone-controlled operation. Modules that do not
-     * override this remain unaffected by the shared redstone-control infrastructure.
-     *
-     * @return whether the shared redstone control mode gates this module's processing
-     */
+    /** @return whether this module implements the shared redstone-control capability */
     public boolean supportsRedstoneControl() {
-        return false;
+        return this instanceof IModuleRedstoneControl && getSupportedRedstoneControlModes().length > 0;
     }
 
     /**
@@ -678,66 +758,17 @@ public class BaseModuleItem extends Item implements IItemHandlerModule, IModuleT
     }
 
     /**
-     * Whether this module can independently select adjacent redstone control sources.
-     * When enabled, the shared control-source setting is stored on the module stack and does not
-     * replace the adjacent modules' operational roles.
+     * Whether this module can independently select adjacent redstone control sources. Modules that
+     * support redstone control expose source selection by default. When enabled, the shared
+     * control-source setting is stored on the module stack and does not replace adjacent modules'
+     * operational roles.
      *
      * @return whether the module supports per-direction signal-source selection
      */
     public boolean supportsRedstoneControlSourceSelection() {
-        return false;
-    }
-
-    /**
-     * Redstone behavior for modules that opt into redstone control.
-     */
-    public enum RedstoneControlMode {
-        /** Redstone has no effect; the module may run whenever it otherwise can. */
-        IGNORE(0),
-        /** The module may run only while its control signal is present. */
-        HIGH(1),
-        /** The module may run only while its control signal is absent. */
-        LOW(2),
-        /**
-         * The module reacts to a rising edge. Opt-in modules must track signal transitions and
-         * implement their pulse behavior; {@link #allowsSignal(int)} alone only reports the
-         * current powered level.
-         */
-        PULSE(3);
-
-        private final int id;
-
-        RedstoneControlMode(int id) {
-            this.id = id;
-        }
-
-        /**
-         * Checks the current signal level against this mode. This is not sufficient to implement
-         * {@link #PULSE}, which requires module-specific rising-edge tracking.
-         *
-         * @param signalStrength current redstone signal strength
-         * @return whether the current signal level permits operation under this mode
-         */
-        public boolean allowsSignal(int signalStrength) {
-            return switch (this) {
-                case IGNORE -> true;
-                case HIGH -> signalStrength > 0;
-                case LOW -> signalStrength == 0;
-                case PULSE -> signalStrength > 0;
-            };
-        }
-
-        /** @return the stable numeric ID used to persist this mode */
-        public int getId() {
-            return id;
-        }
-
-        private static RedstoneControlMode fromId(int id) {
-            for (RedstoneControlMode mode : values()) {
-                if (mode.id == id) return mode;
-            }
-            return IGNORE;
-        }
+        return this instanceof IModuleRedstoneControl capability
+                && supportsRedstoneControl()
+                && capability.canSelectRedstoneControlSources();
     }
 
     /**
@@ -976,7 +1007,7 @@ public class BaseModuleItem extends Item implements IItemHandlerModule, IModuleT
     public void setRedstoneControlMode(ItemStack stack, RedstoneControlMode mode) {
         if (!supportsRedstoneControl() || stack.isEmpty() || mode == null
                 || !isRedstoneControlModeSupported(mode)) return;
-        modifyCustomData(stack, "RedstoneControl", tag -> tag.putInt("Mode", mode.id));
+        modifyCustomData(stack, "RedstoneControl", tag -> tag.putInt("Mode", mode.getId()));
     }
 
     /**
@@ -987,11 +1018,9 @@ public class BaseModuleItem extends Item implements IItemHandlerModule, IModuleT
      * @return supported redstone modes in the order used for cycling
      */
     public RedstoneControlMode[] getSupportedRedstoneControlModes() {
-        return new RedstoneControlMode[]{
-                RedstoneControlMode.IGNORE,
-                RedstoneControlMode.HIGH,
-                RedstoneControlMode.LOW
-        };
+        if (!(this instanceof IModuleRedstoneControl capability)) return new RedstoneControlMode[0];
+        RedstoneControlMode[] modes = capability.getRedstoneControlModes();
+        return modes == null ? new RedstoneControlMode[0] : modes.clone();
     }
 
     private boolean isRedstoneControlModeSupported(RedstoneControlMode mode) {
@@ -1003,7 +1032,7 @@ public class BaseModuleItem extends Item implements IItemHandlerModule, IModuleT
 
     private boolean isRedstoneControlModeIdSupported(int id) {
         for (RedstoneControlMode mode : getSupportedRedstoneControlModes()) {
-            if (mode.id == id) return true;
+            if (mode.getId() == id) return true;
         }
         return false;
     }
@@ -1032,7 +1061,7 @@ public class BaseModuleItem extends Item implements IItemHandlerModule, IModuleT
 
     /**
      * Returns whether the module's normal processing tick is allowed under its configured
-     * redstone policy. Subclasses opt in through {@link #supportsRedstoneControl()}.
+     * redstone policy. Implement {@link IModuleRedstoneControl} to opt in.
      */
     @Override
     public boolean isRedstoneControlSatisfied(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
@@ -1215,9 +1244,9 @@ public class BaseModuleItem extends Item implements IItemHandlerModule, IModuleT
         IO,
         /** Filter module — filters items flowing through IO */
         FILTER,
-        /** Processing module — transforms items (smelting, brewing, etc.) */
+        /** Processing module — performs a timed operation on inputs. */
         PROCESSING,
-        /** Logistics module — manages item flow (ejection, etc.) */
+        /** Logistics module — provides utility through items, blocks, entities, signals, or world interaction. */
         LOGISTICS
     }
 
@@ -1282,8 +1311,9 @@ public class BaseModuleItem extends Item implements IItemHandlerModule, IModuleT
 
     /**
      * Determines the type of a module from its item stack.
-     * Only the framework's recognized built-in categories are classified; unknown add-on items
-     * return {@link AdjacentModuleType#NONE}.
+     * Inventory, I/O, and Filter modules keep their specific adjacent types. Other modules
+     * implementing {@link IModuleFamily} use their declared family; unclassified or non-module items return
+     * {@link AdjacentModuleType#NONE}.
      *
      * @param stack adjacent module stack
      * @return recognized module category, or {@link AdjacentModuleType#NONE}
@@ -1294,14 +1324,12 @@ public class BaseModuleItem extends Item implements IItemHandlerModule, IModuleT
         if (stack.is(ModItems.INVENTORY_MODULE.get())) return AdjacentModuleType.INVENTORY;
         if (stack.is(ModItems.IO_MODULE.get())) return AdjacentModuleType.IO;
         if (stack.is(ModItems.FILTER_MODULE.get())) return AdjacentModuleType.FILTER;
-        if (stack.is(ModItems.EJECTION_MODULE.get())) return AdjacentModuleType.LOGISTICS;
-
-        // Check if it's a processing module by checking the item instance
         Item item = stack.getItem();
-        if (item instanceof ProcessingModuleItem) return AdjacentModuleType.PROCESSING;
-
-        // Check if it's a logistics module (but not one already matched above)
-        if (item instanceof LogisticsModuleItem) return AdjacentModuleType.LOGISTICS;
+        if (item instanceof IModuleFamily module) {
+            ModuleFamily family = module.getModuleFamily();
+            if (family == ModuleFamily.PROCESSING) return AdjacentModuleType.PROCESSING;
+            if (family == ModuleFamily.LOGISTICS) return AdjacentModuleType.LOGISTICS;
+        }
 
         return AdjacentModuleType.NONE;
     }

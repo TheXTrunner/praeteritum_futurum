@@ -4,8 +4,10 @@ import com.thextrunner.praeteritum_futurum.api.module.ProcessingMode;
 import com.thextrunner.praeteritum_futurum.Config;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.api.module.IConfigurableModule;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleRedstoneControl;
 import com.thextrunner.praeteritum_futurum.api.module.ITextInputModule;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleSetting;
+import com.thextrunner.praeteritum_futurum.api.module.ModuleSoundHelper;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import net.minecraft.client.Minecraft;
@@ -17,6 +19,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.inventory.AnvilMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.Slot;
@@ -28,10 +32,12 @@ import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.items.ItemStackHandler;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-public class AnvilModuleItem extends ProcessingModuleItem implements IConfigurableModule, ITextInputModule {
+public class AnvilModuleItem extends ProcessingModuleItem
+        implements IConfigurableModule, ITextInputModule, IModuleRedstoneControl {
 
     public enum SlotMode implements ProcessingMode {
         DISABLED("D", 0xFF555555, "This slot is ignored", Role.DISABLED),
@@ -139,18 +145,28 @@ public class AnvilModuleItem extends ProcessingModuleItem implements IConfigurab
                                                    ItemStack stack, MachineFrameworkBlockEntity blockEntity,
                                                    int slotIndex) {
         if (mouseX >= slotX && mouseX < slotX + 16 && mouseY >= slotY && mouseY < slotY + 16) {
-            String name = getExistingText(stack);
-            return List.of(
-                    Component.translatable("tooltip.praeteritum_futurum.anvil_custom_name")
-                            .withStyle(ChatFormatting.AQUA),
-                    tooltipValue("tooltip.praeteritum_futurum.label.current",
-                            name.isEmpty() ? Component.translatable("tooltip.praeteritum_futurum.not_set")
-                                    : Component.literal(name),
-                            name.isEmpty() ? 0xFF888888 : 0xFF88AAFF),
-                    tooltipHint("tooltip.praeteritum_futurum.edit_anvil_name")
-            );
+            return List.of(Component.translatable("tooltip.praeteritum_futurum.edit_anvil_name")
+                    .withStyle(ChatFormatting.GRAY));
         }
         return super.getCustomOverlayTooltip(mouseX, mouseY, slotX, slotY, stack, blockEntity, slotIndex);
+    }
+
+    @Override
+    public List<Component> getMachineOverviewTooltip(ItemStack stack) {
+        String name = getExistingText(stack);
+        List<Component> tooltip = new ArrayList<>(getConfiguredDirectionSummary(stack));
+        tooltip.add(tooltipValue("tooltip.praeteritum_futurum.label.rename_items_to",
+                name.isEmpty() ? Component.translatable("tooltip.praeteritum_futurum.not_set")
+                        : Component.literal(name),
+                name.isEmpty() ? 0xFF888888 : 0xFF88AAFF));
+        return tooltip;
+    }
+
+    @Override
+    public boolean isMachineOverviewConfigured(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
+                                               int slotIndex) {
+        return super.isMachineOverviewConfigured(stack, blockEntity, slotIndex)
+                || !getExistingText(stack).isEmpty();
     }
 
     @Override
@@ -230,7 +246,8 @@ public class AnvilModuleItem extends ProcessingModuleItem implements IConfigurab
     @Override
     protected void processModule(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity, int slotIndex, ItemStack stack) {
         Map<GridDirection, ProcessingMode> modes = getSlotModes(stack, NBT_KEY);
-        ResolvedIoSlots resolved = ProcessingModuleItem.resolveAdjacentIoSlots(blockEntity, slotIndex, modes);
+        ModuleInventoryLinks.ResolvedIoSlots resolved = ModuleInventoryLinks.resolveAdjacentIoSlots(
+                blockEntity, slotIndex, modes);
 
         List<Integer> inputSlots = resolved.inputs();
         List<Integer> outputSlots = resolved.outputs();
@@ -310,6 +327,8 @@ public class AnvilModuleItem extends ProcessingModuleItem implements IConfigurab
             if (secondSlot != -1) {
                 itemHandler.extractItem(secondSlot, Math.max(1, menu.repairItemCountCost), false);
             }
+            ModuleSoundHelper.play(level, pos, SoundEvents.ANVIL_USE, SoundSource.BLOCKS,
+                    1.0F, 0.9F + level.random.nextFloat() * 0.1F);
         } finally {
             processingPlayer.getAbilities().instabuild = previousInstabuild;
         }

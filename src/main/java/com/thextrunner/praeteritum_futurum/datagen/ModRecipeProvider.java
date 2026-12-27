@@ -211,6 +211,26 @@ public class ModRecipeProvider extends RecipeProvider implements IConditionBuild
                 .unlockedBy("has_refined_scrap", has(ModItems.REFINED_SCRAP.get()))
                 .save(recipeOutput);
 
+        // Apiary Module: Beehive and refined scrap
+        ShapedRecipeBuilder.shaped(RecipeCategory.MISC, ModItems.APIARY_MODULE.get())
+                .define('R', ModItems.REFINED_SCRAP.get())
+                .define('H', Items.BEEHIVE)
+                .pattern(" R ")
+                .pattern("RHR")
+                .pattern(" R ")
+                .unlockedBy("has_beehive", has(Items.BEEHIVE))
+                .save(recipeOutput);
+
+        // Forester Module: an iron axe reinforced with refined scrap
+        ShapedRecipeBuilder.shaped(RecipeCategory.MISC, ModItems.FORESTER_MODULE.get())
+                .define('R', ModItems.REFINED_SCRAP.get())
+                .define('A', Items.IRON_AXE)
+                .pattern(" R ")
+                .pattern("RAR")
+                .pattern(" R ")
+                .unlockedBy("has_iron_axe", has(Items.IRON_AXE))
+                .save(recipeOutput);
+
         // Grinder Module: iron sword and refined scrap
         ShapedRecipeBuilder.shaped(RecipeCategory.MISC, ModItems.GRINDER_MODULE.get())
                 .define('R', ModItems.REFINED_SCRAP.get())

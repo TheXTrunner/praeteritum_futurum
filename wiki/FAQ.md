@@ -21,7 +21,13 @@ Install NeoForge for Minecraft 1.21.1, download the latest JAR from [GitHub Rele
 
 ### How do I place modules?
 
-Use the **Yool wrench** to right-click the Machine Framework and place modules in its grid. Right-click without the wrench to open the machine interface.
+Right-click the Machine Framework while holding a **Yool** to open its configuration screen, then place module items in the grid. Right-click empty-handed to open the information screen.
+
+### What else can the Yool do?
+
+Right-click a Machine Framework with the Yool to open its configuration screen. Sneak and right-click to pick up the machine with its contents and configuration intact, subject to its access rules. On other supported directional blocks, right-click to rotate them. The Yool skips orientations where a block would not survive; it also leaves double chests, beds, doors, extended pistons, piston heads, and moving piston blocks unchanged. Hoppers cycle through their six facings, including up and down.
+
+The general directional-block rotation setting can be disabled in the mod configuration. Hopper facing changes use a separate interaction and remain available when that setting is off.
 
 ### How do I configure modules?
 
@@ -75,7 +81,7 @@ There is no fixed public release roadmap. See the [module ideas](https://github.
 
 ### How do I find Ruined Outposts?
 
-Use the Anomaly Compass. Right-click to look at the nearest structure, sneak and right-click to cycle between targets. See [[Exploration]] for more details.
+Use the Anomaly Compass. Right-click to view the nearest structure, then sneak and right-click to cycle between targets. See [[Exploration]] for more details.
 
 ### What are salvage blocks?
 
@@ -87,12 +93,12 @@ Salvage blocks are found in Ruined Outposts. Mine them with a pickaxe or use the
 
 Yes. After the first launch, settings are stored in `config/praeteritum_futurum-common.toml`. The file groups options for general behavior, machines, loot, and world generation, with descriptions beside each setting. Some useful options are:
 
-- **Yool rotation:** enabled by default; disable it to prevent the Yool wrench from rotating blocks.
+- **Yool rotation:** general directional-block rotation is enabled by default and can be disabled; Hopper facing changes remain available.
 - **I/O transfer interval:** 8 game ticks by default; configurable from 1 to 100.
 - **Redstone evaluation interval:** 5 game ticks by default; configurable from 1 to 100.
 - **Block Manipulator:** operation interval defaults to 8 game ticks (range 1 to 100); floating-block fallback is off by default.
 - **Feeder Module:** the server maximum attraction range defaults to 24 blocks, and each Feeder can be set to a lower range from its center-button panel. The local per-species population limit defaults to 24 animals and processing interval to 8 ticks. See [[Mob-Farm-Automation]] for setup and limits.
-- **Grinder Module:** the server maximum livestock attraction range defaults to 24 blocks, and each Grinder can be set to a lower range. Attraction, processing, and output checks run every 20 ticks by default. Hostile mobs are not attracted; they must be funnelled to an enabled `OPEN` face. See [[Mob-Farm-Automation]].
+- **Grinder Module:** the server maximum livestock attraction range defaults to 24 blocks, and each Grinder can be set to a lower range. Attraction, processing, and output checks run every 20 ticks by default. Hostile mobs are not attracted; they must be funneled to an enabled `OPEN` face. See [[Mob-Farm-Automation]].
 - **Anvil repair cost:** `0` means no maximum; `40` matches the vanilla cost limit.
 - **Debug logging:** verbose logging is off by default.
 - **Husk sand drops:** enabled by default, with configurable chance and amount.
@@ -103,4 +109,4 @@ Yes. After the first launch, settings are stored in `config/praeteritum_futurum-
 - Start with a simple setup: one processing module and a few Inventory Modules.
 - Use Blueprints to copy a working setup to another machine.
 - If something is not working, check the module directions and connections.
-- Use the Yool wrench to build machines and rotate blocks.
+- Use a Yool to open the machine configuration screen and rotate supported directional blocks.

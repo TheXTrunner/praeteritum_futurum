@@ -6,7 +6,7 @@ Explore the Overworld to find Ruined Outposts and their salvage blocks. The mate
 
 ![A Ruined Outpost in the Overworld](images/ruined-outpost.png)
 
-Ruined Outposts generate across the Overworld and contain Salvage Framing and Advanced Salvage blocks. You can adjust their spawn rate in the mod config, but changes only affect newly created worlds.
+Ruined Outposts generate throughout the Overworld and contain Salvage Framing and Advanced Salvage blocks. You can adjust their spawn rate in the mod config, but changes only affect newly created worlds.
 
 ![Anomaly Compass crafting recipe](images/anomaly-compass-recipe.png)
 
@@ -32,7 +32,7 @@ Drops depend on which salvage block you mine and which tool you use. A Silk Touc
 | Salvage Framing | 2 to 4 Salvage Scrap | 1 to 2 Refined Scrap |
 | Advanced Salvage | 5 to 9 Salvage Scrap | 1 Strange Artifact |
 
-Mine either block with a pickaxe to collect Salvage Scrap. Use a Salvage Cutter to extract Refined Scrap from Salvage Framing or Strange Artifacts from Advanced Salvage. The cutter mines both blocks faster and loses 1 durability per block. To craft one, place a Diamond Sword in the center and Salvage Scrap in the four corners.
+Mine either block with a pickaxe to collect Salvage Scrap. Use a Salvage Cutter to extract Refined Scrap from Salvage Framing or Strange Artifacts from Advanced Salvage. The cutter mines both blocks faster and loses one durability point per block. Craft one with a Diamond Sword in the center and Salvage Scrap in the four corners.
 
 ![Salvage Cutter item](images/salvage-cutter.png)
 
@@ -56,9 +56,11 @@ The table lists the module and Redstone component recipes that use mod materials
 | Inventory Module | Chest and 8 Salvage Scrap | 27 |
 | I/O Module | Hopper and 4 Salvage Scrap | 5 |
 | Filter Module | Iron Bars and 4 Refined Scrap | 1 |
-| Processing Modules | A matching vanilla block and 4 Refined Scrap | 1 |
+| Most Processing Modules | A matching vanilla block and 4 Refined Scrap | 1 |
+| Apiary Module | Beehive and 4 Refined Scrap | 1 |
+| Forester Module | Iron Axe and 4 Refined Scrap | 1 |
 | Ejection Module | Dispenser and 4 Refined Scrap | 1 |
-| Feeder Module | No crafting recipe; available in Creative | N/A |
+| Feeder Module | Hay Bale and 4 Refined Scrap | 1 |
 | Grinder Module | Iron Sword and 4 Refined Scrap | 1 |
 | Redstone Module | Comparator and 4 Refined Scrap | 1 |
 | Block Manipulator | Piston and 4 Refined Scrap | 1 |
@@ -69,7 +71,7 @@ The table lists the module and Redstone component recipes that use mod materials
 
 ![Examples of modules used in crafting recipes](images/module-example.png)
 
-**Recipe note:** Each Processing Module uses its matching vanilla block in the center, with 4 Refined Scrap around it. See [[Modules]] or the in-game recipe viewer for other recipes and layouts.
+**Recipe note:** Most Processing Modules use their matching vanilla block in the center, with 4 Refined Scrap around it. The Feeder uses a Hay Bale, the Apiary uses a Beehive, and the Forester uses an Iron Axe. See [[Modules]] or the in-game recipe viewer for other recipes and layouts.
 
 ## Materials
 

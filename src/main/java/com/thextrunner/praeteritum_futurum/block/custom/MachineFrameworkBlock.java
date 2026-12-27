@@ -49,7 +49,7 @@ import org.jetbrains.annotations.Nullable;
  *   <li>Rotation: supports horizontal facing (N/E/S/W) via block state property</li>
  *   <li>Interaction: right-click opens info screen; Yool right-click opens config screen</li>
  *   <li>Destruction: drops all inventory and module items as entity drops</li>
- *   <li>Ticking: server-side only, delegates to MachineFrameworkBlockEntity.serverTick</li>
+ *   <li>Ticking: delegates server processing and client ambient-sound callbacks to the block entity</li>
  * </ul>
  */
 public class MachineFrameworkBlock extends BaseEntityBlock {
@@ -250,6 +250,10 @@ public class MachineFrameworkBlock extends BaseEntityBlock {
                     frameworkEntity.runAllModuleCleanups();
 
                     if (!frameworkEntity.areContentsStoredInItem()) {
+                        if (level instanceof ServerLevel serverLevel) {
+                            frameworkEntity.releaseStoredApiaryBeesBeforeRemoval(serverLevel);
+                        }
+
                         net.neoforged.neoforge.items.IItemHandler inventoryHandler = frameworkEntity.getInventoryHandler();
                         for (int i = 0; i < inventoryHandler.getSlots(); i++) {
                             net.minecraft.world.Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), inventoryHandler.getStackInSlot(i));
@@ -268,10 +272,7 @@ public class MachineFrameworkBlock extends BaseEntityBlock {
         super.onRemove(state, level, pos, newState, movedByPiston);
     }
 
-    /**
-     * Returns the server-side ticker for this block entity.
-     * Client-side ticking is not needed — all logic runs on the server.
-     */
+    /** Returns the server processing ticker or client ambient-sound ticker for this block entity. */
     @Nullable
     @Override
     public <T extends BlockEntity> net.minecraft.world.level.block.entity.BlockEntityTicker<T> getTicker(
@@ -279,7 +280,14 @@ public class MachineFrameworkBlock extends BaseEntityBlock {
             @NotNull BlockState state,
             @NotNull net.minecraft.world.level.block.entity.BlockEntityType<T> blockEntityType
     ) {
-        return level.isClientSide() ? null : BaseEntityBlock.createTickerHelper(
+        if (level.isClientSide()) {
+            return BaseEntityBlock.createTickerHelper(
+                    blockEntityType,
+                    ModBlockEntities.MACHINE_FRAMEWORK_BE.get(),
+                    MachineFrameworkBlockEntity::clientTick
+            );
+        }
+        return BaseEntityBlock.createTickerHelper(
                 blockEntityType,
                 ModBlockEntities.MACHINE_FRAMEWORK_BE.get(),
                 MachineFrameworkBlockEntity::serverTick

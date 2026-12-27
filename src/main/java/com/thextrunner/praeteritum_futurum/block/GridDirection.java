@@ -2,6 +2,9 @@ package com.thextrunner.praeteritum_futurum.block;
 
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Directions for navigating the machine's internal 3×9 grid of slots.
  * <p>
@@ -38,9 +41,30 @@ public enum GridDirection {
     RIGHT;
 
     /**
-     * All grid directions in a fixed order for iteration.
+     * All grid directions in enum declaration order. Use
+     * {@link #getAdjacentDirectionsInSlotOrder(int)} when scanning neighboring modules by
+     * machine-grid reading order.
      */
     public static final GridDirection[] VALUES = values();
+
+    /**
+     * Returns the directions to adjacent slots ordered by ascending module-grid slot index,
+     * which scans top-to-bottom and left-to-right.
+     *
+     * @param slotIndex valid module-grid slot index
+     * @return existing adjacent directions in machine-grid reading order
+     */
+    public static List<GridDirection> getAdjacentDirectionsInSlotOrder(int slotIndex) {
+        List<GridDirection> directions = new ArrayList<>(VALUES.length);
+        for (GridDirection direction : VALUES) {
+            if (direction.hasAdjacentSlot(slotIndex)) {
+                directions.add(direction);
+            }
+        }
+        directions.sort((first, second) -> Integer.compare(
+                first.getAdjacentSlotIndex(slotIndex), second.getAdjacentSlotIndex(slotIndex)));
+        return List.copyOf(directions);
+    }
 
     /**
      * Returns the label character used in overlay UI buttons.

@@ -865,7 +865,7 @@ These checks require a running Minecraft client. Two-client testing previously r
 
 **Expected:** The setting is per module, defaults to `IGNORE`, and does not move or consume items. The strongest signal from an immediately adjacent redstone-module border or an enabled I/O world-input face controls it. I/O transfers are separate and may continue while processing is blocked.
 
-The Jukebox and basic Filter Module do not expose this control. Redstone control for an Advanced Filter is reserved for a future module variant.
+The basic Filter Module does not expose this control. Redstone control for an Advanced Filter is reserved for a future module variant.
 
 ### Test 13.7: Direct I/O Redstone Control *(passed manually)*
 
@@ -949,6 +949,18 @@ The Jukebox and basic Filter Module do not expose this control. Redstone control
 **Steps:** Check the connector at the Redstone Module edge beside the Inventory Module. Empty the stack and check again, then refill it. Finally rotate the comparator so its rear input faces away from the Inventory Module and inspect the connector once more.
 
 **Expected:** A marker appears at the Redstone Module border facing the adjacent Inventory Module only while the correctly oriented boundary comparator reads a nonzero analog output. It disappears when the output becomes zero or the comparator faces away. Existing connector and redstone signal displays remain unchanged.
+
+### Test 13.14: Jukebox Playlist Redstone Control *(GameTest-covered; manual verification pending)*
+
+**Setup:** Connect a Jukebox in `QUEUE` mode to an I/O Module with an `OPEN` face beside a chest containing at least two music discs. Place a Redstone Module beside the Jukebox and prepare its facing border as a control signal.
+
+**Steps:**
+1. Set the Jukebox redstone mode to `PULSE`, then create one off-to-on signal edge. Confirm the first disc loads and starts playing.
+2. Turn the signal off while the disc is playing. Confirm playback continues to completion, the disc returns to its source inventory, and the next disc remains queued.
+3. Keep the signal off and confirm no next disc starts. Create another off-to-on edge and confirm the next disc loads and plays.
+4. Repeat with `HIGH`: lower the signal during playback and confirm the current disc finishes, but the next playlist disc waits until the signal is high again.
+
+**Expected:** Redstone gates playlist loading, not active playback. `PULSE` queues one disc per rising edge; held power does not queue additional discs, and falling power rearms the next edge.
 
 ## References
 

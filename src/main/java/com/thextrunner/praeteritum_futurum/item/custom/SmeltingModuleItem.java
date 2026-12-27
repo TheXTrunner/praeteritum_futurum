@@ -2,13 +2,18 @@ package com.thextrunner.praeteritum_futurum.item.custom;
 
 import com.thextrunner.praeteritum_futurum.api.module.ProcessingMode;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleFlowIndicator;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleAmbientSound;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleRedstoneControl;
+import com.thextrunner.praeteritum_futurum.api.module.ModuleSoundHelper;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeHolder;
@@ -18,6 +23,7 @@ import net.minecraft.world.item.crafting.SmeltingRecipe;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.items.ItemStackHandler;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -30,7 +36,18 @@ import java.util.Optional;
  * <p>
  * Renders a custom overlay showing burn time (orange bar) and cook progress (cyan bar).
  */
-public class SmeltingModuleItem extends ProcessingModuleItem {
+public class SmeltingModuleItem extends ProcessingModuleItem implements IModuleAmbientSound, IModuleRedstoneControl {
+    @Override
+    public List<Component> getMachineOverviewTooltip(ItemStack stack) {
+        return getConfiguredDirectionSummary(stack);
+    }
+
+    @Override
+    protected List<Component> getMachineOverviewStatus(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
+                                                       int slotIndex) {
+        return getBurnAndCookStatus(blockEntity, slotIndex);
+    }
+
     public enum SlotMode implements ProcessingMode {
         DISABLED("D", 0xFF555555, "This slot is ignored", Role.DISABLED),
         INPUT("I", 0xFF3366CC, "Pull items from the adjacent inventory for processing", Role.INPUT),
@@ -198,7 +215,7 @@ public class SmeltingModuleItem extends ProcessingModuleItem {
                         currentOutput.grow(result.getCount());
                     }
 
-                    clearProgressData(stack);
+                    GridModuleBase.clearSavedModuleChannels(stack);
                 }
             } else if (cookTime > 0) {
                 cookTime = Math.max(0, cookTime - 2);
@@ -207,6 +224,14 @@ public class SmeltingModuleItem extends ProcessingModuleItem {
         } else if (cookTime > 0) {
             cookTime = Math.max(0, cookTime - 2);
             blockEntity.setModuleData(slotIndex, 2, cookTime);
+        }
+    }
+
+    @Override
+    public void tickAmbientSound(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity,
+                                 int slotIndex, ItemStack stack) {
+        if (blockEntity.getModuleData(slotIndex, 0) > 0) {
+            ModuleSoundHelper.playRandomly(level, pos, SoundEvents.FURNACE_FIRE_CRACKLE, 200);
         }
     }
 

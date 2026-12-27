@@ -242,6 +242,12 @@ public class ModItems {
     public static final DeferredItem<FeederModuleItem> FEEDER_MODULE =
             ITEMS.registerItem("feeder_module", FeederModuleItem::new);
 
+    public static final DeferredItem<ApiaryModuleItem> APIARY_MODULE =
+            ITEMS.registerItem("apiary_module", ApiaryModuleItem::new);
+
+    public static final DeferredItem<ForesterModuleItem> FORESTER_MODULE =
+            ITEMS.registerItem("forester_module", ForesterModuleItem::new);
+
     public static final DeferredItem<GrinderModuleItem> GRINDER_MODULE =
             ITEMS.registerItem("grinder_module", GrinderModuleItem::new);
 

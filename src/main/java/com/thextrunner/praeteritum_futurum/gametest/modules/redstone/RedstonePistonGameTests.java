@@ -25,11 +25,9 @@ import net.minecraft.world.level.block.RepeaterBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.piston.PistonMovingBlockEntity;
-import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.items.ItemStackHandler;
 
-@GameTestHolder(PraeteritumFuturumMod.MODID)
 @PrefixGameTestTemplate(false)
 public final class RedstonePistonGameTests {
     private static final BlockPos SELF_POWERED_PISTON_POS = new BlockPos(1, 2, 2);
@@ -39,7 +37,8 @@ public final class RedstonePistonGameTests {
     private RedstonePistonGameTests() {
     }
 
-    @GameTest(template = "pistonunloadeddestinationgametests.empty", batch = "redstonePiston", timeoutTicks = 60)
+    @GameTest(template = "pistonunloadeddestinationgametests.empty", templateNamespace = PraeteritumFuturumMod.MODID,
+            batch = "redstonePiston", timeoutTicks = 60)
     public static void circuitButtonPulseExtendsAndRetractsAdjacentPiston(GameTestHelper helper) {
         BlockPos machinePos = new BlockPos(1, 2, 1);
         BlockPos pistonPos = machinePos.east();
@@ -82,7 +81,8 @@ public final class RedstonePistonGameTests {
         });
     }
 
-    @GameTest(template = "pistonunloadeddestinationgametests.empty", batch = "redstonePiston", timeoutTicks = 40)
+    @GameTest(template = "pistonunloadeddestinationgametests.empty", templateNamespace = PraeteritumFuturumMod.MODID,
+            batch = "redstonePiston", timeoutTicks = 40)
     public static void heldCircuitSignalKeepsAdjacentPistonExtended(GameTestHelper helper) {
         BlockPos machinePos = new BlockPos(1, 2, 1);
         BlockPos pistonPos = machinePos.east();
@@ -116,7 +116,8 @@ public final class RedstonePistonGameTests {
     }
 
 
-    @GameTest(template = "pistonunloadeddestinationgametests.empty", batch = "redstonePiston", timeoutTicks = 80)
+    @GameTest(template = "pistonunloadeddestinationgametests.empty", templateNamespace = PraeteritumFuturumMod.MODID,
+            batch = "redstonePiston", timeoutTicks = 80)
     public static void heldMachineOutputKeepsThePistonMovingItExtended(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = configureSelfPoweredPistonMachine(helper, false);
         if (machine == null) return;
@@ -158,7 +159,8 @@ public final class RedstonePistonGameTests {
         });
     }
 
-    @GameTest(template = "pistonunloadeddestinationgametests.empty", batch = "redstonePiston", timeoutTicks = 90)
+    @GameTest(template = "pistonunloadeddestinationgametests.empty", templateNamespace = PraeteritumFuturumMod.MODID,
+            batch = "redstonePiston", timeoutTicks = 90)
     public static void machineOutputPulseMovesAndReturnsTheMachineOnce(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = configureSelfPoweredPistonMachine(helper, true);
         if (machine == null) return;
@@ -194,7 +196,8 @@ public final class RedstonePistonGameTests {
     }
 
 
-    @GameTest(template = "pistonunloadeddestinationgametests.empty", batch = "redstonePiston", timeoutTicks = 30)
+    @GameTest(template = "pistonunloadeddestinationgametests.empty", templateNamespace = PraeteritumFuturumMod.MODID,
+            batch = "redstonePiston", timeoutTicks = 30)
     public static void circuitOutputFansOutToMultipleConfiguredPistonFaces(GameTestHelper helper) {
         BlockPos machinePos = new BlockPos(2, 2, 2);
         BlockPos northPistonPos = machinePos.north();
@@ -233,7 +236,8 @@ public final class RedstonePistonGameTests {
         });
     }
 
-    @GameTest(template = "pistonunloadeddestinationgametests.empty", batch = "redstonePiston", timeoutTicks = 50)
+    @GameTest(template = "pistonunloadeddestinationgametests.empty", templateNamespace = PraeteritumFuturumMod.MODID,
+            batch = "redstonePiston", timeoutTicks = 50)
     public static void movingMachinePreservesRedstoneModuleAndRestoresOutput(GameTestHelper helper) {
         BlockPos pistonPos = new BlockPos(1, 2, 2);
         BlockPos sourcePos = pistonPos.east();

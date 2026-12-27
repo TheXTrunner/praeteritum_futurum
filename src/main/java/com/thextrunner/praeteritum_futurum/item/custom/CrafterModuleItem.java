@@ -3,8 +3,11 @@ package com.thextrunner.praeteritum_futurum.item.custom;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleAnalogOutput;
 import com.thextrunner.praeteritum_futurum.api.module.IModulePanelProvider;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleRedstoneControl;
 import com.thextrunner.praeteritum_futurum.api.module.ModulePanel;
+import com.thextrunner.praeteritum_futurum.api.module.ModuleSoundHelper;
 import com.thextrunner.praeteritum_futurum.api.module.ProcessingMode;
+import com.thextrunner.praeteritum_futurum.api.module.RedstoneControlMode;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.screen.CrafterModulePanel;
 import net.minecraft.ChatFormatting;
@@ -16,7 +19,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingInput;
@@ -27,7 +29,49 @@ import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import java.util.*;
 
-public class CrafterModuleItem extends ProcessingModuleItem implements IModulePanelProvider {
+public class CrafterModuleItem extends ProcessingModuleItem
+        implements IModulePanelProvider, IModuleRedstoneControl {
+    @Override
+    public List<Component> getMachineOverviewTooltip(ItemStack stack) {
+        return getConfiguredDirectionSummary(stack);
+    }
+
+    @Override
+    public boolean isMachineOverviewConfigured(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
+                                               int slotIndex) {
+        if (super.isMachineOverviewConfigured(stack, blockEntity, slotIndex)) return true;
+        if (blockEntity == null || blockEntity.getLevel() == null) return false;
+        ItemStackHandler recipeFilters = getRecipeFilters(stack, blockEntity.getLevel().registryAccess());
+        for (int cell = 0; cell < recipeFilters.getSlots(); cell++) {
+            if (!recipeFilters.getStackInSlot(cell).isEmpty()) return true;
+        }
+        return false;
+    }
+
+    @Override
+    protected List<Component> getMachineOverviewStatus(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
+                                                       int slotIndex) {
+        List<Component> status = new ArrayList<>(super.getMachineOverviewStatus(stack, blockEntity, slotIndex));
+        if (blockEntity == null || blockEntity.getLevel() == null) return status;
+
+        ItemStackHandler recipeFilters = getRecipeFilters(stack, blockEntity.getLevel().registryAccess());
+        boolean hasRecipeCells = false;
+        for (int cell = 0; cell < recipeFilters.getSlots(); cell++) {
+            hasRecipeCells |= !recipeFilters.getStackInSlot(cell).isEmpty();
+        }
+        if (!hasRecipeCells) return status;
+
+        ItemStack output = getRecipePreview(stack, blockEntity.getLevel());
+        if (output.isEmpty()) {
+            status.add(Component.translatable("tooltip.praeteritum_futurum.module_status.crafter_output_missing")
+                    .withStyle(ChatFormatting.GRAY));
+        } else {
+            status.add(Component.translatable("tooltip.praeteritum_futurum.module_status.crafter_output",
+                    output.getHoverName(), output.getCount()).withStyle(ChatFormatting.GRAY));
+        }
+        return status;
+    }
+
     public static final int GRID_SIZE = 9;
     public static final int RESULT_SLOT = GRID_SIZE;
     public static final int INVENTORY_SIZE = GRID_SIZE + 1;
@@ -126,7 +170,7 @@ public class CrafterModuleItem extends ProcessingModuleItem implements IModulePa
     }
 
     @Override
-    public RedstoneControlMode[] getSupportedRedstoneControlModes() {
+    public RedstoneControlMode[] getRedstoneControlModes() {
         return new RedstoneControlMode[]{RedstoneControlMode.IGNORE, RedstoneControlMode.HIGH,
                 RedstoneControlMode.LOW, RedstoneControlMode.PULSE};
     }
@@ -138,7 +182,7 @@ public class CrafterModuleItem extends ProcessingModuleItem implements IModulePa
             return super.isRedstoneControlSatisfied(stack, blockEntity, slotIndex);
         }
 
-        boolean powered = getRedstoneControlSignal(blockEntity, slotIndex) > 0;
+        boolean powered = getRedstoneControlSignal(stack, blockEntity, slotIndex) > 0;
         boolean wasPowered = blockEntity.getModuleData(slotIndex, REDSTONE_SIGNAL_STATE_CHANNEL) > 0;
         blockEntity.setModuleData(slotIndex, REDSTONE_SIGNAL_STATE_CHANNEL, powered ? 1 : 0);
 
@@ -243,7 +287,8 @@ public class CrafterModuleItem extends ProcessingModuleItem implements IModulePa
 
         ItemStackHandler moduleInventory = getOrCreateInventoryHandler(
                 blockEntity, slotIndex, moduleStack, level.registryAccess());
-        ResolvedIoSlots ioSlots = resolveAdjacentIoSlots(blockEntity, slotIndex, getSlotModes(moduleStack));
+        ModuleInventoryLinks.ResolvedIoSlots ioSlots = ModuleInventoryLinks.resolveAdjacentIoSlots(
+                blockEntity, slotIndex, getSlotModes(moduleStack));
         ItemStackHandler recipeFilters = getRecipeFilters(moduleStack, level.registryAccess());
         collectIngredients(moduleInventory, blockEntity.getInventoryHandler(), ioSlots.inputs(), recipeFilters);
     }
@@ -254,11 +299,14 @@ public class CrafterModuleItem extends ProcessingModuleItem implements IModulePa
         ItemStackHandler moduleInventory = getOrCreateInventoryHandler(
                 blockEntity, slotIndex, moduleStack, level.registryAccess());
         ItemStackHandler machineInventory = blockEntity.getInventoryHandler();
-        ResolvedIoSlots ioSlots = resolveAdjacentIoSlots(blockEntity, slotIndex, getSlotModes(moduleStack));
+        ModuleInventoryLinks.ResolvedIoSlots ioSlots = ModuleInventoryLinks.resolveAdjacentIoSlots(
+                blockEntity, slotIndex, getSlotModes(moduleStack));
 
         pushResultToOutputs(moduleInventory, machineInventory, ioSlots.outputs());
         ItemStackHandler recipeFilters = getRecipeFilters(moduleStack, level.registryAccess());
-        craftOne(level, moduleInventory, machineInventory, ioSlots.outputs(), recipeFilters);
+        if (craftOne(level, moduleInventory, machineInventory, ioSlots.outputs(), recipeFilters)) {
+            ModuleSoundHelper.play(level, pos, SoundEvents.CRAFTER_CRAFT);
+        }
         pushResultToOutputs(moduleInventory, machineInventory, ioSlots.outputs());
     }
 
@@ -318,33 +366,33 @@ public class CrafterModuleItem extends ProcessingModuleItem implements IModulePa
         }
     }
 
-    private static void craftOne(Level level, ItemStackHandler moduleInventory, ItemStackHandler machineInventory,
-                                 List<Integer> outputSlots, ItemStackHandler recipeFilters) {
+    private static boolean craftOne(Level level, ItemStackHandler moduleInventory, ItemStackHandler machineInventory,
+                                    List<Integer> outputSlots, ItemStackHandler recipeFilters) {
         List<ItemStack> gridItems = new ArrayList<>(GRID_SIZE);
         boolean hasConfiguredCell = false;
         for (int cell = 0; cell < GRID_SIZE; cell++) {
             ItemStack filter = recipeFilters.getStackInSlot(cell);
             ItemStack ingredient = moduleInventory.getStackInSlot(cell);
             if (filter.isEmpty()) {
-                if (!ingredient.isEmpty()) return;
+                if (!ingredient.isEmpty()) return false;
             } else {
                 hasConfiguredCell = true;
-                if (ingredient.isEmpty() || !ItemStack.isSameItemSameComponents(filter, ingredient)) return;
+                if (ingredient.isEmpty() || !ItemStack.isSameItemSameComponents(filter, ingredient)) return false;
             }
             gridItems.add(ingredient.copy());
         }
-        if (!hasConfiguredCell) return;
+        if (!hasConfiguredCell) return false;
 
         CraftingInput input = CraftingInput.of(3, 3, gridItems);
         Optional<RecipeHolder<CraftingRecipe>> matchingRecipe = level.getRecipeManager()
                 .getRecipeFor(RecipeType.CRAFTING, input, level);
-        if (matchingRecipe.isEmpty()) return;
+        if (matchingRecipe.isEmpty()) return false;
 
         CraftingRecipe recipe = matchingRecipe.get().value();
         ItemStack result = recipe.assemble(input, level.registryAccess());
         if (result.isEmpty() || !canStoreResult(moduleInventory.getStackInSlot(RESULT_SLOT), result,
                 moduleInventory.getSlotLimit(RESULT_SLOT))) {
-            return;
+            return false;
         }
 
         ItemStack[] nextGrid = new ItemStack[GRID_SIZE];
@@ -363,7 +411,7 @@ public class CrafterModuleItem extends ProcessingModuleItem implements IModulePa
             if (remainder.isEmpty()) continue;
 
             ItemStack leftOver = insertIntoGrid(nextGrid, cell, remainder, moduleInventory.getSlotLimit(cell));
-            if (!leftOver.isEmpty() && !remainderPlan.insert(leftOver)) return;
+            if (!leftOver.isEmpty() && !remainderPlan.insert(leftOver)) return false;
         }
 
         for (int cell = 0; cell < GRID_SIZE; cell++) {
@@ -371,6 +419,7 @@ public class CrafterModuleItem extends ProcessingModuleItem implements IModulePa
         }
         remainderPlan.commit();
         moduleInventory.insertItem(RESULT_SLOT, result, false);
+        return true;
     }
 
     private static boolean canStoreResult(ItemStack current, ItemStack result, int slotLimit) {

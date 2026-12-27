@@ -54,13 +54,14 @@ public class ModCreativeTabs {
                         output.accept(ModItems.REFINED_SCRAP.get());
                         output.accept(ModItems.STRANGE_ARTIFACT.get());
 
-                        // Logistic Modules
+                        // Logistics Modules
                         output.accept(ModItems.INVENTORY_MODULE.get());
                         output.accept(ModItems.IO_MODULE.get());
                         output.accept(ModItems.FILTER_MODULE.get());
                         output.accept(ModItems.EJECTION_MODULE.get());
                         output.accept(ModItems.BLOCK_MANIPULATOR_MODULE.get());
                         output.accept(ModItems.GRINDER_MODULE.get());
+                        output.accept(ModItems.FORESTER_MODULE.get());
                         output.accept(ModItems.FEEDER_MODULE.get());
                         output.accept(ModItems.REDSTONE_MODULE.get());
                         // Redstone Module Components
@@ -76,6 +77,7 @@ public class ModCreativeTabs {
                         output.accept(ModItems.STONECUTTER_MODULE.get());
                         output.accept(ModItems.CRAFTER_MODULE.get());
                         output.accept(ModItems.COMPOSTER_MODULE.get());
+                        output.accept(ModItems.APIARY_MODULE.get());
                         output.accept(ModItems.GRINDSTONE_MODULE.get());
                         output.accept(ModItems.CARTOGRAPHY_MODULE.get());
                         output.accept(ModItems.ANVIL_MODULE.get());

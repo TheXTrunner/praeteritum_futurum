@@ -5,7 +5,9 @@ import com.thextrunner.praeteritum_futurum.Config;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.api.module.CyclingMode;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleAnalogOutput;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleObserverOutput;
 import com.thextrunner.praeteritum_futurum.api.module.IModulePanelProvider;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleRedstoneControl;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleFlowIndicator;
 import com.thextrunner.praeteritum_futurum.api.module.ModulePanel;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleSetting;
@@ -57,8 +59,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Attracts selected adult livestock or processes selected hostile mobs at configured faces. */
-public class GrinderModuleItem extends LogisticsModuleItem implements IModulePanelProvider, IModuleAnalogOutput {
+/**
+ * Attracts selected adult livestock or processes selected hostile mobs at configured faces. Boundary Observers can
+ * detect when its output queue becomes occupied or empties.
+ */
+public class GrinderModuleItem extends LogisticsModuleItem
+        implements IModulePanelProvider, IModuleAnalogOutput, IModuleObserverOutput, IModuleRedstoneControl {
     private static final String INVENTORY_MODES_KEY = "GrinderInventoryModes";
     private static final String IO_MODES_KEY = "GrinderIoModes";
     private static final String SPECIES_MASK_KEY = "GrinderSpeciesMask";
@@ -502,6 +508,16 @@ public class GrinderModuleItem extends LogisticsModuleItem implements IModulePan
         updateStackSize(stack, true);
     }
 
+    /** Returns the number of items waiting in the Grinder's persistent output queue. */
+    public static int getQueuedOutputItemCount(ItemStack stack, HolderLookup.Provider registries) {
+        ItemStackHandler handler = loadOutputBuffer(stack, registries);
+        int count = 0;
+        for (int slot = 0; slot < handler.getSlots(); slot++) {
+            count += handler.getStackInSlot(slot).getCount();
+        }
+        return count;
+    }
+
     /**
      * Reports fullness of the Grinder's internal queued-drop buffer as its comparator output.
      *
@@ -519,9 +535,11 @@ public class GrinderModuleItem extends LogisticsModuleItem implements IModulePan
     }
 
     @Override
-    public boolean supportsRedstoneControl() {
-        return true;
+    public long getObserverStateSignature(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity,
+                                          int slotIndex, ItemStack moduleStack) {
+        return getComparatorOutputSignal(level, pos, blockEntity, slotIndex, moduleStack) > 0 ? 1L : 0L;
     }
+
 
     /**
      * @return whether the current redstone input satisfies the Grinder's configured control mode
@@ -805,30 +823,36 @@ public class GrinderModuleItem extends LogisticsModuleItem implements IModulePan
     }
 
     @Override
+    public List<Component> getMachineOverviewTooltip(ItemStack stack) {
+        List<Component> tooltip = new ArrayList<>(getConfiguredDirectionSummary(stack));
+        tooltip.add(Component.translatable("module.praeteritum_futurum.grinder_module.species.enabled_count",
+                Integer.bitCount(getSpeciesMask(stack)), Species.values().length)
+                .withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.translatable("module.praeteritum_futurum.grinder_module.hostile.enabled_count",
+                Long.bitCount(getHostileTargetMask(stack)), HostileTarget.values().length)
+                .withStyle(ChatFormatting.GRAY));
+        return tooltip;
+    }
+
+    @Override
+    public List<Component> getMachineOverviewTooltip(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
+                                                     int slotIndex) {
+        List<Component> tooltip = new ArrayList<>(getMachineOverviewTooltip(stack));
+        if (blockEntity != null && blockEntity.getLevel() != null) {
+            tooltip.add(Component.translatable("tooltip.praeteritum_futurum.module_status.queued_items",
+                    getQueuedOutputItemCount(stack, blockEntity.getLevel().registryAccess())
+            ).withStyle(ChatFormatting.GRAY));
+        }
+        return tooltip;
+    }
+
+    @Override
     public List<Component> getCustomOverlayTooltip(double mouseX, double mouseY, int slotX, int slotY,
                                                    ItemStack stack, MachineFrameworkBlockEntity blockEntity,
                                                    int slotIndex) {
         if (isWithinBounds(mouseX, mouseY, slotX, slotY, 16, 16)) {
-            List<Component> tooltip = new ArrayList<>();
-            tooltip.add(Component.translatable("module.praeteritum_futurum.grinder_module.species.title")
-                    .withStyle(ChatFormatting.AQUA));
-            tooltip.add(Component.translatable("module.praeteritum_futurum.grinder_module.species.enabled_count",
-                    Integer.bitCount(getSpeciesMask(stack)), Species.values().length).withStyle(ChatFormatting.GRAY));
-            tooltip.add(Component.translatable("module.praeteritum_futurum.grinder_module.hostile.enabled_count",
-                    Long.bitCount(getHostileTargetMask(stack)), HostileTarget.values().length)
+            return List.of(Component.translatable("module.praeteritum_futurum.grinder_module.species.click_hint")
                     .withStyle(ChatFormatting.GRAY));
-            if (blockEntity != null) {
-                OperationalStatus status = OperationalStatus.fromId(
-                        blockEntity.getModuleData(slotIndex, STATUS_CHANNEL));
-                int backlog = Math.max(0, blockEntity.getModuleData(slotIndex, BACKLOG_CHANNEL));
-                tooltip.add(Component.translatable("module.praeteritum_futurum.grinder_module.status.label",
-                        Component.translatable("module.praeteritum_futurum.grinder_module.status."
-                                + status.getTranslationKey())).withStyle(ChatFormatting.GRAY));
-                tooltip.add(Component.translatable("module.praeteritum_futurum.grinder_module.backlog", backlog)
-                        .withStyle(ChatFormatting.GRAY));
-            }
-            tooltip.add(tooltipHint("module.praeteritum_futurum.grinder_module.species.click_hint"));
-            return tooltip;
         }
 
         List<Component> baseTooltip = super.getCustomOverlayTooltip(mouseX, mouseY, slotX, slotY,
