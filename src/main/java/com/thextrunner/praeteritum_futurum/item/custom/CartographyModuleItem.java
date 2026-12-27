@@ -1,13 +1,17 @@
 package com.thextrunner.praeteritum_futurum.item.custom;
 
 import com.thextrunner.praeteritum_futurum.api.module.ProcessingMode;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleRedstoneControl;
+import com.thextrunner.praeteritum_futurum.api.module.ModuleSoundHelper;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -19,7 +23,11 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 import java.util.Map;
 
-public class CartographyModuleItem extends ProcessingModuleItem {
+public class CartographyModuleItem extends ProcessingModuleItem implements IModuleRedstoneControl {
+    @Override
+    public List<Component> getMachineOverviewTooltip(ItemStack stack) {
+        return getConfiguredDirectionSummary(stack);
+    }
 
     public enum SlotMode implements ProcessingMode {
         DISABLED("D", 0xFF555555, "This slot is ignored", Role.DISABLED),
@@ -85,7 +93,8 @@ public class CartographyModuleItem extends ProcessingModuleItem {
     @Override
     protected void processModule(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity, int slotIndex, ItemStack stack) {
         Map<GridDirection, ProcessingMode> modes = getSlotModes(stack, NBT_KEY);
-        ResolvedIoSlots resolved = ProcessingModuleItem.resolveAdjacentIoSlots(blockEntity, slotIndex, modes);
+        ModuleInventoryLinks.ResolvedIoSlots resolved = ModuleInventoryLinks.resolveAdjacentIoSlots(
+                blockEntity, slotIndex, modes);
 
         List<Integer> inputSlots = resolved.inputs();
         List<Integer> outputSlots = resolved.outputs();
@@ -142,7 +151,9 @@ public class CartographyModuleItem extends ProcessingModuleItem {
         if (otherItem.is(Items.PAPER)) {
             ItemStack result = zoomOutMap(level, mapItem);
             if (result == null || result.isEmpty()) return;
-            processSingleOutput(itemHandler, outputSlots, mapSlot, otherSlot, result);
+            if (processSingleOutput(itemHandler, outputSlots, mapSlot, otherSlot, result)) {
+                ModuleSoundHelper.play(level, pos, SoundEvents.UI_CARTOGRAPHY_TABLE_TAKE_RESULT);
+            }
         }
         // Case 2: Map + Empty Map = Clone map (original map is preserved)
         else if (otherItem.is(Items.MAP)) {
@@ -158,10 +169,12 @@ public class CartographyModuleItem extends ProcessingModuleItem {
                 if (currentOut.isEmpty()) {
                     itemHandler.setStackInSlot(outSlot, cloned);
                     itemHandler.extractItem(otherSlot, 1, false);
+                    ModuleSoundHelper.play(level, pos, SoundEvents.UI_CARTOGRAPHY_TABLE_TAKE_RESULT);
                     return;
                 } else if (ItemStack.isSameItemSameComponents(currentOut, cloned) && currentOut.getCount() < currentOut.getMaxStackSize()) {
                     currentOut.grow(cloned.getCount());
                     itemHandler.extractItem(otherSlot, 1, false);
+                    ModuleSoundHelper.play(level, pos, SoundEvents.UI_CARTOGRAPHY_TABLE_TAKE_RESULT);
                     return;
                 }
             }
@@ -170,7 +183,9 @@ public class CartographyModuleItem extends ProcessingModuleItem {
         else if (otherItem.is(Items.GLASS_PANE)) {
             ItemStack result = lockMap(level, mapItem);
             if (result == null || result.isEmpty()) return;
-            processSingleOutput(itemHandler, outputSlots, mapSlot, otherSlot, result);
+            if (processSingleOutput(itemHandler, outputSlots, mapSlot, otherSlot, result)) {
+                ModuleSoundHelper.play(level, pos, SoundEvents.UI_CARTOGRAPHY_TABLE_TAKE_RESULT);
+            }
         }
     }
 
@@ -178,7 +193,8 @@ public class CartographyModuleItem extends ProcessingModuleItem {
      * Processes a single-output cartography operation (zoom out, lock).
      * Consumes both inputs and outputs the result.
      */
-    private void processSingleOutput(ItemStackHandler itemHandler, List<Integer> outputSlots, int mapSlot, int otherSlot, ItemStack result) {
+    private boolean processSingleOutput(ItemStackHandler itemHandler, List<Integer> outputSlots, int mapSlot,
+                                        int otherSlot, ItemStack result) {
         for (int outSlot : outputSlots) {
             if (outSlot == mapSlot || outSlot == otherSlot) continue;
 
@@ -188,14 +204,15 @@ public class CartographyModuleItem extends ProcessingModuleItem {
                 itemHandler.setStackInSlot(outSlot, result);
                 itemHandler.extractItem(mapSlot, 1, false);
                 itemHandler.extractItem(otherSlot, 1, false);
-                return;
+                return true;
             } else if (ItemStack.isSameItemSameComponents(currentOut, result) && currentOut.getCount() < currentOut.getMaxStackSize()) {
                 currentOut.grow(result.getCount());
                 itemHandler.extractItem(mapSlot, 1, false);
                 itemHandler.extractItem(otherSlot, 1, false);
-                return;
+                return true;
             }
         }
+        return false;
     }
 
     /**

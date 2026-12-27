@@ -9,6 +9,7 @@ import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.item.custom.AnvilModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.BaseModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.BrewingModuleItem;
+import com.thextrunner.praeteritum_futurum.item.custom.ComposterModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.GrindstoneModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.ProcessingModuleItem;
 import net.minecraft.core.BlockPos;
@@ -84,6 +85,62 @@ public class ProcessingModuleGameTests {
             return;
         }
 
+        helper.succeed();
+    }
+
+    @GameTest(batch = "zzComposterMaturation", template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void composterWaitsBeforeProducingBoneMeal(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = createRepairTestMachine(helper);
+        if (machine == null) return;
+
+        int moduleSlot = 13;
+        ComposterModuleItem composter = ModItems.COMPOSTER_MODULE.get();
+        ItemStack moduleStack = new ItemStack(composter);
+        int[] inventorySlots = configureProcessingModule(machine, moduleSlot, composter, moduleStack);
+        machine.getModuleHandler().setStackInSlot(moduleSlot, moduleStack);
+        machine.setModuleData(moduleSlot, 0, 6);
+        machine.getInventoryHandler().setStackInSlot(inventorySlots[0], new ItemStack(Items.CAKE));
+
+        BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
+        composter.tickModule(helper.getLevel(), machinePos, machine, moduleSlot, moduleStack);
+        if (machine.getModuleData(moduleSlot, 0) != 7
+                || machine.getModuleData(moduleSlot, 1) != 20
+                || !machine.getInventoryHandler().getStackInSlot(inventorySlots[3]).isEmpty()) {
+            helper.fail("Reaching compost level 7 should start maturation instead of immediately producing bone meal");
+            return;
+        }
+
+        machine.getInventoryHandler().setStackInSlot(inventorySlots[1], new ItemStack(Items.CAKE));
+        machine.getInventoryHandler().setStackInSlot(inventorySlots[3], new ItemStack(Items.COBBLESTONE, 64));
+        for (int tick = 0; tick < 19; tick++) {
+            composter.tickModule(helper.getLevel(), machinePos, machine, moduleSlot, moduleStack);
+        }
+        ItemStack blockedOutput = machine.getInventoryHandler().getStackInSlot(inventorySlots[3]);
+        if (!blockedOutput.is(Items.COBBLESTONE) || blockedOutput.getCount() != 64
+                || machine.getModuleData(moduleSlot, 0) != 7
+                || machine.getModuleData(moduleSlot, 1) != 1
+                || machine.getInventoryHandler().getStackInSlot(inventorySlots[1]).getCount() != 1) {
+            helper.fail("The Composter should stay full and preserve new inputs during the 20-tick maturation delay");
+            return;
+        }
+
+        composter.tickModule(helper.getLevel(), machinePos, machine, moduleSlot, moduleStack);
+        if (machine.getModuleData(moduleSlot, 0) != 7 || machine.getModuleData(moduleSlot, 1) != 0
+                || !machine.getInventoryHandler().getStackInSlot(inventorySlots[3]).is(Items.COBBLESTONE)
+                || machine.getInventoryHandler().getStackInSlot(inventorySlots[1]).getCount() != 1) {
+            helper.fail("A blocked output should leave the mature compost ready without consuming more inputs");
+            return;
+        }
+
+        machine.getInventoryHandler().setStackInSlot(inventorySlots[3], ItemStack.EMPTY);
+        composter.tickModule(helper.getLevel(), machinePos, machine, moduleSlot, moduleStack);
+        ItemStack output = machine.getInventoryHandler().getStackInSlot(inventorySlots[3]);
+        if (!output.is(Items.BONE_MEAL) || output.getCount() != 1
+                || machine.getModuleData(moduleSlot, 0) != 0
+                || machine.getInventoryHandler().getStackInSlot(inventorySlots[1]).getCount() != 1) {
+            helper.fail("The Composter should produce bone meal after 20 ticks without consuming another input");
+            return;
+        }
         helper.succeed();
     }
 
@@ -370,7 +427,7 @@ public class ProcessingModuleGameTests {
 
     private static int[] configureProcessingModule(MachineFrameworkBlockEntity machine, int moduleSlot,
                                                    ProcessingModuleItem module, ItemStack moduleStack) {
-        GridDirection[] inputDirections = {GridDirection.UP, GridDirection.DOWN, GridDirection.RIGHT};
+        GridDirection[] inputDirections = {GridDirection.UP, GridDirection.RIGHT, GridDirection.DOWN};
         int[] slots = new int[4];
         ProcessingMode[] modes = module.getSupportedModes();
         for (int i = 0; i < inputDirections.length; i++) {

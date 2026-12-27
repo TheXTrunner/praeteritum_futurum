@@ -5,6 +5,8 @@ import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleMenuContext;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleMenuProvider;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleAnalogOutput;
+import com.thextrunner.praeteritum_futurum.api.module.RedstoneControlMode;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleObserverOutput;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleFlowIndicator;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.RelativeSide;
@@ -102,6 +104,37 @@ import java.util.function.Consumer;
  * for the next periodic or scheduled evaluation.
  */
 public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMenuProvider, IModuleAnalogOutput {
+    @Override
+    public List<Component> getMachineOverviewTooltip(ItemStack stack) {
+        return List.of();
+    }
+
+    @Override
+    public List<Component> getMachineOverviewTooltip(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
+                                                     int slotIndex) {
+        if (blockEntity == null || blockEntity.getLevel() == null) return List.of();
+        int componentCount = getCircuitComponentCount(stack, blockEntity.getLevel().registryAccess());
+        return List.of(Component.translatable("tooltip.praeteritum_futurum.redstone.circuit_slots",
+                componentCount, GRID_SIZE).withStyle(componentCount > 0
+                ? ChatFormatting.GREEN : ChatFormatting.GRAY));
+    }
+
+    @Override
+    public boolean isMachineOverviewConfigured(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
+                                               int slotIndex) {
+        return blockEntity != null && blockEntity.getLevel() != null
+                && getCircuitComponentCount(stack, blockEntity.getLevel().registryAccess()) > 0;
+    }
+
+    private static int getCircuitComponentCount(ItemStack stack, HolderLookup.Provider registries) {
+        ItemStackHandler inventory = getRedstoneInventory(stack, registries);
+        int componentCount = 0;
+        for (int slot = 0; slot < inventory.getSlots(); slot++) {
+            if (!inventory.getStackInSlot(slot).isEmpty()) componentCount++;
+        }
+        return componentCount;
+    }
+
     public static final int GRID_SIZE = RedstoneCircuit.GRID_SIZE; // 54 slots
     private static final ResourceLocation REDSTONE_LINK_ICON = ResourceLocation.fromNamespaceAndPath(
             PraeteritumFuturumMod.MODID, "textures/gui/redstone/control_bolt.png");
@@ -230,11 +263,6 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
             buf.writeInt(slotIndex);
             buf.writeBlockPos(blockPos);
         });
-    }
-
-    @Override
-    public void addModuleSlots(Inventory playerInventory, ItemStack moduleStack, BlockPos blockPos, Consumer<Slot> slotAdder) {
-        addModuleSlots(playerInventory, moduleStack, blockPos, slotAdder, -1);
     }
 
     @Override
@@ -370,6 +398,7 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
                 worldCircuitInputs[slot] = gatherWorldCircuitInputs(blockEntity, slot);
                 updateDetectorStates(level, pos, blockEntity, slot, circuits[slot]);
                 updateComparatorModuleInputs(level, pos, blockEntity, slot, circuits[slot]);
+                updateObserverModuleInputs(level, pos, blockEntity, slot, circuits[slot]);
             }
         }
 
@@ -725,6 +754,49 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
         }
     }
 
+    /** Refreshes transient module state signatures for Observers facing through a circuit boundary. */
+    private static void updateObserverModuleInputs(Level level, BlockPos machinePos,
+                                                   MachineFrameworkBlockEntity blockEntity,
+                                                   int redstoneModuleSlot, RedstoneCircuit circuit) {
+        circuit.clearModuleObserverInputSignatures();
+        for (GridDirection direction : GridDirection.VALUES) {
+            Direction circuitEdge = switch (direction) {
+                case UP -> Direction.NORTH;
+                case DOWN -> Direction.SOUTH;
+                case LEFT -> Direction.WEST;
+                case RIGHT -> Direction.EAST;
+            };
+            int adjacentSlot = BaseModuleItem.getAdjacentSlotIndex(redstoneModuleSlot, direction);
+            if (adjacentSlot < 0) continue;
+
+            boolean hasFacingObserver = false;
+            for (int observerSlot = 0; observerSlot < RedstoneCircuit.GRID_SIZE; observerSlot++) {
+                RedstoneSlotData observer = circuit.getSlotData(observerSlot);
+                if (observer == null || observer.type != RedstoneComponent.OBSERVER
+                        || RedstoneCircuit.getFacingDirection(observer.rotation) != circuitEdge
+                        || !RedstoneCircuit.getBoundaryDirections(observerSlot).contains(circuitEdge)) continue;
+                hasFacingObserver = true;
+                break;
+            }
+            if (!hasFacingObserver) continue;
+
+            ItemStack adjacentModule = blockEntity.getModuleHandler().getStackInSlot(adjacentSlot);
+            if (adjacentModule.isEmpty() || !(adjacentModule.getItem() instanceof IModuleObserverOutput observerOutput)) {
+                continue;
+            }
+
+            long signature = observerOutput.getObserverStateSignature(
+                    level, machinePos, blockEntity, adjacentSlot, adjacentModule);
+            for (int observerSlot = 0; observerSlot < RedstoneCircuit.GRID_SIZE; observerSlot++) {
+                RedstoneSlotData observer = circuit.getSlotData(observerSlot);
+                if (observer == null || observer.type != RedstoneComponent.OBSERVER
+                        || RedstoneCircuit.getFacingDirection(observer.rotation) != circuitEdge
+                        || !RedstoneCircuit.getBoundaryDirections(observerSlot).contains(circuitEdge)) continue;
+                circuit.setModuleObserverInputSignature(observerSlot, signature);
+            }
+        }
+    }
+
     private static GridDirection getGridDirectionForCircuitEdge(Direction circuitEdge) {
         return switch (circuitEdge) {
             case NORTH -> GridDirection.UP;
@@ -1019,19 +1091,4 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
         };
     }
 
-    @Override
-    public void appendHoverText(@NotNull ItemStack stack, @NotNull TooltipContext context, @NotNull List<Component> tooltipComponents, @NotNull TooltipFlag tooltipFlag) {
-        if (context.registries() != null) {
-            ItemStackHandler inventory = getRedstoneInventory(stack, context.registries());
-            int componentCount = 0;
-            for (int i = 0; i < GRID_SIZE; i++) {
-                if (!inventory.getStackInSlot(i).isEmpty()) componentCount++;
-            }
-
-            tooltipComponents.add(Component.translatable("tooltip.praeteritum_futurum.redstone.circuit_slots",
-                    componentCount, GRID_SIZE).withStyle(
-                    componentCount > 0 ? ChatFormatting.GREEN : ChatFormatting.RED));
-        }
-        super.appendHoverText(stack, context, tooltipComponents, tooltipFlag);
-    }
 }

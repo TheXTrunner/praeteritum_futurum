@@ -27,6 +27,7 @@ This guide walks through creating custom modules for the **Praeteritum Futurum**
 15. [Inline Overlay System](#15-inline-overlay-system)
 16. [Module Object Storage & Cleanup](#16-module-object-storage--cleanup)
 17. [Module Implementation Checklist](#module-implementation-checklist)
+18. [Forester Tree Definitions](#18-forester-tree-definitions)
 
 ---
 
@@ -36,24 +37,26 @@ Before creating a module, your mod needs to depend on Praeteritum Futurum.
 
 ### Adding the Dependency in `build.gradle`
 
-The project does not publish artifacts to a public Maven repository. For local development, place the mod JAR in the add-on project libs directory and declare it as a dependency:
+The project does not publish artifacts to a public Maven repository. For an add-on targeting a published release, download a compatible JAR from the [GitHub Releases page](https://github.com/TheXTrunner/praeteritum_futurum/releases/latest), place it in the add-on project's `libs/` directory, and declare it as a dependency:
 
 ```groovy
 dependencies {
-    compileOnly files("libs/praeteritum-futurum-<version>.jar")
-    runtimeOnly files("libs/praeteritum-futurum-<version>.jar")
+    compileOnly files("libs/praeteritum_futurum-<version>.jar")
+    runtimeOnly files("libs/praeteritum_futurum-<version>.jar")
 }
 ```
 
+For development against unreleased code, clone the [Praeteritum Futurum repository](https://github.com/TheXTrunner/praeteritum_futurum), build it with the Gradle wrapper as described in [CONTRIBUTING.md](../CONTRIBUTING.md#building-the-mod), and use the resulting JAR from `build/libs/` in the same way. Keep the add-on's dependency range in `neoforge.mods.toml` aligned with the version in the JAR. Development builds use an experimental API and may not be compatible with published releases.
+
 ### Declaring the Dependency in `neoforge.mods.toml`
 
-Tell NeoForge that your mod requires Praeteritum Futurum. Set the version range to releases your add-on has actually tested with. This example pins the latest published release, `0.4.0`; update it to match the releases you test. `0.5.0` is in development, so use that version only when testing against a local development build, and update the add-on's declared range when it becomes available. An open-ended upper bound lets NeoForge accept later releases, but does not establish that your add-on is compatible with them.
+Tell NeoForge that your mod requires Praeteritum Futurum. Set the version range to the release or development build your add-on has actually tested with. Replace `<tested-version>` in this example with that version; do not copy the placeholder literally. An open-ended upper bound lets NeoForge accept later releases, but does not establish that your add-on is compatible with them.
 
 ```toml
 [[dependencies.your_mod_id]]
     modId="praeteritum_futurum"
     type="required"
-    versionRange="[0.4.0]"
+    versionRange="[<tested-version>]"
     ordering="NONE"
     side="BOTH"
 ```
@@ -63,7 +66,9 @@ Tell NeoForge that your mod requires Praeteritum Futurum. Set the version range 
 These are the current documented extension points for custom modules:
 
 - `com.thextrunner.praeteritum_futurum.api.module.*` (module interfaces and mode types)
+- `com.thextrunner.praeteritum_futurum.api.forester.*` (Forester tree-shape definitions)
 - `com.thextrunner.praeteritum_futurum.item.custom.BaseModuleItem`
+- `com.thextrunner.praeteritum_futurum.item.custom.GridModuleBase`
 - `com.thextrunner.praeteritum_futurum.item.custom.ProcessingModuleItem`
 - `com.thextrunner.praeteritum_futurum.item.custom.LogisticsModuleItem`
 
@@ -71,9 +76,9 @@ The interfaces and base classes are complementary options, not a required inheri
 
 ### Choosing an extension path
 
-- **Direct `Item` composition:** Use public interfaces such as `IModuleTickHandler`, `IModuleIoHandler`, `IItemHandlerModule`, `IModuleSettingProvider`, and `IModuleAnalogOutput` when you need those specific roles without the built-in overlay or direction-control behavior. The [lifecycle and IO section](#module-lifecycle-and-io-participation) and [add-on-shaped composition example](#add-on-shaped-composition-example) demonstrate this path.
-- **A module base class:** Extend `BaseModuleItem` when you need the standard inline overlay, direction controls, redstone helpers, or the `getModuleFlowIndicators()` hook. Choose `ProcessingModuleItem` or `LogisticsModuleItem` when their processing or logistics conventions fit; see [Base Classes](#2-base-classes).
-- **A larger inline view:** Use the generic [module-owned panel extension](#module-owned-inline-panels) for a substantial configuration view hosted inside the Machine Framework screen. It is separate from the compact overlay provided by `BaseModuleItem`.
+- **Direct `Item` composition:** Use public interfaces such as `IModuleTickHandler`, `IModuleAmbientSound`, `IModuleIoHandler`, `IItemHandlerModule`, `IModuleSettingProvider`, and `IModuleAnalogOutput` when you need those specific roles without the built-in overlay or direction-control behavior. The [lifecycle and IO section](#module-lifecycle-and-io-participation), [sound hooks](#module-action-and-ambient-sounds), and [add-on-shaped composition example](#add-on-shaped-composition-example) demonstrate this path.
+- **A module base class:** Extend `BaseModuleItem` for common module UI and lifecycle hooks, or `GridModuleBase` when you need reusable direction modes, adjacent-grid configuration, or flow indicators. Use `ProcessingModuleItem` for timed operations and `LogisticsModuleItem` for utility and world interactions. Implement `IModuleRedstoneControl` separately when the module should use shared redstone run control; choosing a family base does not opt in automatically. See [Base Classes](#2-base-classes).
+- **A larger inline view:** Use the generic [module-owned panel extension](#module-owned-inline-panels) for a substantial configuration view hosted inside the Machine Framework screen. It is separate from the compact grid overlay provided by `GridModuleBase`.
 - **A dedicated configuration screen:** Use the menu and screen contracts described under [API Interfaces](#3-api-interfaces) when the module needs its own container menu or full screen.
 
 Some examples also integrate directly with implementation-facing types, including `MachineFrameworkBlockEntity`, `GenericModuleConfigMenu`, and `GenericModuleConfigScreen` in the `block.entity` and `screen` packages. These types are not independently promised as stable API; their signatures and behavior may change as the framework evolves. Avoid depending on them unless your module needs that integration, and expect to update your add-on when they change.
@@ -82,24 +87,37 @@ Some examples also integrate directly with implementation-facing types, includin
 
 ## 2. Base Classes
 
-There are three optional base classes you can extend, depending on your module's purpose. A module does not have to inherit from this hierarchy to implement the public interfaces described in this guide.
+The optional base-class hierarchy has a root, a shared grid layer, and two family-specific bases, but inheritance is not the module's semantic classification. `ModuleFamily` identifies a module as Processing or Logistics independently of the helper base it uses. A module does not have to inherit from this hierarchy to implement the public interfaces described in this guide.
+
+### Semantic module families
+
+`ModuleFamily.PROCESSING` is for modules that perform a timed operation on inputs. The operation may transform an item, produce an output, or provide another effect such as Jukebox playback. `ModuleFamily.LOGISTICS` is for utility modules that manipulate or route items, blocks, entities, signals, or other world state; Logistics does not imply a single shared workflow.
+
+`IModuleFamily` declares the module's classification, or returns `null` when it does not belong to either family. `BaseModuleItem` implements it with a `null` default; `ProcessingModuleItem` and `LogisticsModuleItem` declare their matching family by default. `GridModuleBase` is family-neutral, so it can provide the same grid implementation to either family. Forester and Block Manipulator are Logistics modules built on that neutral grid layer. A direct-item add-on can implement `IModuleFamily` without extending the built-in classes. Family membership drives built-in processing and logistics tags and adjacent-module classification, but does not itself grant runtime behavior. Add-ons remain responsible for their own item tags.
 
 ### `BaseModuleItem`
-**Root of the built-in module base-class hierarchy.** Use this if your module needs its common overlay and module-grid interaction behavior but does not fit the processing or logistics patterns.
+**Root of the built-in module base-class hierarchy.** Use this if your module needs common module UI and lifecycle behavior but does not fit the processing or logistics patterns. Direction-mode configuration and its compact grid overlay are provided by `GridModuleBase`.
 
 - Provides: overlay rendering, click handling, slot hiding, face modes, tick hooks, adjacent module detection, overlay slot index management, NBT helpers
 - Constructor: `public BaseModuleItem(Properties properties)`
 - Key methods to override:
   - `renderModuleOverlay()` - draws visual indicators on the module slot
   - `getModuleFlowIndicators()` - declares visual-only directional links to neighboring grid slots for the machine overview, including item flow and module effects
+  - `getMachineOverviewTooltip(ItemStack)` - required for each concrete `BaseModuleItem` module; return the configuration lines this module should show, or an empty list when none are useful
+  - `getMachineOverviewTooltip(ItemStack, MachineFrameworkBlockEntity, int)` - optionally override the context-aware API hook to include live module status such as progress, fuel, or queued items
+  - `shouldShowMachineOverviewTooltip(ItemStack, MachineFrameworkBlockEntity, int)` - optionally return `false` when the normal item tooltip should remain visible instead of the Machine Mode summary (default: `true`)
+  - `isMachineOverviewConfigured(ItemStack, MachineFrameworkBlockEntity, int)` - return whether the module has saved setup for the overview's `Configured` or `Not configured` line
+  - `getCustomOverlayTooltip()` - describes the currently hovered inline control, including a center button's action when applicable
   - `handleCustomClick()` - handles clicks on the module's overlay
   - `tickModule()` - dispatched by `MachineFrameworkBlockEntity` on server ticks; redstone-controlled modules can be skipped when their policy denies operation
   - `isInsideOverlay()` - defines the clickable area of the overlay
+  - `isPointInOverlayForTooltip()` - optionally extends item-tooltip suppression slightly beyond the clickable area to cover rendered edge pixels
   - `opensInlineOverlay()` - returns `true` if the module uses inline overlays on the machine screen (default: `false`)
   - `isCloseButton()` - detects clicks on the overlay close button (default: no close button)
-  - `toggleDirectionMode()` - server-side handler for direction-button clicks (see [Adjacent Module Detection](#4-adjacent-module-detection))
   - `getAllowedAdjacentModuleTypes()` - declares which adjacent module types this module cares about
 - **Overlay slot index:** All modules inherit `getOverlaySlotIndex()` and `setOverlaySlotIndex()` from `BaseModuleItem`. The overlay renderer (e.g., `MachineInfoScreen`) sets the slot index before calling `renderCustomOverlay()`, enabling border-aware button rendering and adjacent-module detection without the screen needing to know about specific module types.
+- **Overview tooltip:** The normal machine screen shows a module's item name, a `Configured` or `Not configured` state, then module-provided details. The one-argument method provides configuration lines; the context-aware overload receives the installed module stack, machine block entity, and grid slot, and can add useful live status such as progress, fuel, recipe output, or queued items. Override `shouldShowMachineOverviewTooltip()` to leave the normal item tooltip in place for modules where a separate overview is not useful, as with the Inventory Module. Override `isMachineOverviewConfigured()` when the module's saved setup is not covered by the base direction, I/O-face, or config-slot checks. Read only client-visible data, such as synchronized module data channels and installed module stacks. Modules using direct `Item` composition can implement the interface without extending `BaseModuleItem`.
+- **Standalone item tooltip:** A `BaseModuleItem` included in `configurable_modules` shows the shared `Configured` label when it has non-empty saved `CustomData`. Override `hasItemTooltipConfiguration(stack, context)` when empty or runtime-only data should not count as configuration; the item tooltip is a status marker, not a place for detailed settings.
 - **Module removal guard:** Override `mayPickupModule()` to return `false` while the module is in a state that should prevent removal (e.g., while a song is playing or an operation is in progress). `ModuleConfigSlotItemHandler` also requires configuration permission, no active config viewers for that module, and an empty corresponding internal inventory slot before checking this hook. Example: JukeboxModuleItem locks itself while a song is playing.
 - **Interactable inventory slot:** Override `hasInteractableInventorySlot()` to return `true` so the player can pick up and place items in the module's slot via the machine UI. Defaults to `false` - items can only be transferred via IO modules or automation. Example: JukeboxModuleItem returns `true` so the player can manually load/remove music discs.
 - **Item validation for interactable slots:** When `hasInteractableInventorySlot()` is `true`, also override `isItemValidForSlot(stack, blockEntity, slotIndex)` to return `true` for items the module accepts. The machine UI uses this to decide whether clicking the module with an item in hand should place the item or open the config overlay. This makes the click behavior consistent: holding a valid item always places it, while an empty hand or invalid item opens the config. Example: JukeboxModuleItem returns `true` for music discs.
@@ -111,17 +129,17 @@ There are three optional base classes you can extend, depending on your module's
 
 #### Optional redstone control
 
-`BaseModuleItem` includes an opt-in run-control hook. It does not affect a module unless `supportsRedstoneControl()` returns `true`. `ProcessingModuleItem` opts in by default, while a subclass can opt out; `EjectionModuleItem` opts in separately. The basic Filter, I/O, Inventory, Redstone, and Jukebox modules do not use this control.
+`BaseModuleItem` supplies shared redstone run control to modules that implement `IModuleRedstoneControl`. Add this capability to the module class to receive the saved mode setting, configuration button, source-selection badges, and default run gate. `ProcessingModuleItem` does not opt in automatically; each built-in module that uses redstone declares the capability explicitly. Filter, I/O, Inventory, and Redstone modules do not use this control. Jukebox opts in but customizes the policy so redstone gates playlist loading without interrupting an active song.
 
 - `getRedstoneControlSignal(blockEntity, slotIndex)` returns a signal from 0 to 15. It combines the strongest world input from I/O faces in `INPUT` or `OPEN` mode with the strongest facing-edge output from any immediately adjacent Redstone Module. It does not expose a particular circuit slot. The stack-aware overload can apply a module's source-selection policy.
-- `RedstoneControlMode.IGNORE`, `HIGH`, and `LOW` mean always allow, allow while powered, and allow while unpowered. The default stored policy is `IGNORE`.
-- `getSupportedRedstoneControlModes()` declares which modes the module exposes. Override it for module-specific options, and use `setRedstoneControlMode()` or `cycleRedstoneControlMode()` to update the per-stack setting.
+- `RedstoneControlMode.IGNORE`, `HIGH`, and `LOW` mean always allow, allow while powered, and allow while unpowered. `IModuleRedstoneControl.getRedstoneControlModes()` defaults to those modes in that cycle order, and the default stored policy is `IGNORE`.
+- Override `getRedstoneControlModes()` for module-specific choices or cycling order. Include `IGNORE` as the safe default policy. Use the inherited `setRedstoneControlMode()` or `cycleRedstoneControlMode()` to update the per-stack setting.
 - `isRedstoneControlSatisfied(stack, blockEntity, slotIndex)` applies the selected policy. The machine uses this to gate the module's normal tick, not separate machine phases such as I/O item transfers.
 - `PULSE` is available in the shared enum, but `allowsSignal()` only reports whether the current level is nonzero for this mode. `RedstonePulseTracker` provides saved rising-edge detection and pending-pulse helpers for modules that queue work. Call `update()` on every control check, including outside PULSE mode, to keep the remembered signal current; consume a pulse only when the corresponding operation actually starts. Ejection and Block Manipulator show the module-specific usage pattern.
 
 The common configuration overlay shows a redstone-dust control button for opted-in modules. Click cycles supported policies forward; Shift-click cycles backward. This hook controls module behavior, not the internal redstone circuit solver.
 
-Modules that need independent control-source selection can also override `supportsRedstoneControlSourceSelection()`. When enabled, small badges appear on adjacent I/O and Redstone Module direction buttons; right-clicking a badge toggles only that neighbor's control contribution, leaving its operational route or circuit settings unchanged. Use `getRedstoneControlSignal(stack, blockEntity, slotIndex)` wherever the module reads its control signal so exclusions affect both run gating and pulse-edge detection. With no exclusions, the overload preserves the existing machine-wide I/O input and adjacent Redstone Module behavior. Ejection and Block Manipulator are the built-in examples.
+Modules that implement the capability support per-direction control-source selection by default. Override `canSelectRedstoneControlSources()` to disable the badges when a module should use the combined signal only. `BaseModuleItem.supportsRedstoneControlSourceSelection()` exposes the effective capability state. Small badges appear on adjacent I/O and Redstone Module direction buttons, and right-clicking a badge toggles only that neighbor's control contribution, leaving its operational route or circuit settings unchanged. Use `getRedstoneControlSignal(stack, blockEntity, slotIndex)` wherever the module reads its control signal so exclusions affect both run gating and pulse-edge detection. With no exclusions, the overload preserves the existing machine-wide I/O input and adjacent Redstone Module behavior.
 
 #### Machine overview flow indicators
 
@@ -157,38 +175,51 @@ new ModuleFlowIndicator(
         ResourceLocation.fromNamespaceAndPath("my_mod", "textures/gui/my_effect_link.png"));
 ```
 
-`ProcessingMode` provides defaults for processing modules: `INPUT` points into the module, `OUTPUT` points outward, and `DISABLED`/`OTHER` produce no arrow. Its default shape is `ARROW` and default color is `getColor()`. Override `getFlowDirection()`, `getFlowShape()`, or `getFlowColor()` when a mode's visual flow differs from its generic slot role, such as a potion input slot whose contents are transformed in place and then shown flowing outward. Logistics modules can instead override `BaseModuleItem.getModuleFlowIndicators()` based on their own rules. A Filter should use `EFFECT_LINK` for adjacent routes it affects, while a Redstone Module can use `SIGNAL_LINK` for adjacent enabled I/O bridges and Redstone circuit neighbors, and an arrow or chevron for modules it actively controls. Module-owned icons let third-party modules supply connection art without adding module-specific rendering branches to `ModuleScreenRenderer`.
+`ProcessingMode` provides shared grid roles: `INPUT` points into the module, `OUTPUT` points outward, and `DISABLED`/`OTHER` produce no arrow by default. Its default shape is `ARROW` and default color is `getColor()`. Override `getFlowDirection()`, `getFlowShape()`, or `getFlowColor()` when a mode's visual flow differs from its generic slot role, such as a potion input slot whose contents are transformed in place and then shown flowing outward. Logistics modules can instead override `BaseModuleItem.getModuleFlowIndicators()` based on their own rules. A Filter should use `EFFECT_LINK` for adjacent routes it affects, while a Redstone Module can use `SIGNAL_LINK` for adjacent enabled I/O bridges and Redstone circuit neighbors, and an arrow or chevron for modules it actively controls. Module-owned icons let third-party modules supply connection art without adding module-specific rendering branches to `ModuleScreenRenderer`.
 
-The built-in I/O Module uses a red `SIGNAL_LINK` to an adjacent processing module when it has an `INPUT` or `OPEN` face and that processing module has a redstone policy other than `IGNORE`. The built-in Block Manipulator uses arrows into PLACE inventories and out toward BREAK inventories, plus an `EFFECT_LINK` to its selected I/O Module. The Ejection Module marks the active adjacent I/O Module and shows arrows for configured dispense/drop sources and catch destinations.
+The built-in I/O Module uses a red `SIGNAL_LINK` to an adjacent module when it has an `INPUT` or `OPEN` face and that module has a redstone policy other than `IGNORE`. The built-in Block Manipulator uses arrows into PLACE inventories and out toward BREAK inventories, plus an `EFFECT_LINK` to its selected I/O Module. The Ejection Module marks the active adjacent I/O Module and shows arrows for configured dispense/drop sources and catch destinations.
 
-### `ProcessingModuleItem` (extends `BaseModuleItem`)
-**For modules that transform items over time.** Use this for smelting-like, brewing-like, crafting-like operations.
+### `GridModuleBase` (extends `BaseModuleItem`)
 
-- Provides: slot direction configuration (U/D/L/R arrows), progress bar overlay, config slot support, IO slot resolution
+**For modules that configure routes through neighboring Machine Framework grid slots.** This is an implementation layer, not a gameplay family: both Processing and Logistics module bases extend it. It owns direction-mode persistence and cycling, compatible-neighbor checks, flow indicators, the shared compact overlay, optional center config-item slots, and module-channel save/restore when a module stack is removed and reinstalled.
+
+- Provides: `getSlotModes()`, `getSupportedModes()`, `getCycledMode()`, direction controls, flow indicators, optional config-slot handling, and `tickGridModule()` as the subclass tick hook
+- Constructor: `public GridModuleBase(Properties properties)`
+- **Optional overrides:**
+  - `getModuleConfigKey()` - returns the stable CustomData key for saved grid modes
+  - `getSupportedModes()` - declares local modes and direction-button cycle order; DISABLED must be first
+  - `getAllowedAdjacentModuleTypes()` - declares which adjacent module categories can be configured
+  - `getMaxInputs()` / `getMaxOutputs()` / `getMaxForMode()` - limits configured direction counts
+  - `hasConfigSlot()` and the config-item accessors - enable an optional center-slot setting
+  - `tickGridModule()` - performs module-specific per-tick work after shared channel restoration
+
+Use this layer when a module needs the shared grid UI or route configuration but should not inherit a processing or logistics workflow. For a module with no direction controls, `getSupportedModes()` may remain empty; use its own configuration path and override `opensInlineOverlay()` if it still needs a custom inline overlay.
+
+#### Linked inventory order
+
+`ModuleInventoryLinks.resolveAdjacentIoSlots()` is a shared helper for any grid module that uses `ProcessingMode` input and output roles. It returns configured neighboring Inventory Module slots in machine-grid reading order: ascending slot index, top-to-bottom and left-to-right. For a module in the center of the grid, that means `UP`, `LEFT`, `RIGHT`, then `DOWN`. This is grid position, not a physical side of the machine. `MachineFrameworkBlockEntity.getAdjacentSlots()` uses the same order, so I/O transfers and combined I/O handlers follow it too. Keep this order when iterating the returned lists so multi-inventory behavior is deterministic. The order does not require every operation to use only one source: module logic may consume from the first suitable inventory or draw from several, depending on the operation. For example, the Apiary uses the first input with a usable harvesting tool and an output that can accept its product, while modules that fill multiple internal inputs can draw from multiple links in one pass.
+
+### `ProcessingModuleItem` (extends `GridModuleBase`)
+**For modules that perform a timed operation on inputs.** The operation may transform items, produce outputs, or provide another effect such as Jukebox playback. Use this base for smelting-like, brewing-like, crafting-like, or timed playback operations.
+
+- Provides: the shared grid behavior above, processing progress/status behavior, and the analog-output implementation
 - Constructor: `public ProcessingModuleItem(Properties properties)`
 - **Must override:**
-  - `getModuleConfigKey()` - returns the NBT key for storing slot mode data
   - `processModule()` - your core processing logic, called during the module tick when it is allowed to run; a redstone policy can pause that tick without discarding module state
 - **Optional overrides:**
-  - `getMaxInputs()` - max input slots (default: unlimited)
-  - `getMaxOutputs()` - max output slots (default: unlimited)
   - `getInventorySlotLimit()` - restrict the max stack size for a specific inventory slot (default: 0 = no restriction); the Brewing Module uses this to limit ingredient slots to 1 item
-  - `hasConfigSlot()` - returns `true` to show a center config button (default: `false`)
-  - `acceptsConfigSlotItem()` - restricts what items can be placed in the config slot (default: accepts all)
-  - `useDefaultConfigSlotClick()` - returns `false` to handle config slot clicks yourself (default: `true`)
-  - `getSupportedModes()` - declares this module's local modes and direction-button cycle order (default: empty; override when using the inherited direction controls)
-  - `getMaxForMode()` - returns the max slot count for a mode (default: delegates to `getMaxInputs()`/`getMaxOutputs()` for INPUT/OUTPUT roles; override for module-specific mode limits)
-  - `getCycledMode()` - controls the slot mode cycle (usually inherited; override only for custom logic)
   - `getProgressPercent()` - returns 0.0-1.0 for the progress bar overlay
+  - `getMachineOverviewStatus()` - optionally returns module-specific live status lines for the overview tooltip; by default, processing modules show a nonzero progress percentage when `getProgressPercent()` provides one
 - **Module data channels:** Processing modules use `getModuleData(slot, channel)` and `setModuleData(slot, channel, value)` for per-tick state. See [Module Data Channels](#5-module-data-channels) below for the channel contract and NBT lifecycle rules.
-- **NBT save/restore lifecycle:** `ProcessingModuleItem` saves and restores its channel state when a processing module is picked up and placed back, subject to its save condition. This is not automatic for every module using channels. See [NBT Save and Restore Lifecycle](#nbt-save-and-restore-lifecycle) for the rules and common pitfalls.
 
-### `LogisticsModuleItem` (extends `BaseModuleItem`, implements `IConfigurableModule`)
-**For modules that manage item flow, filtering, or logistics.** Use this for modules such as Filter and I/O. The built-in redstone circuit engine is internal and is not exposed as an extension API for custom grid components.
+Grid-based modules save their shared module channels on extraction, restore them once when reinstalled, and then consume the item snapshot so it cannot overwrite later live state. A module family does not determine the contents or meaning of those channels; see [NBT Save and Restore Lifecycle](#nbt-save-and-restore-lifecycle) for the channel contract and common pitfalls.
+
+### `LogisticsModuleItem` (extends `GridModuleBase`, implements `IConfigurableModule`)
+**For logistics-family modules that provide utility through item, block, entity, signal, or other world interaction.** This base declares `ModuleFamily.LOGISTICS` and implements `IConfigurableModule`; it does not prescribe a shared routing or processing workflow. The built-in redstone circuit engine is internal and is not exposed as an extension API for custom grid components.
 
 - Provides: `IConfigurableModule` as a configuration entry point for modules that open a dedicated menu/screen
 - Constructor: `public LogisticsModuleItem(Properties properties)`
-- Inherits from `BaseModuleItem`: all overlay rendering, click handling, NBT helpers (`getCustomTag`, `modifyCustomData`, `updateStackSize`), direction config validation, and adjacent module detection
+- Inherits shared module behavior from `BaseModuleItem` and grid configuration from `GridModuleBase`; it does not impose a common logistics workflow
 - Override `openConfiguration()` when the module uses this entry point to open a dedicated server-side menu. `BaseModuleItem` supplies a no-op implementation; inline overlays and module-owned panels use their own configuration paths and do not need to open a dedicated menu.
 
 ### Module lifecycle and IO participation
@@ -201,7 +232,15 @@ Implement `IModuleTickHandler` to participate in the machine's logical-server pe
 - `shouldParticipateInModuleTick(...)` can return `false` when the module is handled in a separate grouped phase, as the Redstone Module is.
 - Callbacks receive the currently installed module `ItemStack`; do not retain that reference after the callback. The machine writes it back after `tickModule(...)` completes. If `tickModuleInput(...)` or `isRedstoneControlSatisfied(...)` changes the stack and later processing is skipped, explicitly write the stack back through `blockEntity.getModuleHandler().setStackInSlot(slotIndex, stack)` or store the state in module data channels. `shouldParticipateInModuleTick(...)` should be a side-effect-free check.
 
-Implement `IModuleIoHandler` to receive `tickInputs(...)` and `tickOutputs(...)` during the configured IO transfer cadence. On due transfer ticks, all input callbacks run before module callbacks; all output callbacks run after module processing and redstone circuit evaluation. Callbacks run server-side in module-grid order. The machine retains responsibility for phase order, cadence, and chunk-ticking checks, while modules own their transfer behavior and item-safety rules. The module stack is not automatically written back after an IO callback, so explicitly persist any stack mutation and do not retain the stack reference.
+Implement `IModuleIoHandler` to receive `tickInputs(...)` and `tickOutputs(...)` during the configured IO transfer cadence. On due transfer ticks, all input callbacks run before module callbacks; all output callbacks run after module processing and redstone circuit evaluation. Input callbacks run in a rotating order across installed I/O handler modules, while output callbacks run in module-grid order. The built-in I/O module also rotates adjacent input destinations after successful transfers, skipping full or filter-rejected targets. The machine retains responsibility for phase order, cadence, and chunk-ticking checks, while modules own their transfer behavior and item-safety rules. The module stack is not automatically written back after an IO callback, so explicitly persist any stack mutation and do not retain the stack reference.
+
+### Module action and ambient sounds
+
+Use `ModuleSoundHelper.play(level, pos, soundEvent)` to play a vanilla or modded one-shot sound at the machine with the `BLOCKS` category and default volume and pitch. The overload accepting `SoundSource`, volume, and pitch lets a module tune the playback. These methods are server-side guarded; call them only after a discrete operation succeeds, such as a craft or completed processing operation.
+
+For ambient sounds, implement `IModuleAmbientSound`. The machine calls `tickAmbientSound(...)` once per client tick for each installed module that implements it. Check client-visible machine state so the sound is limited to the period when the module is active. `ModuleSoundHelper.playRandomly(level, pos, soundEvent, oneIn)` plays locally with a one-in-N chance, using the `BLOCKS` category and default volume and pitch; its overload accepts a custom category, volume, and pitch. It is client-side only, so it does not broadcast a sound packet or play on the server. For other timing, position, or sound behavior, call `Level.playLocalSound(...)` directly from the callback. This follows the vanilla pattern of client-side ambient sounds played randomly while a block is active, rather than starting a continuous sound loop.
+
+The built-in Smelting, Blast, and Smoker Modules use their synchronized burn-time channel to play their respective vanilla ambient sounds while lit. This is separate from the server-side action sound path, and both are optional for add-on modules.
 
 ### Add-on-shaped composition example
 
@@ -228,13 +267,14 @@ void openConfiguration(ServerPlayer player, ItemStack moduleStack, int slotIndex
 For modules that add custom container slots and handle their menu callbacks through `IModuleMenuContext`. The shared `GenericModuleConfigMenu` implements this context, but providers can target the API contract rather than that concrete menu class.
 
 ```java
-void addModuleSlots(Inventory playerInventory, ItemStack moduleStack, BlockPos blockPos, Consumer<Slot> slotAdder)
+void addModuleSlots(Inventory playerInventory, ItemStack moduleStack, BlockPos blockPos,
+                    Consumer<Slot> slotAdder, int moduleSlotIndex)
 default void saveMenuData(IModuleMenuContext menu, HolderLookup.Provider registries)
 default void handleMenuClick(IModuleMenuContext menu, int slotId, int button, ClickType clickType, Player player)
 default ItemStack handleQuickMove(IModuleMenuContext menu, Player player, int index)
 ```
 
-`IModuleMenuContext` exposes the configured module stack, machine position and module index, live menu slots, carried stack, and vanilla click/quick-move fallbacks. Treat the slot list as read-only in structure; update the `Slot` instances, but do not add or remove slots through the returned list. The shared menu calls `saveMenuData()` when it closes. Override the default callback to persist custom slot contents or other menu-owned state; providers that persist every change immediately do not need to override it. The deprecated overloads accepting `GenericModuleConfigMenu` remain as compatibility bridges for existing providers, but new implementations should use `IModuleMenuContext`.
+`addModuleSlots()` receives the configured module's machine-grid index so it can bind live inventory handlers to the correct installed module. `IModuleMenuContext` exposes the configured module stack, machine position and module index, live menu slots, carried stack, and vanilla click/quick-move fallbacks. Treat the slot list as read-only in structure; update the `Slot` instances, but do not add or remove slots through the returned list. The shared menu calls `saveMenuData()` when it closes. Override the default callback to persist custom slot contents or other menu-owned state; providers that persist every change immediately do not need to override it. The callbacks use `IModuleMenuContext` directly; this experimental API does not retain overloads for the concrete `GenericModuleConfigMenu`.
 
 ### `IModuleAnalogOutput`
 Implement this optional interface when a module can provide a comparator-style value from 0 to 15. A Redstone Module comparator reads the value only when its rear input points out through a circuit boundary directly adjacent to that module. Modules with no meaningful analog state do not need to implement the interface.
@@ -245,6 +285,16 @@ int getComparatorOutputSignal(Level level, BlockPos pos, MachineFrameworkBlockEn
 ```
 
 The framework clamps the returned value to 0-15. The helper `IModuleAnalogOutput.getItemStackSignal(stack)` uses vanilla's container fullness calculation for one stack; `getItemHandlerSignal(handler)` applies it across every handler slot, including empty slots in the average, while the overload accepting selected slot indices averages only those slots. Both return 0 for an empty container. Built-in modules use this interface for storage, processing links, and internal buffers; modules with vanilla comparator semantics, such as Composter and Jukebox, expose those values directly.
+
+### `IModuleObserverOutput`
+Implement this optional interface when a module has a meaningful state that should trigger an adjacent Redstone Module Observer. The Observer must be at the circuit edge facing the module's neighboring machine-grid slot. Unlike `IModuleAnalogOutput`, this interface exposes a change-detected state signature, not a redstone strength.
+
+```java
+long getObserverStateSignature(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity,
+                               int slotIndex, ItemStack moduleStack)
+```
+
+The framework polls this callback during server-side circuit evaluation and the Observer uses its normal two-game-tick delay and two-game-tick pulse. Return a stable signature that changes only when the state you want players to observe changes; avoid values such as per-tick progress that would create frequent pulses. The callback must be inexpensive and side-effect-free. Modules without this interface are not directly observable across a circuit edge. Built-in examples are the Apiary's honey-ready state and the Forester, Ejection, and Grinder Modules' empty/non-empty output queues. Queue item counts can change without another pulse as long as the queue remains occupied.
 
 **Screen extensibility:** Extend `GenericModuleConfigScreen` when your module can use the shared module-config menu and wants its standard background and return-to-machine button. Put module controls in a module-specific screen class and have the module implement `ICustomScreenProvider`; the shared screen factory will select that screen for the module. The built-in Filter Module demonstrates this screen pattern. Feeder and Grinder instead use the [module-owned inline panel API](#module-owned-inline-panels). Use a separate menu type and screen registration when your module needs a different container layout or data payload.
 
@@ -383,13 +433,13 @@ public interface CyclingMode<T> {
 }
 ```
 
-**How it works:** When the player shift-clicks a direction button, the client sends the shift state to the server via the packet. Modes that use `CyclingMode<T>` can select `previous()` instead of `next()`. Processing modules do not use this interface for their local modes: `ProcessingModuleItem` cycles through the order returned by `getSupportedModes()`, in reverse when shift is held. Built-in jukebox, inventory, and IO mode enums implement this interface.
+**How it works:** When the player shift-clicks a direction button, the client sends the shift state to the server via the packet. Modes that use `CyclingMode<T>` can select `previous()` instead of `next()`. Grid modules do not use this interface for their local modes: `GridModuleBase` cycles through the order returned by `getSupportedModes()`, in reverse when shift is held. Built-in jukebox, inventory, and IO mode enums implement this interface.
 
-**To implement:** Add `implements CyclingMode<MyMode>` to a mode enum when your module handles cycling through `toggleDirectionMode()` and wants the interface's forward/reverse helpers. Processing modules should instead implement `ProcessingMode` on a module-local enum and declare its cycle in `getSupportedModes()`; see [Creating a Processing Module](#6-creating-a-processing-module).
+**To implement:** Add `implements CyclingMode<MyMode>` to a mode enum when your module handles cycling through `toggleDirectionMode()` and wants the interface's forward/reverse helpers. Grid modules should instead implement `ProcessingMode` on a module-local enum and declare its cycle in `getSupportedModes()`; see [Creating a Processing Module](#6-creating-a-processing-module).
 
 ### `ProcessingMode`
 
-`ProcessingMode` is implemented by each processing module's own mode type; it is not a shared enum of every mode used by the framework. It provides the metadata and generic role that the shared processing base class needs:
+`ProcessingMode` is implemented by a grid module's own mode type; it is not a shared enum of every mode used by the framework. It provides the metadata and generic role that the shared grid implementation needs:
 
 - `getLabelChar()` returns the short label shown on the mode button.
 - `getColor()` returns the mode button's ARGB color.
@@ -397,7 +447,7 @@ public interface CyclingMode<T> {
 - `getRole()` returns a shared role: `DISABLED`, `INPUT`, `OUTPUT`, or `OTHER`. Module-specific modes remain owned by their module and can use `OTHER` when they do not have generic input/output behavior.
 - `getName()` defaults to the enum constant's name when implemented by an enum, or `toString()` otherwise; override it when a different persisted/display name is required.
 
-The processing module declares which modes it supports and their cycle order through `getSupportedModes()`. The shared processing behavior applies only to the generic input/output roles; module-specific limits and behavior stay with the module that defines those modes.
+The grid module declares which modes it supports and their cycle order through `getSupportedModes()`. The shared behavior applies only to the generic input/output roles; module-specific limits and behavior stay with the module that defines those modes.
 
 ### Processing mode translations
 
@@ -424,7 +474,7 @@ Configurable modules that use direction-based configuration (U/D/L/R buttons) ca
 
 The mod uses grid directions and Minecraft world directions for different coordinates; `RelativeSide` translates labels relative to the machine's facing:
 
-- **`GridDirection`** - navigates the machine's 9-column by 3-row module grid. Values: `UP`, `DOWN`, `LEFT`, `RIGHT`. Direction-button clicks and adjacent-module lookup use this type. Modules own their saved representation; some translate grid directions to world directions for route configuration.
+- **`GridDirection`** - navigates the machine's 9-column by 3-row module grid. Its enum values are `UP`, `DOWN`, `LEFT`, `RIGHT`; inventory-source scans use ascending adjacent slot index instead, which follows machine-grid reading order. Direction-button clicks and adjacent-module lookup use this type. Modules own their saved representation; some translate grid directions to world directions for route configuration. Whether an operation uses the first suitable source or several depends on that module's behavior.
 - **`Direction` (Minecraft)** - world-facing block directions (`NORTH`, `SOUTH`, `WEST`, `EAST`, `UP`, `DOWN`). It is used by I/O face handling and world operations such as redstone input/output and Block Manipulator placement/breaking.
 - **`RelativeSide`** - represents `FRONT`, `BACK`, `LEFT`, `RIGHT`, `UP`, and `DOWN` relative to the machine's horizontal facing, then converts those sides to and from world `Direction` values.
 
@@ -434,10 +484,12 @@ Using `GridDirection` for slot navigation prevents confusing neighboring module 
 
 `BaseModuleItem` provides these shared methods:
 
-- **`AdjacentModuleType` enum** - classifies modules into `NONE`, `INVENTORY`, `IO`, `FILTER`, `PROCESSING`, and `LOGISTICS`.
+- **`AdjacentModuleType` enum** - classifies adjacent slots into `NONE`, `INVENTORY`, `IO`, `FILTER`, `PROCESSING`, and `LOGISTICS`. Inventory, I/O, and Filter remain specific roles; other `BaseModuleItem` modules are classified by `getModuleFamily()`.
 - **`getAdjacentSlotIndex(slotIndex, dir)`** - delegates to `GridDirection.getAdjacentSlotIndex()` to compute the adjacent slot, or -1 for grid borders.
 - **`getAdjacentModuleType(blockEntity, slotIndex, dir)`** - returns the type of module sitting adjacent in a `GridDirection`.
 - **`getClickedDirection(slotX, slotY, mx, my, slotIndex)`** - determines which direction button was clicked, with border awareness. Returns a `@Nullable GridDirection` (`null` if no button was clicked).
+
+`BaseModuleItem.getModuleType(stack)` returns `NONE` for modules without a declared family or one of the specific adjacent roles. A third-party item can implement `IModuleFamily` to participate in `PROCESSING` or `LOGISTICS` adjacent configuration; extending `ProcessingModuleItem` or `LogisticsModuleItem` supplies that family's default declaration, and a module that reuses the other family's implementation can override it. The built-in `processing_modules` and `logistics_modules` tags are generated from registered built-in declarations; add-ons maintain their own item tags.
 
 ### Declaring Allowed Adjacent Types
 
@@ -517,17 +569,17 @@ public void handleCustomClick(double mouseX, double mouseY, int slotX, int slotY
 
 `validateAndSyncDirectionConfig()` is available to every `BaseModuleItem` subclass. It combines three steps: collects configured directions, validates and resets any that are invalid, then sends reset packets to the server. Inheriting the helper does not cause validation to run unless the module calls it.
 
-**Shortcut for ProcessingModuleItem subclasses:** The `ProcessingModuleItem` base class already calls `validateAndSyncDirectionConfig()` in its `handleCustomClick()` implementation - no extra work needed. Just override the three hooks above.
+**Shortcut for grid modules:** The `GridModuleBase` base class already calls `validateAndSyncDirectionConfig()` in its `handleCustomClick()` implementation - no extra work needed. Just override the three hooks above.
 
 **When it runs:** Validation runs at the point where a module calls the helper, commonly when its overlay is clicked. The method returns `true` if any direction was reset, `false` if all configs were already valid.
 
-**Built-in usage:** The `ProcessingModuleItem` base class, Jukebox Module, and Ejection Module use this pattern. If you place a processing module adjacent to an Inventory Module, set a direction to `INPUT`, then replace the Inventory Module, the setting resets the next time the module invokes validation.
+**Built-in usage:** The `GridModuleBase` base class, Jukebox Module, and Ejection Module use this pattern. If you place a grid module adjacent to an Inventory Module, set a direction to `INPUT`, then replace the Inventory Module, the setting resets the next time the module invokes validation.
 
 ---
 
 ## 5. Module Data Channels
 
-Module data channels are per-slot integer state stored by the Machine Framework. They are saved with the machine block entity and persist across ticks; a module's values are cleared when it is removed. Only processing modules use `ProcessingModuleItem`'s pickup save/restore path automatically, and its save conditions determine whether the channels are copied into the module stack.
+Module data channels are per-slot integer state stored by the Machine Framework. They are saved with the machine block entity and persist across ticks; a module's values are cleared when it is removed. `GridModuleBase` automatically saves and restores all six channels on the module stack, using `shouldSaveModuleChannels()` to decide whether there is runtime state worth saving. Processing modules use channels 0 to 3 for their common progress convention; other families may assign their own meanings.
 
 ### Channel Array
 
@@ -551,16 +603,16 @@ Out-of-bounds access returns `0` (read) or is silently ignored (write).
 | 1 | `burnTimeTotal` / `total` | Processing modules, including Jukebox (song duration) | Maximum fuel/progress or playback duration where applicable. |
 | 2 | `cookTime` / module-specific | Smelting/Blast/Smoker/Brewing; Jukebox | Secondary processing progress, or the Jukebox playlist position. |
 | 3 | `cookTimeTotal` / module-specific | Smelting/Blast/Smoker/Brewing | Secondary progress maximum where applicable. |
-| 4 | Module-specific | Jukebox (stalled flag); Grinder (status ID) | Not interpreted by `ProcessingModuleItem` except for its legacy stalled-state restore guard. |
+| 4 | Module-specific | Jukebox (stalled flag); Grinder (status ID) | Used by the default grid restore guard to avoid restoring over an active stalled state. |
 | 5 | Module-specific | Jukebox (shuffle-cycle flag); Grinder (backlog item count); Crafter (previous redstone signal) | These values are module-owned and are not a universal channel contract. |
 
-**Channels 0 to 3** are the processing convention managed by `ProcessingModuleItem`; other modules may reuse those indices for their own state. Channels **4 and 5** are commonly module-specific. These meanings are not globally enforced or reserved by the Machine Framework.
+**Channels 0 to 3** are the processing convention used by `ProcessingModuleItem`; other modules may reuse those indices for their own state. Channels **4 and 5** are commonly module-specific. These meanings are not globally enforced or reserved by the Machine Framework.
 
 ### Rules for Using Channels
 
-1. **Channels 0 to 3 follow the processing convention.** If you extend `ProcessingModuleItem`, these indices are used by its progress UI and save/restore lifecycle. You may read and write them in `processModule()`, but the base class may restore them from saved NBT on tick.
+1. **Channels 0 to 3 follow the processing convention.** If you extend `ProcessingModuleItem`, these indices are used by its progress UI. `GridModuleBase` owns save/restore for all six channels and may restore them from saved NBT on tick.
 
-2. **Channels 4 to 5 are commonly module-specific.** If a `ProcessingModuleItem` subclass stores state there, the pickup path copies all six channels only when its save condition is met. A module that uses another channel as its only active state must extend or replace that save condition if it needs the value to survive pickup.
+2. **Channels 4 to 5 are commonly module-specific.** The default grid pickup path copies all six channels when its save condition is met. Override `shouldSaveModuleChannels(blockEntity, slotIndex)` if a module's active state uses different channel indices or needs a different save condition.
 
 3. **For more than 6 channels of state,** store additional data in the module's CustomData NBT using `BaseModuleItem.getCustomTag()` and `BaseModuleItem.modifyCustomData()`, or use `blockEntity.setModuleObject(slotIndex + offset, object)` for complex objects (like the Jukebox shuffle order list stored at `slotIndex + 100`).
 
@@ -568,11 +620,11 @@ Out-of-bounds access returns `0` (read) or is silently ignored (write).
 
 ### NBT Save and Restore Lifecycle
 
-`ProcessingModuleItem` manages saving and restoring channel state for processing modules. This does not apply to all modules that use the Machine Framework's channel array.
+`GridModuleBase` manages saving and restoring channel state for grid modules. Direct `BaseModuleItem` subclasses and standalone modules must manage their own channel persistence if they need it.
 
-#### Save (`saveProgressData`)
+#### Save (`saveModuleChannelsOnPickup`)
 
-Called when a processing module is picked up from the grid. It copies all 6 channels to the module item's `CustomData` under `ModuleChannels` only when any of these conditions is true:
+Called when a grid module is picked up from the grid. The default `shouldSaveModuleChannels(blockEntity, slotIndex)` copies all 6 channels to the module item's `CustomData` under `ModuleChannels` only when any of these conditions is true:
 
 - Channel 0 (`burnTime`) > 0
 - Channel 2 (`cookTime`) > 0
@@ -580,28 +632,28 @@ Called when a processing module is picked up from the grid. It copies all 6 chan
 
 If none of these conditions are met, no NBT is saved - the module is considered idle.
 
-**Important:** If your module uses channel 4 or 5 for state that should persist across pickup, ensure the save condition includes your channel. The current save condition checks `burnTime > 0 || cookTime > 0 || stalled > 0`. If you add a new flag in channel 5 that should trigger a save, you must update the save condition in `saveProgressData()`.
+**Important:** If your module uses a different channel as its only active state, override `shouldSaveModuleChannels()` so pickup preserves that state. The default condition checks `burnTime > 0 || cookTime > 0 || stalled > 0`.
 
 #### Restore (`tickModule`)
 
-Called every tick before `processModule()`. Restores saved channels from NBT when:
+Called every tick before `tickGridModule()` (and therefore before `processModule()` in Processing modules). Restores saved channels from NBT when:
 
 - Channel 0 == 0 AND channel 2 == 0 (no active progress)
 - Channel 4 == 0 (no stalled state)
 - The module stack contains saved `ModuleChannels` NBT
 
-**Why the stalled guard exists:** When a module is in a stalled state (channel 4 > 0), the restore is skipped so the stall handler in `processModule()` has a chance to run first. Without this guard, the restore would overwrite channels 0 and 2 with saved values (which are 0 when stalled), wiping the stalled flag before the stall handler can resolve it. This was the root cause of the Jukebox disc deletion bug.
+**Why the stalled guard exists:** When a module is in a stalled state (channel 4 > 0), the restore is skipped so the stall handler in the module's tick callback has a chance to run first. Without this guard, the restore would overwrite channels 0 and 2 with saved values (which are 0 when stalled), wiping the stalled flag before the stall handler can resolve it. This was the root cause of the Jukebox disc deletion bug.
 
-#### Clear (`clearProgressData`)
+#### Clear (`clearSavedModuleChannels`)
 
-Removes the `ModuleChannels` NBT from the module item. Call this when a processing operation completes successfully, and you don't want the progress to carry over.
+Removes the `ModuleChannels` NBT from the module item. Call this when an operation completes successfully and you don't want the saved runtime channels to carry over.
 
 ### Common Pitfalls
 
 | Pitfall | Symptom | Fix |
 |---------|---------|-----|
 | Using channel index >= NUM_CHANNELS | State silently dropped; module behaves as if channel is always 0 | Ensure `MachineFrameworkBlockEntity.NUM_CHANNELS` is large enough for your highest channel index |
-| Not updating save condition | Module-specific state lost on pickup | Add your channel to the `if` condition in `saveProgressData()` |
+| Not updating save condition | Module-specific state lost on pickup | Override `shouldSaveModuleChannels(blockEntity, slotIndex)` |
 | Not updating restore channel count | Module-specific state not restored on place back | Ensure the restore loop iterates over all channels you use |
 | NBT restore overwrites active state | Module state resets mid-operation | The stalled guard (channel 4 check) prevents this; for other flags, add similar guards |
 | Assuming module slot is empty for state detection | Guard never triggers - the module slot always contains the module item itself | Use channel values, not slot emptiness, to detect module state |
@@ -620,9 +672,9 @@ The `+ 100` offset avoids collision with integer channel indices. The Jukebox Mo
 
 ### Shift-Click Reverse Mode Cycling
 
-Direction buttons can support **shift-click to cycle modes in reverse order**. `ProcessingModuleItem` handles this automatically by traversing the module's `getSupportedModes()` order backward. Other module types can implement reverse cycling in `toggleDirectionMode()`; `CyclingMode<T>` provides `next()` and `previous()` helpers for that pattern.
+Direction buttons can support **shift-click to cycle modes in reverse order**. `GridModuleBase` handles this automatically by traversing the module's `getSupportedModes()` order backward. Other module types can implement reverse cycling in `toggleDirectionMode()`; `CyclingMode<T>` provides `next()` and `previous()` helpers for that pattern.
 
-**How it works:** In `handleCustomClick()`, call `isShiftHeld()` (inherited from `BaseModuleItem`) to detect whether the player held shift. The shift state is sent to the server via the packet (`ServerboundToggleModuleDirectionPacket` and `ServerboundToggleIoFacePacket`), so the server handles the cycling direction. Processing module mode enums implement `ProcessingMode`, not `CyclingMode`; the base processing class uses the declared supported-mode order for both directions.
+**How it works:** In `handleCustomClick()`, call `isShiftHeld()` (inherited from `BaseModuleItem`) to detect whether the player held shift. The shift state is sent to the server via the packet (`ServerboundToggleModuleDirectionPacket` and `ServerboundToggleIoFacePacket`), so the server handles the cycling direction. Grid module mode enums implement `ProcessingMode`, not `CyclingMode`; `GridModuleBase` uses the declared supported-mode order for both directions.
 
 The `isShiftHeld()` helper wraps `Screen.hasShiftDown()` so all modules use the same reliable GUI-context shift detection. Never use `player.isShiftKeyDown()` in GUI contexts - it doesn't reflect keyboard state during mouse events.
 
@@ -710,7 +762,8 @@ public class MyProcessingModule extends ProcessingModuleItem {
     protected void processModule(Level level, BlockPos pos, MachineFrameworkBlockEntity be, int slotIndex, ItemStack stack) {
         // 1. Resolve adjacent inventory slots according to this module's configured roles
         Map<GridDirection, ProcessingMode> modes = getSlotModes(stack, NBT_KEY);
-        ResolvedIoSlots resolved = resolveAdjacentIoSlots(be, slotIndex, modes);
+        ModuleInventoryLinks.ResolvedIoSlots resolved =
+                ModuleInventoryLinks.resolveAdjacentIoSlots(be, slotIndex, modes);
 
         // 2. Read inputs from resolved.inputs()
         // 3. Check recipe / process
@@ -729,8 +782,8 @@ The role describes only the behavior the shared framework can apply; it does not
 | Role | Shared behavior |
 |------|-----------------|
 | `DISABLED` | Marks an inactive direction. This mode must be first in `getSupportedModes()`. |
-| `INPUT` | Counts against `getMaxInputs()` and is returned as an input by `resolveAdjacentIoSlots()`. The module still decides which items are valid and how to process them. |
-| `OUTPUT` | Counts against `getMaxOutputs()` and is returned as an output by `resolveAdjacentIoSlots()`. The module decides what it produces and writes. |
+| `INPUT` | Counts against `getMaxInputs()` and is returned as an input by `ModuleInventoryLinks.resolveAdjacentIoSlots()`. The module still decides which items are valid and how to process them. |
+| `OUTPUT` | Counts against `getMaxOutputs()` and is returned as an output by `ModuleInventoryLinks.resolveAdjacentIoSlots()`. The module decides what it produces and writes. |
 | `OTHER` | No generic input/output resolution or count limit is applied. Handle this mode in the module's own processing logic, or apply a custom limit in `getMaxForMode()`. |
 
 The names below are examples used by built-in module-local enums, not members of a shared enum:
@@ -745,7 +798,7 @@ The names below are examples used by built-in module-local enums, not members of
 
 Built-in modules declare only their own cycle: Smelting, Blast, and Smoker use `DISABLED`, `INPUT`, `FUEL`, `OUTPUT`; Brewing uses `DISABLED`, `POTION`, `INGREDIENT`; Anvil, Cartography, Composter, Grindstone, and Stonecutter use `DISABLED`, `INPUT`, `OUTPUT`. Your `getSupportedModes()` array determines cycle order; shift-click traverses that order backward. The disabled mode must be first.
 
-`resolveAdjacentIoSlots()` only classifies `INPUT` and `OUTPUT` roles. Modes such as `FUEL` and `INGREDIENT` have role `OTHER`, so inspect the local enum values in `processModule()` to handle them. For example, a module can set a one-slot fuel limit like this:
+`ModuleInventoryLinks.resolveAdjacentIoSlots()` only classifies `INPUT` and `OUTPUT` roles. Modes such as `FUEL` and `INGREDIENT` have role `OTHER`, so inspect the local enum values in `processModule()` to handle them. For example, a module can set a one-slot fuel limit like this:
 
 ```java
 @Override
@@ -864,7 +917,7 @@ Place a 16-by-16 PNG at:
 assets/<your_mod_id>/textures/gui/container/my_module_overlay.png
 ```
 
-The overlay texture is blitted by your `renderModuleOverlay()` method. The default `ProcessingModuleItem` overlay shows U/D/L/R arrows and a progress bar; you can add your own visual elements on top.
+The overlay texture is blitted by your `renderModuleOverlay()` method. The default `GridModuleBase` overlay shows U/D/L/R arrows, while `ProcessingModuleItem` adds its progress indicator; you can add your own visual elements on top.
 
 ### Item Model
 Create a JSON model at:
@@ -907,7 +960,7 @@ data/praeteritum_futurum/tags/item/machine_modules.json
 ```
 
 **Optional tags:**
-- `praeteritum_futurum:processing_modules`: adds progress data save/restore on pickup
+- `praeteritum_futurum:processing_modules`: classifies a module as Processing and enables the channel pickup-save fallback for modules that do not extend `GridModuleBase`; the tag alone does not provide channel restoration
 - `praeteritum_futurum:configurable_modules`: accepted in Data Cleaning recipe
 - `praeteritum_futurum:logistics_modules`: for logistics categorization
 
@@ -922,7 +975,7 @@ The shared module-configuration packet paths include these built-in payloads. Th
 | Packet | Purpose |
 |--------|---------|
 | `ServerboundToggleModuleDirectionPacket` | Cycles direction modes (U/D/L/R) via `toggleDirectionMode()`. Carries a `GridDirection` for grid-adjacent slot directions. |
-| `ServerboundSetModuleConfigItemPacket` | Sets a processing module's config-slot item through its supported config-item contract. |
+| `ServerboundSetModuleConfigItemPacket` | Sets a grid module's config-slot item through its supported config-item contract. |
 | `ServerboundSetModuleTextPacket` | Sets text for a module implementing `ITextInputModule`. |
 | `ServerboundOpenModuleConfigPacket` | Requests opening a module configuration entry point implemented by `IConfigurableModule`. |
 | `ServerboundToggleIoFacePacket` | Changes an I/O Module's world-face mode. |
@@ -930,7 +983,7 @@ The shared module-configuration packet paths include these built-in payloads. Th
 | `ServerboundSetModuleSettingTargetPacket` | Selects or clears the active inline module target in `MachineInfoMenu` for setting updates. |
 | `ServerboundSetModulePanelStatePacket` | Opens or closes a registered module-owned panel in the active machine menu. |
 | `ServerboundResetModuleDirectionPacket` | Synchronizes a stale direction setting reset when a module invokes its validation helper. |
-| `ServerboundToggleRedstoneControlSourcePacket` | Toggles an eligible grid direction as a redstone control-signal source for modules that opt into source selection. |
+| `ServerboundToggleRedstoneControlSourcePacket` | Toggles an eligible grid direction as a redstone control-signal source for modules that support source selection. |
 
 ### Direction Toggle Delegation
 
@@ -1008,7 +1061,8 @@ public class ConverterModuleItem extends ProcessingModuleItem {
     @Override
     protected void processModule(Level level, BlockPos pos, MachineFrameworkBlockEntity be, int slotIndex, ItemStack stack) {
         Map<GridDirection, ProcessingMode> modes = getSlotModes(stack, NBT_KEY);
-        ResolvedIoSlots resolved = resolveAdjacentIoSlots(be, slotIndex, modes);
+        ModuleInventoryLinks.ResolvedIoSlots resolved =
+                ModuleInventoryLinks.resolveAdjacentIoSlots(be, slotIndex, modes);
 
         // Need at least 1 input and 1 output
         if (resolved.inputs().isEmpty() || resolved.outputs().isEmpty()) return;
@@ -1331,15 +1385,13 @@ The center slot (the module slot itself) can serve different purposes depending 
 
 ### UI Drawing Helpers
 
-`BaseModuleItem` and `ProcessingModuleItem` provide protected helper methods to avoid duplicating UI rendering code across modules:
+`BaseModuleItem` and `GridModuleBase` provide protected helper methods to avoid duplicating UI rendering code across modules:
 
 | Helper | Class | Description |
 |--------|-------|-------------|
 | `drawCloseButton(graphics, font, slotX, slotY)` | `BaseModuleItem` | Draws the standard 16-by-16 close (X) button with raised border - position is controlled by the `slotX`/`slotY` parameters passed |
 | `drawDarkHatchLid(graphics, slotX, slotY)` | `BaseModuleItem` | Draws a dark gray panel over the center slot to indicate it has no function |
-| `drawDirectionButtons(graphics, font, slotX, slotY, blockEntity, modes)` | `ProcessingModuleItem` | Draws the 4 direction buttons (U/D/L/R) around a module slot, with border awareness |
-| `drawProcessingButton(graphics, font, x, y, mode)` | `ProcessingModuleItem` | Draws a single direction button with the mode's color and label |
-| `drawProcessingButtonWithCheck(graphics, font, slotIndex, blockEntity, x, y, dir, mode)` | `ProcessingModuleItem` | Like `drawProcessingButton`, but checks if the adjacent module type is allowed and renders disabled if not |
+| `drawDirectionButtons(graphics, font, slotX, slotY, blockEntity, modes)` | `GridModuleBase` | Draws the four direction buttons (U/D/L/R) around a module slot, with border and adjacent-type awareness |
 
 **Usage example:**
 
@@ -1347,7 +1399,7 @@ The center slot (the module slot itself) can serve different purposes depending 
 @Override
 public void renderCustomOverlay(GuiGraphics graphics, int slotX, int slotY, ItemStack stack,
                                  MachineFrameworkBlockEntity blockEntity, Font font) {
-    // Direction buttons (from ProcessingModuleItem)
+    // Direction buttons (from GridModuleBase)
     Map<GridDirection, ProcessingMode> modes = getSlotModes(stack, getModuleConfigKey());
     drawDirectionButtons(graphics, font, slotX, slotY, blockEntity, modes);
 
@@ -1521,3 +1573,55 @@ protected void processModule(Level level, BlockPos pos, MachineFrameworkBlockEnt
 - [ ] Add to `praeteritum_futurum:machine_modules` tag
 - [ ] (Optional) Add to `processing_modules` / `configurable_modules` tags
 - [ ] (Optional) Add a crafting recipe
+
+## 18. Forester Tree Definitions
+
+The Forester does not harvest a component merely because tagged logs and leaves touch. Its built-in tree definition requires a connected trunk that rises at least two blocks and nearby non-persistent leaves, with the lowest trunk log supported by dirt or, for mangrove logs, mangrove roots; this accepts bent trunks such as acacia while still rejecting ordinary player-placed leaves. For mangroves, connected mangrove roots, hanging propagules, and moss carpets directly supported by mangrove roots are also queued and removed with the tree, preventing loose drops from being left in the world. Canopy scanning also checks a definition-controlled radius around connected logs for disconnected leaf clusters, which is needed by vanilla azalea trees; the default radius is three blocks on each axis, and the registry caps it at six. Scans are bounded, and candidates that exceed their definition's bounds are left untouched.
+
+The Forester's direction controls configure up to two input links and two output links. An input link points to an adjacent I/O Module, whose world-facing `INPUT` or `OPEN` face identifies the tree target; the Machine overview shows a connection marker for each configured I/O link and flow indicators for output inventories. Output links point to adjacent Inventory Modules that receive queued drops.
+
+Mods with different tree blocks or shapes can register a `ForesterTreeDefinition` with `ForesterTreeRegistry` during mod initialization. A definition identifies its log and leaf states, can optionally identify other connected tree parts such as roots or fruit, validates the candidate, and may adjust its scan limits, including the radius used to find disconnected foliage, within the registry's hard safety caps:
+
+```java
+ForesterTreeRegistry.register(
+        ResourceLocation.fromNamespaceAndPath("examplemod", "large_tree"),
+        new ForesterTreeDefinition() {
+            @Override
+            public boolean isLog(BlockState state) {
+                return state.is(ExampleModBlocks.RUBBER_LOG.get());
+            }
+
+            @Override
+            public boolean isLeaf(BlockState state) {
+                return state.is(ExampleModBlocks.RUBBER_LEAVES.get());
+            }
+
+            @Override
+            public boolean isAdditionalTreePart(BlockState state) {
+                return state.is(ExampleModBlocks.RUBBER_ROOT.get());
+            }
+
+            @Override
+            public boolean matchesTree(ServerLevel level, BlockPos inputLog,
+                                       Set<BlockPos> logs, Set<BlockPos> leaves) {
+                return logs.size() >= 4 && leaves.size() >= 6;
+            }
+
+            @Override
+            public int maximumHorizontalRadius() {
+                return 16;
+            }
+
+            @Override
+            public int maximumVerticalDistance() {
+                return 48;
+            }
+
+            @Override
+            public int maximumLeafSearchRadius() {
+                return 4;
+            }
+        });
+```
+
+The `logs` and `leaves` sets passed to `matchesTree` are immutable snapshots. `isAdditionalTreePart` defaults to `false`; blocks it accepts are discovered by bounded adjacency from the recognized logs, leaves, and other accepted parts, and are included in the staged loot and removal. Keep the matcher specific to the tree's shape and root conditions. Standard vanilla leaves expose a `PERSISTENT` state property, which is true for player-placed leaves; the built-in matcher excludes those. Shape matching still cannot prove a tree's generation history, so a player-built structure that deliberately matches a registered definition and state may be recognized; this API reduces accidental matches rather than tracking natural-tree provenance.

@@ -3,6 +3,7 @@ package com.thextrunner.praeteritum_futurum.item.custom;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.api.module.CyclingMode;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleAnalogOutput;
+import com.thextrunner.praeteritum_futurum.api.module.RedstoneControlMode;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleIoHandler;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleFlowIndicator;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
@@ -18,7 +19,6 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -48,6 +48,35 @@ public class IoModuleItem extends LogisticsModuleItem implements IModuleIoHandle
 
     public IoModuleItem(Properties properties) {
         super(properties);
+    }
+
+    @Override
+    public List<Component> getMachineOverviewTooltip(ItemStack stack) {
+        if (getFaceModes(stack).values().stream().noneMatch(mode -> mode != FaceMode.DISABLED)) {
+            return List.of();
+        }
+        return getFaceConfigurationTooltip(stack);
+    }
+
+    private List<Component> getFaceConfigurationTooltip(ItemStack stack) {
+        Map<RelativeSide, FaceMode> modes = getFaceModes(stack);
+        List<Component> tooltip = new ArrayList<>();
+        tooltip.add(Component.translatable("tooltip.praeteritum_futurum.face_configurations")
+                .withStyle(ChatFormatting.GRAY));
+        for (Map.Entry<RelativeSide, FaceMode> entry : modes.entrySet()) {
+            FaceMode mode = entry.getValue();
+            ChatFormatting color = switch (mode) {
+                case DISABLED -> ChatFormatting.DARK_GRAY;
+                case INPUT -> ChatFormatting.BLUE;
+                case OUTPUT -> ChatFormatting.RED;
+                case OPEN -> ChatFormatting.DARK_PURPLE;
+            };
+            tooltip.add(Component.translatable("tooltip.praeteritum_futurum.face_configuration_entry",
+                    relativeSideName(entry.getKey()), Component.translatable("module.praeteritum_futurum.io_module.face_mode." +
+                            mode.name().toLowerCase(java.util.Locale.ROOT)))
+                    .withStyle(color));
+        }
+        return tooltip;
     }
 
     /**
@@ -432,7 +461,7 @@ public class IoModuleItem extends LogisticsModuleItem implements IModuleIoHandle
             if (hasRedstoneInputFace
                     && adjacentStack.getItem() instanceof BaseModuleItem controlledModule
                     && controlledModule.supportsRedstoneControl()
-                    && controlledModule.getRedstoneControlMode(adjacentStack) != BaseModuleItem.RedstoneControlMode.IGNORE
+                    && controlledModule.getRedstoneControlMode(adjacentStack) != RedstoneControlMode.IGNORE
                     && controlledModule.isRedstoneControlSourceEnabled(adjacentStack, controlDirection)) {
                 indicators.add(new ModuleFlowIndicator(direction,
                         ModuleFlowIndicator.FlowDirection.NONE,
@@ -495,31 +524,4 @@ public class IoModuleItem extends LogisticsModuleItem implements IModuleIoHandle
         }
     }
 
-    /**
-     * Appends a clean, color-coded summary of face configurations to the item's tooltip.
-     */
-    @Override
-    public void appendHoverText(@NotNull ItemStack stack, Item.@NotNull TooltipContext context, @NotNull List<Component> tooltipComponents, @NotNull TooltipFlag tooltipFlag) {
-        if (stack.has(DataComponents.CUSTOM_DATA)) {
-            Map<RelativeSide, FaceMode> modes = getFaceModes(stack);
-            tooltipComponents.add(Component.translatable("tooltip.praeteritum_futurum.face_configurations")
-                    .withStyle(ChatFormatting.GRAY));
-            for (Map.Entry<RelativeSide, FaceMode> entry : modes.entrySet()) {
-                FaceMode mode = entry.getValue();
-
-                ChatFormatting color = switch (mode) {
-                    case DISABLED -> ChatFormatting.DARK_GRAY;
-                    case INPUT -> ChatFormatting.BLUE;
-                    case OUTPUT -> ChatFormatting.RED;
-                    case OPEN -> ChatFormatting.DARK_PURPLE;
-                };
-
-                tooltipComponents.add(Component.translatable("tooltip.praeteritum_futurum.face_configuration_entry",
-                        relativeSideName(entry.getKey()), Component.translatable("module.praeteritum_futurum.io_module.face_mode." +
-                                mode.name().toLowerCase(java.util.Locale.ROOT)))
-                        .withStyle(color));
-            }
-        }
-        super.appendHoverText(stack, context, tooltipComponents, tooltipFlag);
-    }
 }

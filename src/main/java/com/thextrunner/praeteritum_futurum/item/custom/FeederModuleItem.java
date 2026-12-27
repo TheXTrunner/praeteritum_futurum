@@ -7,6 +7,7 @@ import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.api.module.CyclingMode;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleAnalogOutput;
 import com.thextrunner.praeteritum_futurum.api.module.IModulePanelProvider;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleRedstoneControl;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleFlowIndicator;
 import com.thextrunner.praeteritum_futurum.api.module.ModulePanel;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleSetting;
@@ -62,7 +63,8 @@ import java.util.UUID;
 /**
  * Attracts nearby common livestock to an enabled output face and feeds them compatible food.
  */
-public class FeederModuleItem extends LogisticsModuleItem implements IModulePanelProvider, IModuleAnalogOutput {
+public class FeederModuleItem extends LogisticsModuleItem
+        implements IModulePanelProvider, IModuleAnalogOutput, IModuleRedstoneControl {
     private static final String MODES_KEY = "FeederModes";
     private static final String IO_MODES_KEY = "FeederIoModes";
     private static final String SPECIES_MASK_KEY = "FeederSpeciesMask";
@@ -235,10 +237,6 @@ public class FeederModuleItem extends LogisticsModuleItem implements IModulePane
         return super.getModuleSetting(id);
     }
 
-    @Override
-    public boolean supportsRedstoneControl() {
-        return true;
-    }
 
     @Override
     public boolean isRedstoneControlIndicatorActive(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
@@ -518,17 +516,20 @@ public class FeederModuleItem extends LogisticsModuleItem implements IModulePane
     }
 
     @Override
+    public List<Component> getMachineOverviewTooltip(ItemStack stack) {
+        List<Component> tooltip = new ArrayList<>(getConfiguredDirectionSummary(stack));
+        tooltip.add(Component.translatable("module.praeteritum_futurum.feeder_module.species.enabled_count",
+                Integer.bitCount(getSpeciesMask(stack))).withStyle(ChatFormatting.GRAY));
+        return tooltip;
+    }
+
+    @Override
     public List<Component> getCustomOverlayTooltip(double mouseX, double mouseY, int slotX, int slotY,
                                                    ItemStack stack, MachineFrameworkBlockEntity blockEntity,
                                                    int slotIndex) {
         if (isWithinBounds(mouseX, mouseY, slotX, slotY, 16, 16)) {
-            return List.of(
-                    Component.translatable("module.praeteritum_futurum.feeder_module.species.title")
-                            .withStyle(ChatFormatting.AQUA),
-                    Component.translatable("module.praeteritum_futurum.feeder_module.species.enabled_count",
-                            Integer.bitCount(getSpeciesMask(stack))).withStyle(ChatFormatting.GRAY),
-                    tooltipHint("module.praeteritum_futurum.feeder_module.species.click_hint")
-            );
+            return List.of(Component.translatable("module.praeteritum_futurum.feeder_module.species.click_hint")
+                    .withStyle(ChatFormatting.GRAY));
         }
 
         List<Component> baseTooltip = super.getCustomOverlayTooltip(mouseX, mouseY, slotX, slotY,
@@ -584,7 +585,7 @@ public class FeederModuleItem extends LogisticsModuleItem implements IModulePane
         }
 
         List<ModuleFlowIndicator> indicators = new ArrayList<>();
-        for (GridDirection direction : GridDirection.VALUES) {
+        for (GridDirection direction : GridDirection.getAdjacentDirectionsInSlotOrder(slotIndex)) {
             int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex);
             if (adjacentSlot < 0) continue;
             ItemStack adjacentStack = blockEntity.getModuleHandler().getStackInSlot(adjacentSlot);
@@ -665,7 +666,7 @@ public class FeederModuleItem extends LogisticsModuleItem implements IModulePane
     private List<Integer> findAdjacentInventorySlots(MachineFrameworkBlockEntity blockEntity, int slotIndex,
                                                       ItemStack stack) {
         List<Integer> inventorySlots = new ArrayList<>();
-        for (GridDirection direction : GridDirection.VALUES) {
+        for (GridDirection direction : GridDirection.getAdjacentDirectionsInSlotOrder(slotIndex)) {
             int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex);
             if (adjacentSlot >= 0 && getInventoryMode(stack, direction) == InventoryMode.FOOD
                     && blockEntity.getModuleHandler().getStackInSlot(adjacentSlot).is(ModItems.INVENTORY_MODULE.get())) {

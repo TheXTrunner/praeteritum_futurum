@@ -22,13 +22,13 @@ The I/O face settings refer to the machine's physical sides. The Block Manipulat
 
 ## Inventory Pools and Operation Rate
 
-All adjacent inventories marked `PLACE` form one source pool. For each placement attempt, the module uses the first configured inventory containing a block item. Inventories marked `BREAK` form a shared destination pool for drops. Any drops that do not fit are left at the broken block's position.
+All adjacent inventories marked `PLACE` form one source pool. For each placement attempt, the module checks them in machine-grid reading order: top to bottom, then left to right. For a Block Manipulator in the center, that means Up, Left, Right, then Down. It uses the first configured inventory with a block item that can be placed at the target. Inventories marked `BREAK` form a shared destination pool for drops and use the same order. Drops that do not fit remain at the broken block's position.
 
 Adjacent Filter Modules can limit what the Block Manipulator places or breaks. A filter beside the Block Manipulator applies to all operations; a filter beside the selected I/O Module applies to operations through that I/O Module.
 
 For placement, filters beside `PLACE` inventories decide which blocks can be used. If a stack is rejected, the module checks the next source. For breaking, filters match the target block's item type, while filters beside `BREAK` inventories decide whether those inventories can accept its drops. If every break route rejects the target, the block is left untouched. The basic Filter Module matches item types only; it does not inspect item components or block-entity data.
 
-During one pass, the Block Manipulator places at most one block on each enabled I/O face. Separate Block Manipulators work independently, even when they share an I/O Module, so a machine with several manipulators can place multiple blocks in one game tick. Stacking blocks such as scaffolding makes this especially noticeable.
+During one pass, the Block Manipulator places at most one block on each enabled I/O face. Multiple Block Manipulators work independently, even when they share an I/O Module, so they can place several blocks in one game tick. This is especially noticeable with blocks that stack, such as scaffolding.
 
 The **Block Module Tick Rate** setting controls the delay between operation attempts. It defaults to 8 game ticks and can be set from 1 to 100. Higher values make the module work less often.
 

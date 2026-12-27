@@ -18,13 +18,15 @@ This is a code-oriented map of the mod for contributors and module authors. It d
 | Package | Responsibility |
 |---|---|
 | `api.module` | Public module contracts for tick/IO participation, item handlers, analog output, settings, menu authorization, mode cycling, text input, and server-safe inline panel definitions. `api.module.client` contains client-only panel and config-screen registries. |
-| `block`, `block.entity` | Machine block, block entity type, relative-side mapping, machine inventory, module data, persistence, and ticking. |
+| `api.forester` | Public Forester tree-definition contract and registry for add-on tree recognition. |
+| `block`, `block.entity` | Machine block, block entity type, relative-side mapping, machine inventory, module data, persistence, ticking, and Apiary bee-home coordination. |
 | `item`, `item.custom` | Item registration and module implementations, including the shared module base classes and Block Manipulator module item. |
 | `blockmanipulator` | Block Manipulator processing coordination, placement, breaking, scaffolding placement, debug-log sampling, and a placement test fixture. |
+| `forester` | Bounded tree-candidate discovery, ordinary loot staging, block removal, and harvest feedback for the Forester. |
 | `inventory` | Item-handler adapters for module constraints, config slots, single slots, and read-only views. |
 | `client` | Client-only setup and rendering: machine and module renderers, IO overlay model loading, panel/screen registries, key mappings, and ghost-item rendering. |
 | `network` | Serverbound payloads for machine and module UI actions. `ModulePacketHandler` provides shared validation and dispatch logic, including typed module-setting updates. |
-| `mixin`, `accessor` | Piston hooks, Machine Framework block-entity data movement, and targeted survival-placement handling for spawner and trial-spawner item data. The custom piston path supports only this mod's Machine Framework block entity. |
+| `mixin`, `accessor` | Piston hooks, Machine Framework block-entity data movement, targeted survival-placement handling for spawner and trial-spawner item data, and Bee hive hooks used by the Apiary. The custom piston path supports only this mod's Machine Framework block entity. |
 | `screen` | Machine and module menus, screens, and menu-type registration. |
 | `redstone` | Internal redstone circuit model, component state, and render snapshots. These are implementation classes, not a custom-component extension API. |
 | `recipe` | Custom recipe types and serializers. |
@@ -35,17 +37,29 @@ This is a code-oriented map of the mod for contributors and module authors. It d
 | `event` | Gameplay event handlers, such as Yool interactions. |
 | `loot` | Loot table modifiers, such as the Husk sand drop modifier. |
 
-For module inheritance and shared behavior, start with `BaseModuleItem` and its `ProcessingModuleItem` and `LogisticsModuleItem` specializations. These base classes are optional: modules can also participate by implementing public `api.module` interfaces directly. For machine-wide coordination and item transfer, see `MachineFrameworkBlockEntity` and the package-private `MachineInventoryTransfer`. Representative concrete implementations include `EjectionModuleItem`, `FeederModuleItem`, `GrinderModuleItem`, `BlockManipulatorModuleItem`, `IoModuleItem`, and `RedstoneModuleItem`. Feature-specific deep dives are linked from the relevant sections below; this page focuses on cross-cutting structure and lifecycle.
+For module inheritance and shared behavior, start with `BaseModuleItem`, then `GridModuleBase` for reusable machine-grid configuration, and its `ProcessingModuleItem` and `LogisticsModuleItem` family bases. These base classes are optional: modules can also participate by implementing public `api.module` interfaces directly. For machine-wide coordination and item transfer, see `MachineFrameworkBlockEntity` and the package-private `MachineInventoryTransfer`. Representative concrete implementations include `EjectionModuleItem`, `FeederModuleItem`, `GrinderModuleItem`, `BlockManipulatorModuleItem`, `IoModuleItem`, and `RedstoneModuleItem`. Feature-specific deep dives are linked from the relevant sections below; this page focuses on cross-cutting structure and lifecycle.
 
 ## Block Manipulator Runtime
 
 The Block Manipulator separates module configuration and scheduling from world operations. `BlockManipulatorModuleItem` owns direction modes, selected I/O state, redstone-source exclusions, and pulse state; `BlockManipulatorProcessingEngine` resolves configured routes and delegates placement and breaking to their respective engines. A pulse permits one pass across configured I/O faces, not necessarily one block operation. See the [Block Manipulator engine guide](BLOCK-MANIPULATOR-ENGINE.md) for implementation and testing details, and the [player guide](https://github.com/TheXTrunner/praeteritum_futurum/wiki/Block-Manipulator) for setup and behavior.
 
+## Apiary Module Runtime
+
+`ApiaryModuleItem` owns both the bee occupants and honey level in the module stack's `CustomData`; neither is machine-wide block-entity state. `MachineFrameworkBlockEntity` delegates bee-home lifecycle work to `ApiaryBeeHome`, while the Bee mixins let supported bees target the machine and enter near a clear world-facing `OPEN` I/O face. The Apiary stores up to the vanilla hive occupant limit, including each bee's entity data and entry time. Stored occupants are released when the machine is removed, and Blueprint data deliberately excludes the Apiary's bees and honey.
+
+`ApiaryBeeHome` periodically assigns nearby eligible bees to an available Apiary, captures them at an open entrance, and releases stored bees after their occupation period when daytime and weather conditions allow. A bee returning with nectar increases the module's honey level. At level 5, `ApiaryModuleItem.processModule()` checks linked inventory inputs and outputs in machine-grid reading order: a glass bottle can produce a honey bottle, or shears can produce three honeycombs and take durability damage. Harvesting only proceeds when a matching output has room. The current hooks target Minecraft's `Bee` class and subclasses; independently implemented bee entities do not participate automatically.
+
+## Forester Module Runtime
+
+`ForesterModuleItem` owns link configuration and the persistent harvest queue. A configured Forester input link selects an adjacent I/O Module; any of that I/O Module's world-facing `INPUT` or `OPEN` faces can identify a target log. A harvest needs at least one linked output Inventory Module and an empty queue. Queued drops are moved to eligible outputs before the Forester attempts another tree, with adjacent filters respected; Blueprint data excludes the queue.
+
+`ForesterHarvestEngine` discovers a bounded candidate using a registered `ForesterTreeDefinition`, stages ordinary block drops into a 27-slot buffer, and changes the world only if the complete harvest fits. The built-in definition recognizes tagged logs and non-persistent leaves, then validates a rooted trunk and canopy; it also includes mangrove roots, hanging propagules, and root-supported moss carpets. Additional tree shapes and parts can be registered through `ForesterTreeRegistry`; its API and scan safety limits are documented in the [Module API Guide](MODULE-API-GUIDE.md#18-forester-tree-definitions). These rules match block shapes and states, not generation history, so a deliberately constructed matching shape can still qualify.
+
 ## Grid vs. World Directions
 
 The mod uses grid directions and Minecraft world directions for different coordinates; `RelativeSide` translates labels relative to the machine's facing:
 
-- **`GridDirection`** - navigates the machine's internal 9-column by 3-row grid of slots. It has four values: `UP` (row above), `DOWN` (row below), `LEFT` (slot to the left), and `RIGHT` (slot to the right). Direction-button clicks and adjacent-module lookup use this type. Modules own their saved representation; some translate grid directions to world directions for route configuration. It lives in `block/GridDirection.java`.
+- **`GridDirection`** - navigates the machine's internal 9-column by 3-row grid of slots. It has four values: `UP` (row above), `DOWN` (row below), `LEFT` (slot to the left), and `RIGHT` (slot to the right). Direction-button clicks and adjacent-module lookup use this type. Inventory source scans use ascending slot index, or top-to-bottom and left-to-right, rather than enum declaration order. Modules own their saved representation; some translate grid directions to world directions for route configuration. It lives in `block/GridDirection.java`.
 
 - **`Direction` (Minecraft)** - represents world-facing block directions (`NORTH`, `SOUTH`, `WEST`, `EAST`, `UP`, `DOWN`). It is used by IO face handling and by world operations such as redstone input/output and Block Manipulator placement/breaking.
 
@@ -53,9 +67,13 @@ The mod uses grid directions and Minecraft world directions for different coordi
 
 Using `GridDirection` for slot navigation prevents confusing neighboring module slots with neighboring world blocks. `NORTH` and `SOUTH` are world directions, not grid directions.
 
+`GridModuleBase` contains shared direction-mode persistence, cycling, overlay behavior, optional config-item slots, flow indicators, and module-channel pickup/placement persistence. `ProcessingModuleItem` adds timed-operation behavior, while `LogisticsModuleItem` declares the Logistics family and does not impose a single utility workflow. This keeps gameplay family separate from reusable grid implementation.
+
+`ModuleInventoryLinks.resolveAdjacentIoSlots()` is the shared inventory-link resolver for grid modules whose saved modes use the generic `INPUT` and `OUTPUT` roles. It filters to adjacent Inventory Modules and returns each role in machine-grid reading order. Module-specific roles such as `FUEL` or `INGREDIENT` remain the owning module's responsibility.
+
 ## Slot Mode Cycle Configuration
 
-Each processing module declares its own slot modes via `getSupportedModes()`. A basic example is `{DISABLED, INPUT, OUTPUT}`. Modules can add their own modes. For example, furnace modules define `FUEL`, while the Brewing Module defines `POTION` and `INGREDIENT`. The base `getCycledMode()` method in `ProcessingModuleItem` iterates only over the modes each module supports. The shared `ProcessingMode.Role` is only for common behavior such as input/output counts; module-specific modes use `OTHER` and remain defined by their owning module classes.
+Each grid module that uses direction buttons declares its own slot modes via `getSupportedModes()`. A basic example is `{DISABLED, INPUT, OUTPUT}`. Modules can add their own modes. For example, furnace modules define `FUEL`, while the Brewing Module defines `POTION` and `INGREDIENT`. The base `getCycledMode()` method in `GridModuleBase` iterates only over the modes each module supports. The shared `ProcessingMode.Role` is only for common behavior such as input/output counts; module-specific modes use `OTHER` and remain defined by their owning module classes.
 
 Per-mode slot limits are controlled by `getMaxForMode()`, which delegates to `getMaxInputs()` and `getMaxOutputs()` for INPUT and OUTPUT modes. A module overrides `getMaxForMode()` for its own special-mode limits; for example, the furnace modules each limit their FUEL mode to one direction, and Brewing limits INGREDIENT to one direction.
 
@@ -68,11 +86,11 @@ Configurable modules that use direction-based configuration (U/D/L/R buttons) ne
 - **`AdjacentModuleType` enum** - classifies modules into `NONE`, `INVENTORY`, `IO`, `FILTER`, `PROCESSING`, and `LOGISTICS`.
 - **`getAdjacentSlotIndex()`** - delegates to `GridDirection.getAdjacentSlotIndex()` to compute the grid slot index adjacent to a given slot, returning -1 for grid borders.
 - **`getAdjacentModuleType()`** - returns the `AdjacentModuleType` of the module sitting adjacent in a `GridDirection`.
-- **`getAllowedAdjacentModuleTypes()`** - hook subclasses override to declare which built-in adjacent types they care about. For example, processing modules return only `INVENTORY`, while the Ejection Module returns both `INVENTORY` and `IO`.
+- **`getAllowedAdjacentModuleTypes()`** - hook subclasses override to declare which built-in adjacent types they care about. Grid modules with direction modes return only `INVENTORY` by default; modules without grid modes retain the empty base default. Forester, Block Manipulator, Feeder, Grinder, and Ejection accept both `INVENTORY` and `IO`.
 - **`isAdjacentModuleAllowed()` / `hasAllowedAdjacentModule()`** - check if an adjacent module type is relevant for configuration.
 - **`getClickedDirection()` / `isInsideButton()`** - shared UI helpers for direction-button click detection with border awareness. Returns a `GridDirection`.
 
-The enum is a built-in classification, not a registry for arbitrary add-on items. It recognizes the built-in module families and add-ons extending the processing or logistics base classes; other items are classified as `NONE`. This prevents users from configuring directions toward irrelevant recognized types and provides a consistent pattern for modules using the shared overlay.
+`ModuleFamily` is the semantic classification: Processing means a timed operation on inputs, including operations such as Jukebox playback that do not transform an item; Logistics means utility through item, block, entity, signal, or other world interaction. It does not imply a shared workflow or grant behavior. `ProcessingModuleItem` and `LogisticsModuleItem` declare their families by default; modules reusing another family's implementation can override `getModuleFamily()`, and direct-item modules can implement `IModuleFamily`. Forester and Block Manipulator are Logistics modules that reuse the neutral `GridModuleBase` implementation without inheriting Processing. Built-in family tags and general adjacent-module classification derive from these declarations, while Inventory, I/O, and Filter remain specific adjacent-module roles.
 
 ## NBT Helpers
 
@@ -81,8 +99,6 @@ The enum is a built-in classification, not a registry for arbitrary add-on items
 - **`getCustomTag(stack, key)`** - reads a sub-compound from the module's CustomData NBT. Returns an empty `CompoundTag` if the key doesn't exist.
 - **`modifyCustomData(stack, key, action)`** - modifies a sub-compound in CustomData NBT. Uses direct component replacement (not `CustomData.update()`) so client-side UI updates immediately without waiting for a sync packet.
 - **`updateStackSize(stack, hasConfig)`** - sets the item's max stack size to 1 when the module has configuration (like a tool), or removes the component when unconfigured.
-
-These were previously only in `LogisticsModuleItem` but are now in `BaseModuleItem` so all modules (Processing, Logistics, and custom) can use them without duplication.
 
 ## Direction Toggle Packet Pattern
 
@@ -94,7 +110,7 @@ Modules using the common direction overlay can reuse this packet without registe
 
 The machine UI supports distinct extension paths for different amounts of module-owned configuration:
 
-- **Base-module overlay:** `BaseModuleItem` provides compact controls on the Machine Framework screen, including the familiar direction buttons, center-slot behavior, and redstone controls. This path is part of the base-class hierarchy; implementing other module interfaces does not require extending it.
+- **Base-module overlay:** `BaseModuleItem` provides common overlay and redstone controls; `GridModuleBase` adds compact direction buttons, center-slot behavior, and grid flow indicators. This path is part of the base-class hierarchy; implementing other module interfaces does not require extending it.
 - **Module-owned inline panel:** A module implementing `IModulePanelProvider` can provide a larger view hosted inside the machine screen. The common-side panel definition declares state and slots, while a registered client view renders controls. Feeder and Grinder use panels for settings; Crafter uses one for its Recipe/Contents view.
 - **Dedicated menu and screen:** A module can open its own configuration menu and screen through the menu-provider contracts when its UI should be separate from the machine overview.
 
@@ -218,7 +234,7 @@ A comparator at a circuit boundary can also read a directly adjacent module impl
 
 `CrafterModuleItem` is a `ProcessingModuleItem` with a module-owned ten-slot item handler: nine real ingredient cells and one result buffer. The handler is cached and persisted through the module stack, while a separate nine-slot configuration stores the ghost recipe filters.
 
-- The existing processing-module direction overlay remains responsible for adjacent Inventory Module connections. `INPUT` links are sources for matching recipe items; each eligible item is distributed among its matching recipe cells. Items that match no configured cell remain in their source inventory.
+- The inherited grid direction overlay is responsible for adjacent Inventory Module connections. `INPUT` links are sources for matching recipe items; each eligible item is distributed among its matching recipe cells. Items that match no configured cell remain in their source inventory.
 - Each recipe cell accepts one configured item stack as its filter. The recipe is matched through the Minecraft crafting recipe manager using a 3×3 `CraftingInput`; the module does not implement its own shaped or shapeless recipe matcher.
 - The server only consumes one item from each occupied recipe cell after confirming that the result fits in the result buffer and that every crafting remainder can be retained in its original cell or an `OUTPUT` inventory. If either condition fails, ingredients remain untouched.
 - The module pushes the buffered result to connected `OUTPUT` Inventory Modules. The result remains in its module-owned buffer until an output accepts it or a player removes it in Contents mode.

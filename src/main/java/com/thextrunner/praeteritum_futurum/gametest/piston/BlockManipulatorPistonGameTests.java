@@ -24,10 +24,8 @@ import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.piston.MovingPistonBlock;
 import net.minecraft.world.level.block.piston.PistonMovingBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-@GameTestHolder(PraeteritumFuturumMod.MODID)
 @PrefixGameTestTemplate(false)
 public final class BlockManipulatorPistonGameTests {
     private static final int MANIPULATOR_SLOT = 13;
@@ -35,7 +33,8 @@ public final class BlockManipulatorPistonGameTests {
     private BlockManipulatorPistonGameTests() {
     }
 
-    @GameTest(template = "pistonunloadeddestinationgametests.empty", batch = "blockManipulatorPiston",
+    @GameTest(template = "pistonunloadeddestinationgametests.empty", templateNamespace = PraeteritumFuturumMod.MODID,
+            batch = "blockManipulatorPiston",
             timeoutTicks = 40)
     public static void blockBreakerIgnoresPistonTransitBlocksAndPreservesHeldMachineData(GameTestHelper helper) {
         BlockPos machinePos = new BlockPos(1, 1, 1);
@@ -87,7 +86,8 @@ public final class BlockManipulatorPistonGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "pistonunloadeddestinationgametests.empty", batch = "blockManipulatorPiston",
+    @GameTest(template = "pistonunloadeddestinationgametests.empty", templateNamespace = PraeteritumFuturumMod.MODID,
+            batch = "blockManipulatorPiston",
             timeoutTicks = 240)
     public static void preservesManipulatorConfigurationAndResumesAfterStickyMove(GameTestHelper helper) {
         BlockPos pistonPos = new BlockPos(1, 1, 1);
@@ -159,37 +159,43 @@ public final class BlockManipulatorPistonGameTests {
         });
     }
 
-    @GameTest(template = "pistonunloadeddestinationgametests.empty", batch = "blockManipulatorPistonDirections",
+    @GameTest(template = "pistonunloadeddestinationgametests.empty", templateNamespace = PraeteritumFuturumMod.MODID,
+            batch = "blockManipulatorPistonDirections",
             timeoutTicks = 40)
     public static void preservesMachineDataWhenPushedNorth(GameTestHelper helper) {
         verifyMachineMovementInDirection(helper, Direction.NORTH);
     }
 
-    @GameTest(template = "pistonunloadeddestinationgametests.empty", batch = "blockManipulatorPistonDirections",
+    @GameTest(template = "pistonunloadeddestinationgametests.empty", templateNamespace = PraeteritumFuturumMod.MODID,
+            batch = "blockManipulatorPistonDirections",
             timeoutTicks = 40)
     public static void preservesMachineDataWhenPushedSouth(GameTestHelper helper) {
         verifyMachineMovementInDirection(helper, Direction.SOUTH);
     }
 
-    @GameTest(template = "pistonunloadeddestinationgametests.empty", batch = "blockManipulatorPistonDirections",
+    @GameTest(template = "pistonunloadeddestinationgametests.empty", templateNamespace = PraeteritumFuturumMod.MODID,
+            batch = "blockManipulatorPistonDirections",
             timeoutTicks = 40)
     public static void preservesMachineDataWhenPushedEast(GameTestHelper helper) {
         verifyMachineMovementInDirection(helper, Direction.EAST);
     }
 
-    @GameTest(template = "pistonunloadeddestinationgametests.empty", batch = "blockManipulatorPistonDirections",
+    @GameTest(template = "pistonunloadeddestinationgametests.empty", templateNamespace = PraeteritumFuturumMod.MODID,
+            batch = "blockManipulatorPistonDirections",
             timeoutTicks = 40)
     public static void preservesMachineDataWhenPushedWest(GameTestHelper helper) {
         verifyMachineMovementInDirection(helper, Direction.WEST);
     }
 
-    @GameTest(template = "pistonunloadeddestinationgametests.empty", batch = "blockManipulatorPistonDirections",
+    @GameTest(template = "pistonunloadeddestinationgametests.empty", templateNamespace = PraeteritumFuturumMod.MODID,
+            batch = "blockManipulatorPistonDirections",
             timeoutTicks = 40)
     public static void preservesMachineDataWhenPushedUp(GameTestHelper helper) {
         verifyMachineMovementInDirection(helper, Direction.UP);
     }
 
-    @GameTest(template = "pistonunloadeddestinationgametests.empty", batch = "blockManipulatorPistonDirections",
+    @GameTest(template = "pistonunloadeddestinationgametests.empty", templateNamespace = PraeteritumFuturumMod.MODID,
+            batch = "blockManipulatorPistonDirections",
             timeoutTicks = 40)
     public static void preservesMachineDataWhenPushedDown(GameTestHelper helper) {
         verifyMachineMovementInDirection(helper, Direction.DOWN);

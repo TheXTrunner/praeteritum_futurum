@@ -5,6 +5,27 @@ All notable changes to Praeteritum Futurum will be documented in this file.
 
 [Project README](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/README.md) | [Documentation index](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/README.md)
 
+## [0.6.0] - 2026-12-26
+
+### Added
+- **Apiary Module** stores bee and honey data on the module, lets bees enter and leave through clear configured `OPEN` I/O faces, and automatically harvests honey. At honey level 5, input bottles produce honey bottles or shears produce three honeycombs for configured output inventories; shears take durability damage.
+- **Forester Module** harvests recognized trees targeted through linked I/O `INPUT` or `OPEN` faces and queues ordinary drops for linked inventories; built-in recognition includes mangrove roots, hanging propagules, and root-supported moss carpets, with add-on tree definitions supported.
+- **Module sound APIs** let add-on modules play one-shot action sounds on the server and optional ambient sounds on the client. Built-in modules play sounds for successful actions, while Smelting, Blast, and Smoker Modules play ambient sounds while burning.
+- **Jukebox redstone control** can gate playlist loading or queue one disc per pulse; a disc already playing always finishes.
+- **Ejection Module `DISPENSE` mode** can feed flowers that grant suspicious-stew effects to adult brown Mooshrooms, then collect the resulting stew with a bowl through the configured `CATCH` route.
+- **Machine overview tooltips** show the module's name, whether it is configured, and useful details such as progress, fuel, queued items, recipe outputs, Jukebox song titles and playback modes, and Apiary bee and honey levels; configured module items use a consistent “Configured” label when saved data is present.
+- **Boundary Observers** can detect when Apiary honey becomes ready or is harvested, and when Forester, Ejection, or Grinder output queues become occupied or empty.
+
+### Changed
+- **Ejection Module `CATCH` mode** buffers eligible returned items that do not fit in the configured catch inventory, then retries them before dispensing resumes. Items rejected by filters or exceeding buffer capacity remain in the world.
+- **Adjacent inventory priority** follows the machine grid's top-to-bottom, left-to-right reading order.
+- **I/O Modules** share scarce input items more evenly: modules pulling from the same external inventory take turns being checked first, and each module rotates among its linked inventory destinations after successful pulls.
+- **Redstone source badges** are available on every module with redstone control, so adjacent I/O and Redstone Module signals can be included or ignored individually.
+- **Composter Module** waits one second after reaching full compost before producing bone meal, matching vanilla's maturation delay.
+
+### Fixed
+- **Yool rotation** no longer leaves blocks that require support floating; it skips invalid orientations and rotates to the next facing that can survive at the block's position. Blocks with no valid alternate orientation remain unchanged.
+
 ## [0.5.1] - 2026-12-22
 
 ### Fixed

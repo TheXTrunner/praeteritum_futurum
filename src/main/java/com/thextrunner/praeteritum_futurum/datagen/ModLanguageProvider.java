@@ -50,6 +50,8 @@ public class ModLanguageProvider extends LanguageProvider {
         addItem(ModItems.BREWING_MODULE, "Brewing Module");
         addItem(ModItems.EJECTION_MODULE, "Ejection Module");
         addItem(ModItems.FEEDER_MODULE, "Feeder Module");
+        addItem(ModItems.APIARY_MODULE, "Apiary Module");
+        addItem(ModItems.FORESTER_MODULE, "Forester Module");
         addItem(ModItems.GRINDER_MODULE, "Grinder Module");
         addItem(ModItems.BLOCK_MANIPULATOR_MODULE, "Block Manipulator Module");
         addItem(ModItems.JUKEBOX_MODULE, "Jukebox Module");
@@ -95,6 +97,7 @@ public class ModLanguageProvider extends LanguageProvider {
 
         // Shared tooltips: configuration status and Redstone control
         add("tooltip.praeteritum_futurum.configured", "Configured");
+        add("tooltip.praeteritum_futurum.not_configured", "Not configured");
         add("tooltip.praeteritum_futurum.contents_saved", "Contents saved");
         add("tooltip.praeteritum_futurum.redstone_control.title", "Redstone control");
         add("tooltip.praeteritum_futurum.redstone_control.mode.ignore", "Always run");
@@ -103,6 +106,8 @@ public class ModLanguageProvider extends LanguageProvider {
         add("tooltip.praeteritum_futurum.redstone_control.mode.pulse", "Activate on pulse");
         add("tooltip.praeteritum_futurum.redstone_control.pulse_description", "Runs one operation on redstone pulse");
         add("tooltip.praeteritum_futurum.redstone_control.signal_description", "Uses enabled I/O input faces and adjacent Redstone Module signals");
+        add("tooltip.praeteritum_futurum.jukebox.pulse_description", "Each rising edge queues one disc; a playing disc finishes first");
+        add("tooltip.praeteritum_futurum.jukebox.signal_description", "Redstone gates queued discs; a playing disc always finishes");
         add("tooltip.praeteritum_futurum.redstone_control.source_hint", "Right-click a red badge to include or ignore its signal");
         add("tooltip.praeteritum_futurum.redstone_control.source.toggle_hint", "Right-click the red badge to include or ignore this signal");
 
@@ -131,7 +136,7 @@ public class ModLanguageProvider extends LanguageProvider {
         add("tooltip.praeteritum_futurum.direction.side.down", "Bottom");
 
         // Shared tooltips: field labels and common state values
-        add("tooltip.praeteritum_futurum.label.current", "Current: ");
+        add("tooltip.praeteritum_futurum.label.rename_items_to", "Rename items to: ");
         add("tooltip.praeteritum_futurum.label.selection", "Selection: ");
         add("tooltip.praeteritum_futurum.label.mode", "Mode: ");
         add("tooltip.praeteritum_futurum.label.inventory_mode", "Inventory mode: ");
@@ -145,10 +150,24 @@ public class ModLanguageProvider extends LanguageProvider {
         add("tooltip.praeteritum_futurum.active", "Active");
         add("tooltip.praeteritum_futurum.inactive", "Inactive");
         add("tooltip.praeteritum_futurum.not_set", "Not set");
+        add("tooltip.praeteritum_futurum.module_status.apiary_bees", "Bees: %s / %s");
+        add("tooltip.praeteritum_futurum.module_status.apiary_honey", "Honey: %s / %s");
+        add("tooltip.praeteritum_futurum.module_status.fuel", "Fuel: %s%%");
+        add("tooltip.praeteritum_futurum.module_status.progress", "Progress: %s%%");
+        add("tooltip.praeteritum_futurum.module_status.queued_items", "Queued items: %s");
+        add("tooltip.praeteritum_futurum.module_status.crafter_output", "Recipe output: %s × %s");
+        add("tooltip.praeteritum_futurum.module_status.crafter_output_missing", "Recipe output: No matching recipe");
+        add("tooltip.praeteritum_futurum.module_status.stonecutter_output", "Selected output: %s");
+        add("tooltip.praeteritum_futurum.module_status.stonecutter_output_not_set", "Selected output: Not set");
+        add("tooltip.praeteritum_futurum.module_status.jukebox_empty", "Disc: None");
+        add("tooltip.praeteritum_futurum.module_status.jukebox_mode_disabled", "Playback mode: Manual only");
+        add("tooltip.praeteritum_futurum.module_status.jukebox_mode_queue", "Playback mode: Queue");
+        add("tooltip.praeteritum_futurum.module_status.jukebox_mode_shuffle", "Playback mode: Shuffle");
+        add("tooltip.praeteritum_futurum.module_status.jukebox_loaded", "Loaded: %s");
+        add("tooltip.praeteritum_futurum.module_status.jukebox_playing", "Playing: %s");
 
         // Anvil module: custom-name controls
-        add("tooltip.praeteritum_futurum.anvil_custom_name", "Anvil custom name");
-        add("tooltip.praeteritum_futurum.edit_anvil_name", "Click the center button to edit the name");
+        add("tooltip.praeteritum_futurum.edit_anvil_name", "Edit the custom name");
 
         // Crafter module: center action
         add("tooltip.praeteritum_futurum.crafter.configure", "Configure crafting recipe");
@@ -182,105 +201,23 @@ public class ModLanguageProvider extends LanguageProvider {
 
         // Filter module: filter status; Redstone module: circuit capacity
         add("tooltip.praeteritum_futurum.filter_mode", "Mode: %s");
-        add("tooltip.praeteritum_futurum.filter_configured", "Status: Configured (%s / %s slots)");
-        add("tooltip.praeteritum_futurum.filter_empty", "Status: Empty");
+        add("tooltip.praeteritum_futurum.filter_items", "Filter items: %s / %s");
         add("tooltip.praeteritum_futurum.redstone.circuit_slots", "Circuit: %s / %s slots");
 
-        // Processing modules: Anvil face modes
-        add("module.praeteritum_futurum.anvil_module.mode.disabled", "Disabled");
-        add("module.praeteritum_futurum.anvil_module.mode.disabled.description", "This slot is ignored");
-        add("module.praeteritum_futurum.anvil_module.mode.input", "Input");
-        add("module.praeteritum_futurum.anvil_module.mode.input.description", "Pull items from the adjacent inventory for processing");
-        add("module.praeteritum_futurum.anvil_module.mode.output", "Output");
-        add("module.praeteritum_futurum.anvil_module.mode.output.description", "Send processed items to the adjacent inventory");
-
-        // Processing modules: Blast face modes
-        add("module.praeteritum_futurum.blast_module.mode.disabled", "Disabled");
-        add("module.praeteritum_futurum.blast_module.mode.disabled.description", "This slot is ignored");
-        add("module.praeteritum_futurum.blast_module.mode.input", "Input");
-        add("module.praeteritum_futurum.blast_module.mode.input.description", "Pull items from the adjacent inventory for processing");
-        add("module.praeteritum_futurum.blast_module.mode.fuel", "Fuel");
-        add("module.praeteritum_futurum.blast_module.mode.fuel.description", "Use items from the adjacent inventory as fuel");
-        add("module.praeteritum_futurum.blast_module.mode.output", "Output");
-        add("module.praeteritum_futurum.blast_module.mode.output.description", "Send processed items to the adjacent inventory");
-
-        // Processing modules: Brewing face modes
-        add("module.praeteritum_futurum.brewing_module.mode.disabled", "Disabled");
-        add("module.praeteritum_futurum.brewing_module.mode.disabled.description", "This slot is ignored");
-        add("module.praeteritum_futurum.brewing_module.mode.potion", "Potion");
-        add("module.praeteritum_futurum.brewing_module.mode.potion.description", "Use potion items from the adjacent inventory");
-        add("module.praeteritum_futurum.brewing_module.mode.ingredient", "Ingredient");
-        add("module.praeteritum_futurum.brewing_module.mode.ingredient.description", "Use ingredients from the adjacent inventory");
-
-        // Processing modules: Cartography face modes
-        add("module.praeteritum_futurum.cartography_module.mode.disabled", "Disabled");
-        add("module.praeteritum_futurum.cartography_module.mode.disabled.description", "This slot is ignored");
-        add("module.praeteritum_futurum.cartography_module.mode.input", "Input");
-        add("module.praeteritum_futurum.cartography_module.mode.input.description", "Pull items from the adjacent inventory for processing");
-        add("module.praeteritum_futurum.cartography_module.mode.output", "Output");
-        add("module.praeteritum_futurum.cartography_module.mode.output.description", "Send processed items to the adjacent inventory");
-
-        // Processing modules: Composter face modes
-        add("module.praeteritum_futurum.composter_module.mode.disabled", "Disabled");
-        add("module.praeteritum_futurum.composter_module.mode.disabled.description", "This slot is ignored");
-        add("module.praeteritum_futurum.composter_module.mode.input", "Input");
-        add("module.praeteritum_futurum.composter_module.mode.input.description", "Pull items from the adjacent inventory for processing");
-        add("module.praeteritum_futurum.composter_module.mode.output", "Output");
-        add("module.praeteritum_futurum.composter_module.mode.output.description", "Send processed items to the adjacent inventory");
-
-        // Processing modules: Grindstone face modes
-        add("module.praeteritum_futurum.grindstone_module.mode.disabled", "Disabled");
-        add("module.praeteritum_futurum.grindstone_module.mode.disabled.description", "This slot is ignored");
-        add("module.praeteritum_futurum.grindstone_module.mode.input", "Input");
-        add("module.praeteritum_futurum.grindstone_module.mode.input.description", "Pull items from the adjacent inventory for processing");
-        add("module.praeteritum_futurum.grindstone_module.mode.output", "Output");
-        add("module.praeteritum_futurum.grindstone_module.mode.output.description", "Send processed items to the adjacent inventory");
-
-        // Processing modules: Smelting face modes
-        add("module.praeteritum_futurum.smelting_module.mode.disabled", "Disabled");
-        add("module.praeteritum_futurum.smelting_module.mode.disabled.description", "This slot is ignored");
-        add("module.praeteritum_futurum.smelting_module.mode.input", "Input");
-        add("module.praeteritum_futurum.smelting_module.mode.input.description", "Pull items from the adjacent inventory for processing");
-        add("module.praeteritum_futurum.smelting_module.mode.fuel", "Fuel");
-        add("module.praeteritum_futurum.smelting_module.mode.fuel.description", "Use items from the adjacent inventory as fuel");
-        add("module.praeteritum_futurum.smelting_module.mode.output", "Output");
-        add("module.praeteritum_futurum.smelting_module.mode.output.description", "Send processed items to the adjacent inventory");
-
-        // Processing modules: Smoker face modes
-        add("module.praeteritum_futurum.smoker_module.mode.disabled", "Disabled");
-        add("module.praeteritum_futurum.smoker_module.mode.disabled.description", "This slot is ignored");
-        add("module.praeteritum_futurum.smoker_module.mode.input", "Input");
-        add("module.praeteritum_futurum.smoker_module.mode.input.description", "Pull items from the adjacent inventory for processing");
-        add("module.praeteritum_futurum.smoker_module.mode.fuel", "Fuel");
-        add("module.praeteritum_futurum.smoker_module.mode.fuel.description", "Use items from the adjacent inventory as fuel");
-        add("module.praeteritum_futurum.smoker_module.mode.output", "Output");
-        add("module.praeteritum_futurum.smoker_module.mode.output.description", "Send processed items to the adjacent inventory");
-
-        // Processing modules: Stonecutter face modes
-        add("module.praeteritum_futurum.stonecutter_module.mode.disabled", "Disabled");
-        add("module.praeteritum_futurum.stonecutter_module.mode.disabled.description", "This slot is ignored");
-        add("module.praeteritum_futurum.stonecutter_module.mode.input", "Input");
-        add("module.praeteritum_futurum.stonecutter_module.mode.input.description", "Pull items from the adjacent inventory for processing");
-        add("module.praeteritum_futurum.stonecutter_module.mode.output", "Output");
-        add("module.praeteritum_futurum.stonecutter_module.mode.output.description", "Send processed items to the adjacent inventory");
-
-        // Processing modules: Crafter face modes
-        add("module.praeteritum_futurum.crafter_module.mode.disabled", "Disabled");
-        add("module.praeteritum_futurum.crafter_module.mode.disabled.description", "This slot is ignored");
-        add("module.praeteritum_futurum.crafter_module.mode.input", "Input");
-        add("module.praeteritum_futurum.crafter_module.mode.input.description", "Pull items matching configured recipe cells");
-        add("module.praeteritum_futurum.crafter_module.mode.output", "Output");
-        add("module.praeteritum_futurum.crafter_module.mode.output.description", "Send crafted items and excess remainders to this inventory");
-
-        // I/O module: face modes
-        add("module.praeteritum_futurum.io_module.face_mode.disabled", "Disabled");
-        add("module.praeteritum_futurum.io_module.face_mode.disabled.description", "No transfer");
-        add("module.praeteritum_futurum.io_module.face_mode.input", "Input");
-        add("module.praeteritum_futurum.io_module.face_mode.input.description", "Pulls items/signals");
-        add("module.praeteritum_futurum.io_module.face_mode.output", "Output");
-        add("module.praeteritum_futurum.io_module.face_mode.output.description", "Pushes items/signals");
-        add("module.praeteritum_futurum.io_module.face_mode.open", "Open");
-        add("module.praeteritum_futurum.io_module.face_mode.open.description", "Face accepts insertion/extraction");
+        // Processing module inventory modes
+        addStandardProcessingModes("anvil_module");
+        addStandardProcessingModes("apiary_module");
+        addForesterModes();
+        addFuelProcessingModes("blast_module");
+        addBrewingModes();
+        addStandardProcessingModes("cartography_module");
+        addStandardProcessingModes("composter_module");
+        addStandardProcessingModes("grindstone_module");
+        addFuelProcessingModes("smelting_module");
+        addFuelProcessingModes("smoker_module");
+        addStandardProcessingModes("stonecutter_module");
+        addCrafterModes();
+        addIoFaceModes();
 
         // Ejection module: inventory and I/O modes
         add("module.praeteritum_futurum.ejection_module.inventory_mode.disabled", "Disabled");
@@ -525,6 +462,60 @@ public class ModLanguageProvider extends LanguageProvider {
         add("text.autoconfig.praeteritum_futurum.option.machine.allowFloatingBlocks.tooltip",
             "Allow the Block Manipulator to place blocks without valid support; disabled by default");
 
+        addFeederTranslations();
+        addGrinderTranslations();
+
+
+        // World generation settings: Ruined Outpost frequency
+        add("text.autoconfig.praeteritum_futurum.option.worldgen.ruinedOutpostSpawnRate", "Ruined Outpost Spawn Rate");
+        add("text.autoconfig.praeteritum_futurum.option.worldgen.ruinedOutpostSpawnRate.@",
+            "Multiplier for Ruined Outpost structure spawn rate. 1.0 = default, 2.0 = twice as many, 0.5 = half as many, 0.0 = disabled.");
+        add("text.autoconfig.praeteritum_futurum.option.worldgen.ruinedOutpostSpawnRate.tooltip",
+            "Adjusts how often Ruined Outposts appear; set to 0 to disable; changes apply only at world creation");
+
+        // Loot settings: Husk sand drop toggle and chance
+        add("text.autoconfig.praeteritum_futurum.option.loot.enableHuskSandDrop", "Enable Husk Sand Drop");
+        add("text.autoconfig.praeteritum_futurum.option.loot.enableHuskSandDrop.@",
+            "Enable sand drops from Husks. Husks live in deserts, so sand is their biome signature drop.");
+        add("text.autoconfig.praeteritum_futurum.option.loot.enableHuskSandDrop.tooltip",
+            "Husks will occasionally drop sand on death, reflecting their desert biome origin");
+        add("text.autoconfig.praeteritum_futurum.option.loot.huskSandDropChance", "Husk Sand Drop Chance");
+        add("text.autoconfig.praeteritum_futurum.option.loot.huskSandDropChance.@",
+            "Chance for Husks to drop sand (0.0 to 1.0). 0.025 = 2.5% chance (matches iron/carrot/potato rarity).");
+        add("text.autoconfig.praeteritum_futurum.option.loot.huskSandDropChance.tooltip",
+            "Probability per Husk death that sand will drop; default 2.5% matches rarity of other Husk drops");
+
+        // Loot settings: Husk sand drop quantity range
+        add("text.autoconfig.praeteritum_futurum.option.loot.huskSandDropMin", "Husk Sand Drop Min");
+        add("text.autoconfig.praeteritum_futurum.option.loot.huskSandDropMin.@",
+            "Minimum sand count dropped by Husks when the drop triggers.");
+        add("text.autoconfig.praeteritum_futurum.option.loot.huskSandDropMin.tooltip",
+            "Fewest sand items dropped when a Husk's sand drop triggers; paired with the max value for a random range");
+        add("text.autoconfig.praeteritum_futurum.option.loot.huskSandDropMax", "Husk Sand Drop Max");
+        add("text.autoconfig.praeteritum_futurum.option.loot.huskSandDropMax.@",
+            "Maximum sand count dropped by Husks when the drop triggers.");
+        add("text.autoconfig.praeteritum_futurum.option.loot.huskSandDropMax.tooltip",
+            "Most sand items dropped when a Husk's sand drop triggers; paired with the min value for a random range");
+
+        // Text input screen: shared save and clear actions
+        add("screen.praeteritum_futurum.text_input.save", "Save");
+        add("screen.praeteritum_futurum.text_input.clear", "Clear");
+
+        // Anvil name input screen: title and placeholder
+        add("screen.praeteritum_futurum.anvil_name_input.title", "Set Item Name");
+        add("screen.praeteritum_futurum.anvil_name_input.hint", "Enter name...");
+
+        // Machine ownership and privacy tooltips
+        add("tooltip.praeteritum_futurum.machine_owner", "Owner: %s");
+        add("tooltip.praeteritum_futurum.unknown_owner", "Unknown");
+        add("tooltip.praeteritum_futurum.machine_public", "Public: Anyone can apply blueprints or pick it up with Yool or a Block Manipulator");
+        add("tooltip.praeteritum_futurum.machine_private", "Private: Only the owner can apply blueprints or use Yool pickup; Block Manipulators cannot pick it up");
+
+        // Machine privacy feedback
+        add("message.praeteritum_futurum.machine_pickup_locked", "This private machine can only be picked up by its owner.");
+    }
+
+    private void addFeederTranslations() {
         add("tooltip.praeteritum_futurum.feeder_module.source_mode", "Food source: ");
         add("module.praeteritum_futurum.feeder_module.source_mode.disabled", "Disabled");
         add("module.praeteritum_futurum.feeder_module.source_mode.disabled.description",
@@ -538,7 +529,6 @@ public class ModLanguageProvider extends LanguageProvider {
         add("module.praeteritum_futurum.feeder_module.io_mode.enabled", "Enabled");
         add("module.praeteritum_futurum.feeder_module.io_mode.enabled.description",
             "Use OUTPUT/OPEN faces as feeding points");
-        add("module.praeteritum_futurum.feeder_module.species.title", "Animal selection");
         add("module.praeteritum_futurum.feeder_module.species.enabled_count", "%s of 6 species selected");
         add("module.praeteritum_futurum.feeder_module.species.click_hint", "Click to configure animal selection");
         add("module.praeteritum_futurum.feeder_module.species.enabled", "Attracted");
@@ -579,7 +569,9 @@ public class ModLanguageProvider extends LanguageProvider {
             "Ticks between attraction and feeding checks. Higher values reduce server load. Default: 8; range: 1-100.");
         add("text.autoconfig.praeteritum_futurum.option.machine.feederTickRate.tooltip",
             "Ticks between livestock attraction and feeding checks; higher values reduce server load; default: 8 ticks");
+    }
 
+    private void addGrinderTranslations() {
         add("module.praeteritum_futurum.grinder_module.inventory_mode.disabled", "Disabled");
         add("module.praeteritum_futurum.grinder_module.inventory_mode.disabled.description",
             "Do not send Grinder drops to this inventory");
@@ -601,7 +593,6 @@ public class ModLanguageProvider extends LanguageProvider {
         add("module.praeteritum_futurum.grinder_module.status.no_targets", "No mob types selected");
         add("module.praeteritum_futurum.grinder_module.backlog", "Queued drops: %s items");
         add("module.praeteritum_futurum.grinder_module.hostile.enabled_count", "Hostile mobs: %s of %s selected");
-        add("module.praeteritum_futurum.grinder_module.species.title", "Target selection");
         add("module.praeteritum_futurum.grinder_module.species.enabled_count", "Livestock: %s of %s selected");
         add("module.praeteritum_futurum.grinder_module.species.click_hint",
             "Click to configure livestock and hostile targets");
@@ -687,54 +678,71 @@ public class ModLanguageProvider extends LanguageProvider {
             "Ticks between Grinder attraction, processing, and output checks. Higher values reduce server load. Default: 20; range: 1-100.");
         add("text.autoconfig.praeteritum_futurum.option.machine.grinderTickRate.tooltip",
             "Ticks between Grinder attraction, processing, and output checks; higher values reduce server load; default: 20 ticks");
+    }
 
+    private void addStandardProcessingModes(String moduleId) {
+        String prefix = processingModePrefix(moduleId);
+        add(prefix + "disabled", "Disabled");
+        add(prefix + "disabled.description", "This slot is ignored");
+        add(prefix + "input", "Input");
+        add(prefix + "input.description", "Pulls items from the adjacent inventory for processing");
+        add(prefix + "output", "Output");
+        add(prefix + "output.description", "Sends processed items to the adjacent inventory");
+    }
 
-        // World generation settings: Ruined Outpost frequency
-        add("text.autoconfig.praeteritum_futurum.option.worldgen.ruinedOutpostSpawnRate", "Ruined Outpost Spawn Rate");
-        add("text.autoconfig.praeteritum_futurum.option.worldgen.ruinedOutpostSpawnRate.@",
-            "Multiplier for Ruined Outpost structure spawn rate. 1.0 = default, 2.0 = twice as many, 0.5 = half as many, 0.0 = disabled.");
-        add("text.autoconfig.praeteritum_futurum.option.worldgen.ruinedOutpostSpawnRate.tooltip",
-            "Adjusts how often Ruined Outposts appear; set to 0 to disable; changes apply only at world creation");
+    private void addFuelProcessingModes(String moduleId) {
+        String prefix = processingModePrefix(moduleId);
+        add(prefix + "disabled", "Disabled");
+        add(prefix + "disabled.description", "This slot is ignored");
+        add(prefix + "input", "Input");
+        add(prefix + "input.description", "Pulls items from the adjacent inventory for processing");
+        add(prefix + "fuel", "Fuel");
+        add(prefix + "fuel.description", "Uses items from the adjacent inventory as fuel");
+        add(prefix + "output", "Output");
+        add(prefix + "output.description", "Sends processed items to the adjacent inventory");
+    }
 
-        // Loot settings: Husk sand drop toggle and chance
-        add("text.autoconfig.praeteritum_futurum.option.loot.enableHuskSandDrop", "Enable Husk Sand Drop");
-        add("text.autoconfig.praeteritum_futurum.option.loot.enableHuskSandDrop.@",
-            "Enable sand drops from Husks. Husks live in deserts, so sand is their biome signature drop.");
-        add("text.autoconfig.praeteritum_futurum.option.loot.enableHuskSandDrop.tooltip",
-            "Husks will occasionally drop sand on death, reflecting their desert biome origin");
-        add("text.autoconfig.praeteritum_futurum.option.loot.huskSandDropChance", "Husk Sand Drop Chance");
-        add("text.autoconfig.praeteritum_futurum.option.loot.huskSandDropChance.@",
-            "Chance for Husks to drop sand (0.0 to 1.0). 0.025 = 2.5% chance (matches iron/carrot/potato rarity).");
-        add("text.autoconfig.praeteritum_futurum.option.loot.huskSandDropChance.tooltip",
-            "Probability per Husk death that sand will drop; default 2.5% matches rarity of other Husk drops");
+    private void addForesterModes() {
+        String prefix = processingModePrefix("forester_module");
+        add(prefix + "disabled", "Disabled");
+        add(prefix + "disabled.description", "This slot is ignored");
+        add(prefix + "output", "Output");
+        add(prefix + "output.description", "Sends harvested items to the adjacent inventory");
+    }
 
-        // Loot settings: Husk sand drop quantity range
-        add("text.autoconfig.praeteritum_futurum.option.loot.huskSandDropMin", "Husk Sand Drop Min");
-        add("text.autoconfig.praeteritum_futurum.option.loot.huskSandDropMin.@",
-            "Minimum sand count dropped by Husks when the drop triggers.");
-        add("text.autoconfig.praeteritum_futurum.option.loot.huskSandDropMin.tooltip",
-            "Fewest sand items dropped when a Husk's sand drop triggers; paired with the max value for a random range");
-        add("text.autoconfig.praeteritum_futurum.option.loot.huskSandDropMax", "Husk Sand Drop Max");
-        add("text.autoconfig.praeteritum_futurum.option.loot.huskSandDropMax.@",
-            "Maximum sand count dropped by Husks when the drop triggers.");
-        add("text.autoconfig.praeteritum_futurum.option.loot.huskSandDropMax.tooltip",
-            "Most sand items dropped when a Husk's sand drop triggers; paired with the min value for a random range");
+    private void addBrewingModes() {
+        String prefix = processingModePrefix("brewing_module");
+        add(prefix + "disabled", "Disabled");
+        add(prefix + "disabled.description", "This slot is ignored");
+        add(prefix + "potion", "Potion");
+        add(prefix + "potion.description", "Pulls potions from the adjacent inventory");
+        add(prefix + "ingredient", "Ingredient");
+        add(prefix + "ingredient.description", "Pulls brewing ingredients from the adjacent inventory");
+    }
 
-        // Text input screen: shared save and clear actions
-        add("screen.praeteritum_futurum.text_input.save", "Save");
-        add("screen.praeteritum_futurum.text_input.clear", "Clear");
+    private void addCrafterModes() {
+        String prefix = processingModePrefix("crafter_module");
+        add(prefix + "disabled", "Disabled");
+        add(prefix + "disabled.description", "This slot is ignored");
+        add(prefix + "input", "Input");
+        add(prefix + "input.description", "Pulls items matching the configured recipe from the adjacent inventory");
+        add(prefix + "output", "Output");
+        add(prefix + "output.description", "Sends crafted items and excess remainders to the adjacent inventory");
+    }
 
-        // Anvil name input screen: title and placeholder
-        add("screen.praeteritum_futurum.anvil_name_input.title", "Set Item Name");
-        add("screen.praeteritum_futurum.anvil_name_input.hint", "Enter name...");
+    private void addIoFaceModes() {
+        String prefix = "module." + PraeteritumFuturumMod.MODID + ".io_module.face_mode.";
+        add(prefix + "disabled", "Disabled");
+        add(prefix + "disabled.description", "No item transfer or redstone signaling on this face");
+        add(prefix + "input", "Input");
+        add(prefix + "input.description", "Pulls items from the adjacent inventory into the machine and reads redstone signals from this face");
+        add(prefix + "output", "Output");
+        add(prefix + "output.description", "Pushes items to the adjacent inventory and can output signals from a connected Redstone Module");
+        add(prefix + "open", "Open");
+        add(prefix + "open.description", "Allows item transfers in both directions, reads redstone signals, and can output signals from a connected Redstone Module");
+    }
 
-        // Machine ownership and privacy tooltips
-        add("tooltip.praeteritum_futurum.machine_owner", "Owner: %s");
-        add("tooltip.praeteritum_futurum.unknown_owner", "Unknown");
-        add("tooltip.praeteritum_futurum.machine_public", "Public: Anyone can apply blueprints or pick it up with Yool or a Block Manipulator");
-        add("tooltip.praeteritum_futurum.machine_private", "Private: Only the owner can apply blueprints or use Yool pickup; Block Manipulators cannot pick it up");
-
-        // Machine privacy feedback
-        add("message.praeteritum_futurum.machine_pickup_locked", "This private machine can only be picked up by its owner.");
+    private String processingModePrefix(String moduleId) {
+        return "module." + PraeteritumFuturumMod.MODID + "." + moduleId + ".mode.";
     }
 }

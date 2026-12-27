@@ -1,10 +1,11 @@
 package com.thextrunner.praeteritum_futurum.gametest.modules;
 
-import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.ModBlocks;
+import com.thextrunner.praeteritum_futurum.block.RelativeSide;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
+import com.thextrunner.praeteritum_futurum.item.custom.IoModuleItem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -14,11 +15,9 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.items.IItemHandler;
 
-@GameTestHolder(PraeteritumFuturumMod.MODID)
 @PrefixGameTestTemplate(false)
 public class IoEntityInventoryGameTests {
     private static final String TEST_TEMPLATE = "ruined_outpost";
@@ -48,6 +47,102 @@ public class IoEntityInventoryGameTests {
         if (stored.getItem() != Items.DIAMOND || stored.getCount() != 1
                 || minecartInventory.getStackInSlot(0).getCount() != 2) {
             helper.fail("IO should pull one item from an adjacent chest minecart per transfer");
+            return;
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void sharedInputSourceIsPulledFairlyAcrossIoModules(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = createMachine(helper);
+        if (machine == null) return;
+
+        int secondIoSlot = 10;
+        int secondInventorySlot = GridDirection.DOWN.getAdjacentSlotIndex(secondIoSlot);
+        ItemStack firstIo = machine.getModuleHandler().getStackInSlot(IO_SLOT);
+        ItemStack secondIo = new ItemStack(ModItems.IO_MODULE.get());
+        IoModuleItem.setFaceMode(firstIo, RelativeSide.LEFT, IoModuleItem.FaceMode.INPUT);
+        IoModuleItem.setFaceMode(secondIo, RelativeSide.LEFT, IoModuleItem.FaceMode.INPUT);
+        machine.getModuleHandler().setStackInSlot(secondIoSlot, secondIo);
+        machine.getModuleHandler().setStackInSlot(secondInventorySlot,
+                new ItemStack(ModItems.INVENTORY_MODULE.get()));
+
+        BlockPos sourcePos = machine.getBlockPos().relative(Direction.EAST);
+        helper.getLevel().setBlock(sourcePos, net.minecraft.world.level.block.Blocks.CHEST.defaultBlockState(), 3);
+        IItemHandler source = helper.getLevel().getCapability(
+                Capabilities.ItemHandler.BLOCK, sourcePos, Direction.WEST);
+        if (source == null) {
+            helper.fail("The shared input chest should expose its block item handler");
+            return;
+        }
+        source.insertItem(0, new ItemStack(Items.IRON_INGOT), false);
+
+        waitForFairIoPulls(helper, machine, source, secondInventorySlot, 0);
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void inputPullRoundRobinsAcrossAdjacentInventories(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = createMachine(helper);
+        if (machine == null) return;
+
+        int secondInventorySlot = GridDirection.LEFT.getAdjacentSlotIndex(IO_SLOT);
+        machine.getModuleHandler().setStackInSlot(secondInventorySlot,
+                new ItemStack(ModItems.INVENTORY_MODULE.get()));
+
+        BlockPos sourcePos = machine.getBlockPos().relative(Direction.EAST);
+        helper.getLevel().setBlock(sourcePos, net.minecraft.world.level.block.Blocks.CHEST.defaultBlockState(), 3);
+        IItemHandler source = helper.getLevel().getCapability(
+                Capabilities.ItemHandler.BLOCK, sourcePos, Direction.WEST);
+        if (source == null) {
+            helper.fail("The input chest should expose its block item handler");
+            return;
+        }
+
+        for (int pull = 0; pull < 4; pull++) {
+            ItemStack remainder = source.insertItem(0, new ItemStack(Items.IRON_INGOT), false);
+            if (!remainder.isEmpty()) {
+                helper.fail("The input chest should accept one item before each pull");
+                return;
+            }
+            machine.pullItemsFromSide(IO_SLOT, Direction.EAST);
+        }
+
+        int firstCount = machine.getInventoryHandler().getStackInSlot(INVENTORY_SLOT).getCount();
+        int secondCount = machine.getInventoryHandler().getStackInSlot(secondInventorySlot).getCount();
+        if (firstCount != 2 || secondCount != 2) {
+            helper.fail("Four scarce items should alternate between adjacent inventory destinations; got "
+                    + firstCount + " and " + secondCount);
+            return;
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void inputPullRoundRobinSkipsFullDestination(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = createMachine(helper);
+        if (machine == null) return;
+
+        int fullInventorySlot = GridDirection.LEFT.getAdjacentSlotIndex(IO_SLOT);
+        machine.getModuleHandler().setStackInSlot(fullInventorySlot,
+                new ItemStack(ModItems.INVENTORY_MODULE.get()));
+        machine.getInventoryHandler().setStackInSlot(fullInventorySlot, new ItemStack(Items.COBBLESTONE, 64));
+
+        BlockPos sourcePos = machine.getBlockPos().relative(Direction.EAST);
+        helper.getLevel().setBlock(sourcePos, net.minecraft.world.level.block.Blocks.CHEST.defaultBlockState(), 3);
+        IItemHandler source = helper.getLevel().getCapability(
+                Capabilities.ItemHandler.BLOCK, sourcePos, Direction.WEST);
+        if (source == null) {
+            helper.fail("The input chest should expose its block item handler");
+            return;
+        }
+        source.insertItem(0, new ItemStack(Items.IRON_INGOT), false);
+
+        machine.pullItemsFromSide(IO_SLOT, Direction.EAST);
+
+        ItemStack received = machine.getInventoryHandler().getStackInSlot(INVENTORY_SLOT);
+        if (!received.is(Items.IRON_INGOT) || received.getCount() != 1
+                || !source.getStackInSlot(0).isEmpty()) {
+            helper.fail("A full first destination should be skipped so the next inventory receives the item");
             return;
         }
         helper.succeed();
@@ -183,6 +278,39 @@ public class IoEntityInventoryGameTests {
             return;
         }
         helper.succeed();
+    }
+
+    private static void waitForFairIoPulls(GameTestHelper helper, MachineFrameworkBlockEntity machine,
+                                          IItemHandler source, int secondInventorySlot, int ticksWaited) {
+        helper.runAfterDelay(1, () -> {
+            int firstCount = machine.getInventoryHandler().getStackInSlot(INVENTORY_SLOT).getCount();
+            int secondCount = machine.getInventoryHandler().getStackInSlot(secondInventorySlot).getCount();
+            int totalCount = firstCount + secondCount;
+            if (totalCount >= 4) {
+                if (firstCount != 2 || secondCount != 2) {
+                    helper.fail("Four items from a shared source should be divided evenly between I/O destinations; got "
+                            + firstCount + " and " + secondCount);
+                } else {
+                    helper.succeed();
+                }
+                return;
+            }
+
+            if (source.getStackInSlot(0).isEmpty()) {
+                ItemStack remainder = source.insertItem(0, new ItemStack(Items.IRON_INGOT), false);
+                if (!remainder.isEmpty()) {
+                    helper.fail("The test chest should accept its next replenished item");
+                    return;
+                }
+            }
+
+            if (ticksWaited >= 80) {
+                helper.fail("The shared input source did not transfer four items in time; received "
+                        + firstCount + " and " + secondCount);
+                return;
+            }
+            waitForFairIoPulls(helper, machine, source, secondInventorySlot, ticksWaited + 1);
+        });
     }
 
     private static int insertFirstAvailable(IItemHandler itemHandler, ItemStack stack) {

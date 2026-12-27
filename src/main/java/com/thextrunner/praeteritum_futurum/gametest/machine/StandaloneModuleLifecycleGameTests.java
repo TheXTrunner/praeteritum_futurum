@@ -1,11 +1,13 @@
 package com.thextrunner.praeteritum_futurum.gametest.machine;
 
 import com.thextrunner.praeteritum_futurum.Config;
-import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.api.module.IItemHandlerModule;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleFamily;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleIoHandler;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleOverviewTooltip;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleTickHandler;
 import com.thextrunner.praeteritum_futurum.api.module.ITextInputModule;
+import com.thextrunner.praeteritum_futurum.api.module.ModuleFamily;
 import com.thextrunner.praeteritum_futurum.block.ModBlocks;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.inventory.SingleSlotItemHandler;
@@ -26,7 +28,6 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
-import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.IItemHandlerModifiable;
@@ -34,7 +35,6 @@ import net.neoforged.neoforge.items.IItemHandlerModifiable;
 import java.util.ArrayList;
 import java.util.List;
 
-@GameTestHolder(PraeteritumFuturumMod.MODID)
 @PrefixGameTestTemplate(false)
 public class StandaloneModuleLifecycleGameTests {
     private static final String TEST_TEMPLATE = "ruined_outpost";
@@ -225,11 +225,22 @@ public class StandaloneModuleLifecycleGameTests {
     }
 
     public static final class StandaloneLifecycleTestModuleItem extends Item
-            implements IItemHandlerModule, IModuleIoHandler, IModuleTickHandler, ITextInputModule {
+            implements IItemHandlerModule, IModuleFamily, IModuleIoHandler, IModuleOverviewTooltip,
+            IModuleTickHandler, ITextInputModule {
         private static final String TEXT_KEY = "AddonText";
+        private ModuleFamily declaredFamily;
 
         public StandaloneLifecycleTestModuleItem(Properties properties) {
             super(properties);
+        }
+
+        @Override
+        public ModuleFamily getModuleFamily() {
+            return declaredFamily;
+        }
+
+        public void setDeclaredFamilyForTest(ModuleFamily family) {
+            declaredFamily = family;
         }
 
         @Override
@@ -242,6 +253,11 @@ public class StandaloneModuleLifecycleGameTests {
         @Override
         public Component getTextInputLabel() {
             return Component.literal("Addon setting");
+        }
+
+        @Override
+        public List<Component> getMachineOverviewTooltip(ItemStack stack) {
+            return List.of(Component.literal("Addon setting"));
         }
 
         @Override

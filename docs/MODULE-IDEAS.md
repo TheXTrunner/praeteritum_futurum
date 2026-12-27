@@ -19,7 +19,7 @@ These are candidates for exploration before 1.0.0, generally focused on automati
 - Detects a job station through an IO slot or adjacent module acting as a station.
 - Allows rerolling trades with a single button.
 
-**Notes:** Complex implementation, requires villager capture mechanics and job station detection.
+**Notes:** Complex implementation, requires villager capture mechanics (digitalizer) and job station detection(check how block detector works, alternatively we can just put the work station in an inventory/module slot adjacent to it).
 
 ### Enchanting Module
 
@@ -40,23 +40,6 @@ These are candidates for exploration before 1.0.0, generally focused on automati
 
 **Reference:** [Minecraft Wiki: Enchanting table mechanics](https://minecraft.wiki/w/Enchanting_table_mechanics).
 
-### Forester Module
-
-**GitHub Issue:** [#56](https://github.com/TheXTrunner/praeteritum_futurum/issues/56)
-
-**Summary:** Automates tree farming by managing sapling planting, tree growth, harvesting, and replanting in a configured area.
-
-**Proposed mechanics:**
-- Focus on the tree growth and harvesting cycle, distinct from crop setups that can already be assembled with the Ejection Module and Block Manipulator.
-- Explore using the Block Manipulator for tree harvesting, with the Forester handling the wider planting and replanting workflow.
-
-**Open design questions:**
-- How should the module detect when a tree is ready to harvest and define the area it manages?
-- How should it handle different tree species, sapling requirements, and tree shapes?
-- Should leaf, saplings, and other tree drops be handled by the module or left to existing item collection systems?
-- What prevents the module from damaging nearby blocks or harvesting trees outside its configured area?
-
-
 ### Fluid/Block Interaction Module
 
 **GitHub Issue:** [#14](https://github.com/TheXTrunner/praeteritum_futurum/issues/14)
@@ -66,26 +49,11 @@ These are candidates for exploration before 1.0.0, generally focused on automati
 **Proposed mechanics:**
 - Pulls fluids from tank modules to interact with items in inventory slots.
 - Examples: lava + water = obsidian, water + blue ice = packed ice, etc.
-- Cobblestone generator automation.
-- Infinite water source.
-- Lava generator (dripstone interaction)
+- Stone/cobblestone generator automation(lava + water setting).
+- Infinite water source(water + water).
+- Lava generator (dripstone + lava interaction)
 
-### Apiary Module
-
-**GitHub Issue:** [#17](https://github.com/TheXTrunner/praeteritum_futurum/issues/17)
-
-**Summary:** Converts a bee hive block into an automated honey harvesting system.
-
-**Proposed mechanics:**
-- Places a bee hive block as part of the module structure.
-- Uses adjacent IO module output faces to determine where bees spawn and pop off from.
-- Handles full hive load automatically: the module manages bee population internally.
-- **Honey harvesting:** Input an empty bottle, output a honey bottle.
-- **Wax harvesting:** Input scissors (consumes durability), output wax (honeycomb block or wax item).
-
-**Notes:** Needs to determine how to handle bee spawning and hive fullness detection. The module should prevent bees from leaving the hive structure and manage the pollination cycle internally.
-
-### Note Block Module 🔴
+### Note Block Module
 
 **GitHub Issue:** [#19](https://github.com/TheXTrunner/praeteritum_futurum/issues/19)
 
@@ -99,13 +67,66 @@ These are candidates for exploration before 1.0.0, generally focused on automati
 - Tempo/rate control: how fast does it cycle through notes?
 - Can multiple Note Block modules sync to play harmonies?
 
-**Notes:** Will hook into the Redstone Module's circuit system (🔴) for programmable melody sequences. Note blocks are a vanilla Minecraft mechanic.
+**Notes:** Will hook into the Redstone Module's circuit system for programmable melody sequences. Note blocks are a vanilla Minecraft mechanic.
+
+### Crop Farming Module (working name: Farmhand)
+
+**Summary:** Tends a defined crop plot by harvesting mature crops and replanting them, without acting as a general-purpose block breaker.
+
+**Proposed mechanics:**
+- Work only inside an explicitly bounded or otherwise clearly selected plot. Harvest supported mature crops, leave immature plants and farmland alone, and never process unrelated blocks.
+- Use each crop's normal harvest drops and route them through configured machine inventories. Replant from valid input items or eligible harvested drops, according to a clearly defined rule.
+- Let crops grow through ordinary world ticks; do not imply that the module accelerates growth unless that becomes a separately designed feature.
+- Provide an extension point for modded crops whose maturity, harvest, or planting behavior is not covered by a shared vanilla rule.
+
+**Open design questions:**
+- How does a player mark the plot, and what are the maximum dimensions and work-per-tick limits?
+- Which vanilla crops are supported first, and how are crops with distinct harvest or replant behavior handled?
+- Does the module replant only from harvested drops, use a dedicated input inventory, or let players choose either policy?
+- Is a dedicated Farmhand module worth its own configuration, or would a crop-specific mode on the Block Manipulator be simpler without making that module too general-purpose?
+- How should the module handle mixed crops, missing seeds, full outputs, and crops that need special placement conditions?
+
+**Notes:** The appeal is controlled harvesting and replanting, not faster crop growth. Vanilla crop growth depends on random ticks and conditions such as light and farmland, while existing farm designs can already automate harvesting and replanting with villagers or redstone. This should offer a safer, more compact setup rather than simply increase yield. See [Minecraft Wiki: Crop farming](https://minecraft.wiki/w/Tutorial:Crop_farming) and the [1.21.1 CropBlock mappings](https://mappings.dev/1.21.1/net/minecraft/world/level/block/CropBlock.html).
+
+### Fishing Module
+
+**Summary:** Automates fishing at a configured water target and routes catches into machine storage.
+
+**Proposed mechanics:**
+- Prefer vanilla fishing-hook and loot-table behavior over a custom catch timer or hand-built loot list, so rod enchantments, fishing conditions, and loot data can remain relevant.
+- Account for the open-water check that controls access to treasure, as well as biome and weather conditions that affect fishing.
+- Define how the rod is supplied and returned, including enchantments, durability loss, and breakage; also decide how fishing experience is handled.
+
+**Open design questions:**
+- Where does the bobber cast from, and how does the player configure or validate the target water area?
+- Vanilla `FishingHook` is player-owned and its constructor accepts a `Player`; how can a machine use vanilla fishing behavior without an actual player owner, or what small adaptation is needed?
+- Should rod damage, enchantments, and fishing loot remain fully vanilla, and where should experience orbs go if the machine has no player to receive them?
+- What should happen when water, open-water conditions, or output capacity changes during a fishing attempt?
+
+**Notes:** In Java Edition, fish and junk can be caught outside open water, but treasure requires the bobber's surrounding area to pass the open-water check. Rain can shorten the wait only under the relevant exposure conditions, so the module should not treat any rainy location as an unconditional speed bonus. See [Minecraft Wiki: Fishing](https://minecraft.wiki/w/Fishing) and the [1.21.1 FishingHook mappings](https://mappings.dev/1.21.1/net/minecraft/world/entity/projectile/FishingHook.html).
+
+### Weather Module
+
+**Summary:** Requests rain or thunderstorms for the machine's configured level, with rain and thunderstorm behavior independently enabled or disabled in configuration.
+
+**Proposed mechanics:**
+- Let configuration choose whether the module may request rain, thunderstorms, or neither; define precedence when both options are enabled, since a thunderstorm includes precipitation.
+- Keep weather control level-wide rather than presenting it as a local machine effect. Rain may appear as snow in cold biomes, and thunderstorms can have broader world effects such as lightning.
+- Preserve the normal weather cycle unless a deliberate, separately designed behavior says otherwise; disabling an option should not silently change a world gamerule.
+
+**Open design questions:**
+- Does the module request weather once, hold a selected state for a bounded duration, or keep requesting it while enabled? When it stops, does the natural weather cycle resume, and should it ever clear weather already in progress?
+- Which level or dimension does it control, and how should multiple Weather Modules with conflicting settings interact?
+- What activation cost, cooldown, redstone control, and multiplayer or server-owner safeguards are appropriate for a machine that changes shared world weather?
+- Should cold-biome snowfall and thunderstorm side effects be accepted as vanilla outcomes, or should the module support fewer states to keep its purpose predictable?
+
+**Notes:** Java weather distinguishes clear, rain, and thunder states, and weather commands can specify a duration. Rain and thunder are not simply a local effect, so the duration, target level, and behavior when configuration is disabled need to be explicit. See [Minecraft Wiki: Weather](https://minecraft.wiki/w/Weather), [Minecraft Wiki: `/weather`](https://minecraft.wiki/w/Commands/weather), and the [1.21.1 `ServerLevel` mappings](https://mappings.dev/1.21.1/net/minecraft/server/level/ServerLevel.html) and [`WeatherCommand` mappings](https://mappings.dev/1.21.1/net/minecraft/server/commands/WeatherCommand.html).
 
 ## Post-1.0.0 Ideas
 
 These concepts are deferred until after 1.0.0 because of scope, complexity, or unresolved design. Some propose custom systems, while others extend vanilla mechanics; their order does not imply priority.
 
-### More Logistic Modules (Advanced Custom Logistics)
+### More Logistics Modules (Advanced Custom Logistics)
 
 **GitHub Issue:** [#6](https://github.com/TheXTrunner/praeteritum_futurum/issues/6)
 
@@ -152,7 +173,7 @@ These concepts are deferred until after 1.0.0 because of scope, complexity, or u
 - What exploration-focused effects fit the system without replacing enchantments or creating simple power creep?
 - How should site discoveries map to upgrade options, and should upgrades be permanent or reversible?
 
-### RC Module (Remote Signal) 🔴
+### RC Module (Remote Signal)
 
 **Summary:** A player-configurable module for pairing machines and transmitting redstone signals between them without physical connections. This is a player-facing feature idea for after 1.0.0, not hidden infrastructure for the existing circuit.
 
@@ -162,7 +183,7 @@ These concepts are deferred until after 1.0.0 because of scope, complexity, or u
 - Supports both momentary (pulse) and toggle (latch) signal modes.
 - Configurable range limit for balance.
 
-**Notes:** Will hook into the Redstone Module's circuit system (🔴) for signal transmission logic. Pairing and frequency channel state will need to be stored per-module.
+**Notes:** Will hook into the Redstone Module's circuit system for signal transmission logic. Pairing and frequency channel state will need to be stored per-module.
 
 ### Self-Destruct Module
 
@@ -209,7 +230,7 @@ These concepts are deferred until after 1.0.0 because of scope, complexity, or u
 - **Output slot:** produces an exact clone of the source banner in the input banner's base color.
 - **Fuel consumption:** each copy consumes Color Mix, scaling with pattern count.
 
-**Notes:** Color Mix fuel consumption will scale with the number of patterns on the source banner, similar to how the Smelting module tracks fuel levels.
+**Notes:** Color Mix fuel consumption will scale with the number of patterns on the source banner, similar to how the brewing module tracks fuel levels.
 
 ### Spawner Module
 

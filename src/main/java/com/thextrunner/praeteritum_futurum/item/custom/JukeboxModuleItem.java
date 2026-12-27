@@ -4,7 +4,10 @@ import com.thextrunner.praeteritum_futurum.Config;
 import com.thextrunner.praeteritum_futurum.ModTags;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.api.module.CyclingMode;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleRedstoneControl;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleFlowIndicator;
+import com.thextrunner.praeteritum_futurum.api.module.RedstoneControlMode;
+import com.thextrunner.praeteritum_futurum.api.module.RedstonePulseTracker;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.block.RelativeSide;
@@ -59,6 +62,7 @@ import java.util.*;
  * <p>
  * QUEUE mode: plays discs in strict playlist order, looping when finished.
  * SHUFFLE mode: plays discs in random order, no repeats until all are played, then reshuffles.
+ * Redstone control gates playlist loading, not an active song; PULSE queues one disc per rising edge.
  * DISABLED: no autoload; the module only plays discs manually placed in its slot.
  * <p>
  * The module acts as an innate filter: only music discs can be inserted.
@@ -72,10 +76,52 @@ import java.util.*;
  * - Channel 3: Playlist size (total positions)
  * - Channel 4: Stalled flag (1 = disc in slot but can't return to chest; 0 = normal)
  */
-public class JukeboxModuleItem extends ProcessingModuleItem {
+public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRedstoneControl {
+    @Override
+    public List<Component> getMachineOverviewTooltip(ItemStack stack) {
+        List<Component> tooltip = new java.util.ArrayList<>(getConfiguredDirectionSummary(stack));
+        String modeKey = switch (getMode(stack)) {
+            case DISABLED -> "tooltip.praeteritum_futurum.module_status.jukebox_mode_disabled";
+            case QUEUE -> "tooltip.praeteritum_futurum.module_status.jukebox_mode_queue";
+            case SHUFFLE -> "tooltip.praeteritum_futurum.module_status.jukebox_mode_shuffle";
+        };
+        tooltip.add(Component.translatable(modeKey).withStyle(net.minecraft.ChatFormatting.GRAY));
+        return tooltip;
+    }
+
+    @Override
+    protected List<Component> getMachineOverviewStatus(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
+                                                       int slotIndex) {
+        List<Component> status = new java.util.ArrayList<>(
+                super.getMachineOverviewStatus(stack, blockEntity, slotIndex));
+        if (blockEntity == null || blockEntity.getLevel() == null
+                || slotIndex < 0 || slotIndex >= blockEntity.getInventoryHandler().getSlots()) {
+            return status;
+        }
+
+        ItemStack disc = blockEntity.getInventoryHandler().getStackInSlot(slotIndex);
+        if (disc.isEmpty()) {
+            status.add(Component.translatable("tooltip.praeteritum_futurum.module_status.jukebox_empty")
+                    .withStyle(net.minecraft.ChatFormatting.GRAY));
+        } else {
+            String key = blockEntity.getModuleData(slotIndex, 0) > 0
+                    ? "tooltip.praeteritum_futurum.module_status.jukebox_playing"
+                    : "tooltip.praeteritum_futurum.module_status.jukebox_loaded";
+            Component songTitle = JukeboxSong.fromStack(blockEntity.getLevel().registryAccess(), disc)
+                    .map(song -> song.value().description())
+                    .orElseGet(disc::getHoverName);
+            status.add(Component.translatable(key, songTitle)
+                    .withStyle(net.minecraft.ChatFormatting.GRAY));
+        }
+        return status;
+    }
 
     private static final String NBT_KEY = "JukeboxConfig";
     private static final String LOG_PREFIX = "[JUKEBOX]";
+    private static final String REDSTONE_PULSE_STATE_KEY = "JukeboxRedstonePulse";
+    private static final String LAST_SIGNAL_POWERED_KEY = "LastSignalPowered";
+    private static final String PENDING_PULSES_KEY = "PendingPulses";
+    private static final int MAX_PENDING_PULSES = 64;
 
     /**
      * Face priority order for playlist building.
@@ -134,9 +180,64 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
     }
 
     @Override
-    public boolean supportsRedstoneControl() {
-        return false;
+    public RedstoneControlMode[] getRedstoneControlModes() {
+        return new RedstoneControlMode[]{
+                RedstoneControlMode.IGNORE,
+                RedstoneControlMode.HIGH,
+                RedstoneControlMode.LOW,
+                RedstoneControlMode.PULSE
+        };
     }
+
+    @Override
+    public void setRedstoneControlMode(ItemStack stack, RedstoneControlMode mode) {
+        super.setRedstoneControlMode(stack, mode);
+        if (mode != RedstoneControlMode.PULSE && getRedstoneControlMode(stack) == mode) {
+            RedstonePulseTracker.clearPendingPulses(stack, REDSTONE_PULSE_STATE_KEY, PENDING_PULSES_KEY);
+        }
+    }
+
+    @Override
+    public boolean isRedstoneControlSatisfied(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
+                                              int slotIndex) {
+        if (blockEntity == null || slotIndex < 0 || slotIndex >= MachineFrameworkBlockEntity.GRID_SIZE) {
+            return super.isRedstoneControlSatisfied(stack, blockEntity, slotIndex);
+        }
+
+        int signalStrength = getRedstoneControlSignal(stack, blockEntity, slotIndex);
+        RedstoneControlMode controlMode = getRedstoneControlMode(stack);
+        boolean pendingPulse = RedstonePulseTracker.update(stack, REDSTONE_PULSE_STATE_KEY,
+                LAST_SIGNAL_POWERED_KEY, PENDING_PULSES_KEY, signalStrength,
+                controlMode == RedstoneControlMode.PULSE, MAX_PENDING_PULSES);
+
+        boolean playing = blockEntity.getModuleData(slotIndex, 0) > 0
+                && blockEntity.getModuleData(slotIndex, 1) > 0;
+        if (playing) return true;
+        return controlMode == RedstoneControlMode.PULSE
+                ? pendingPulse
+                : controlMode.allowsSignal(signalStrength);
+    }
+
+    @Override
+    public List<Component> getRedstoneControlTooltip(ItemStack stack) {
+        List<Component> tooltip = new ArrayList<>(super.getRedstoneControlTooltip(stack));
+        if (getRedstoneControlMode(stack) == RedstoneControlMode.PULSE && tooltip.size() > 2) {
+            tooltip.set(2, Component.translatable("tooltip.praeteritum_futurum.jukebox.pulse_description")
+                    .withStyle(ChatFormatting.GRAY));
+        } else if (tooltip.size() > 2) {
+            tooltip.set(2, Component.translatable("tooltip.praeteritum_futurum.jukebox.signal_description")
+                    .withStyle(ChatFormatting.GRAY));
+        }
+        return tooltip;
+    }
+
+    @Override
+    public CompoundTag getBlueprintData(ItemStack stack) {
+        CompoundTag blueprintData = super.getBlueprintData(stack);
+        if (blueprintData != null) blueprintData.remove(REDSTONE_PULSE_STATE_KEY);
+        return blueprintData;
+    }
+
 
     @Override
     public List<BaseModuleItem.AdjacentModuleType> getAllowedAdjacentModuleTypes() {
@@ -320,6 +421,18 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
         // Direction buttons + close button — NOT the center slot (disc is a real item)
         boolean close = isWithinBounds(mx, my, slotX - 18, slotY - 18, 16, 16);
         return isAnyDirectionButtonAt(mx, my, slotX, slotY) || close;
+    }
+
+    @Override
+    public boolean isPointInOverlayForTooltip(double mouseX, double mouseY, int slotX, int slotY) {
+        for (int offsetX = -1; offsetX <= 1; offsetX++) {
+            for (int offsetY = -1; offsetY <= 1; offsetY++) {
+                if (isPointInOverlay(mouseX + offsetX, mouseY + offsetY, slotX, slotY)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
 
@@ -526,18 +639,6 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
         }
     }
 
-    @Override
-    public void appendHoverText(@NotNull ItemStack stack, @NotNull TooltipContext ctx,
-                                @NotNull List<Component> tips, @NotNull TooltipFlag flag) {
-        super.appendHoverText(stack, ctx, tips, flag);
-        JukeboxMode mode = getMode(stack);
-        GridDirection cfgDir = getConfigDirection(stack);
-        if (mode != JukeboxMode.DISABLED && cfgDir != null) {
-            tips.add(Component.translatable("tooltip.praeteritum_futurum.configured")
-                    .withStyle(net.minecraft.ChatFormatting.GRAY));
-        }
-    }
-
     /* ==================================================================== */
     /* Music disc detection & playback                                       */
     /* ==================================================================== */
@@ -695,6 +796,7 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
         if (level.isClientSide()) return;
 
         JukeboxMode mode = getMode(moduleStack);
+        RedstoneControlMode controlMode = getRedstoneControlMode(moduleStack);
         GridDirection cfgDir = getConfigDirection(moduleStack);
         boolean canAutoLoad = mode != JukeboxMode.DISABLED && cfgDir != null;
 
@@ -740,6 +842,12 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
             }
 
             if (!isPlaying) {
+                if (controlMode == RedstoneControlMode.PULSE
+                        && !RedstonePulseTracker.consumePendingPulse(moduleStack, REDSTONE_PULSE_STATE_KEY,
+                        PENDING_PULSES_KEY)) {
+                    return;
+                }
+
                 // Start playing
                 int duration = getDiscDurationTicks(disc, level);
                 be.setModuleData(slotIndex, 0, duration);
@@ -825,8 +933,12 @@ public class JukeboxModuleItem extends ProcessingModuleItem {
                             if (Config.isDebugLoggingEnabled()) {
                                 PraeteritumFuturumMod.LOGGER.info(LOG_PREFIX + " SONG FINISH: disc returned, nextPos={}/{}", nextPos, playlist.size());
                             }
-                            // Load the next disc from the playlist (slot is now empty)
-                            loadNextDisc(level, be, slotIndex, playlist, nextPos, mode == JukeboxMode.SHUFFLE);
+                            // Load the next disc only when redstone allows the playlist to continue.
+                            int signalStrength = getRedstoneControlSignal(moduleStack, be, slotIndex);
+                            if (controlMode != RedstoneControlMode.PULSE
+                                    && controlMode.allowsSignal(signalStrength)) {
+                                loadNextDisc(level, be, slotIndex, playlist, nextPos, mode == JukeboxMode.SHUFFLE);
+                            }
                         }
                     }
                 }

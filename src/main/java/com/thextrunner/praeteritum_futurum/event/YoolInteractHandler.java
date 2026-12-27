@@ -11,11 +11,16 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.ChestType;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
@@ -62,9 +67,11 @@ public class YoolInteractHandler {
             // Cycles hopper states to support downward and horizontal facings
             if (state.is(Blocks.HOPPER)) {
                 if (!level.isClientSide()) {
-                    BlockState newState = state.cycle(HopperBlock.FACING);
-                    level.setBlock(pos, newState, 3);
-                    level.playSound(null, pos, SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.BLOCKS, 0.5F, 1.0F);
+                    BlockState newState = findNextSurvivableState(level, pos, state, true);
+                    if (newState != null && setBlockStateIfSurvivable(level, pos, newState)) {
+                        level.playSound(null, pos, SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.BLOCKS,
+                                0.5F, 1.0F);
+                    }
                 }
                 event.setCanceled(true);
                 event.setCancellationResult(InteractionResult.SUCCESS);
@@ -79,13 +86,60 @@ public class YoolInteractHandler {
                     return;
                 }
                 if (!level.isClientSide()) {
-                    BlockState newState = state.rotate(Rotation.COUNTERCLOCKWISE_90);
-                    level.setBlock(pos, newState, 3);
-                    level.playSound(null, pos, SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.BLOCKS, 0.5F, 1.0F);
+                    if (isPartOfPairedStructure(state)) {
+                        event.setCanceled(true);
+                        event.setCancellationResult(InteractionResult.SUCCESS);
+                        return;
+                    }
+                    BlockState newState = findNextSurvivableState(level, pos, state, false);
+                    if (newState != null && setBlockStateIfSurvivable(level, pos, newState)) {
+                        level.playSound(null, pos, SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.BLOCKS,
+                                0.5F, 1.0F);
+                    }
                 }
                 event.setCanceled(true);
                 event.setCancellationResult(InteractionResult.SUCCESS);
             }
         }
+    }
+
+    private static boolean isPartOfPairedStructure(BlockState state) {
+        if (state.is(Blocks.PISTON_HEAD) || state.is(Blocks.MOVING_PISTON)) {
+            return true;
+        }
+        if (state.getBlock() instanceof ChestBlock) {
+            return state.getValue(ChestBlock.TYPE) != ChestType.SINGLE;
+        }
+        if (state.getBlock() instanceof BedBlock || state.getBlock() instanceof DoorBlock) {
+            return true;
+        }
+        return state.getBlock() instanceof PistonBaseBlock
+                && state.getValue(PistonBaseBlock.EXTENDED);
+    }
+
+    private static BlockState findNextSurvivableState(Level level, BlockPos pos, BlockState state,
+                                                       boolean cycleHopperFacings) {
+        int orientationsToCheck = cycleHopperFacings
+                ? HopperBlock.FACING.getPossibleValues().size() - 1
+                : 3;
+        BlockState candidate = state;
+        for (int i = 0; i < orientationsToCheck; i++) {
+            candidate = cycleHopperFacings
+                    ? candidate.cycle(HopperBlock.FACING)
+                    : candidate.rotate(Rotation.COUNTERCLOCKWISE_90);
+            if (!candidate.equals(state) && candidate.canSurvive(level, pos)) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    private static boolean setBlockStateIfSurvivable(Level level, BlockPos pos, BlockState newState) {
+        if (!newState.canSurvive(level, pos)) {
+            return false;
+        }
+
+        level.setBlock(pos, newState, 3);
+        return true;
     }
 }

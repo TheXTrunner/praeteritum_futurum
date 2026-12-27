@@ -1,6 +1,5 @@
 package com.thextrunner.praeteritum_futurum.api.module;
 
-import com.thextrunner.praeteritum_futurum.screen.GenericModuleConfigMenu;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.world.entity.player.Inventory;
@@ -32,18 +31,11 @@ public interface IModuleMenuProvider {
      * @param playerInventory The inventory of the player opening the menu
      * @param moduleStack     The stack representing the installed module
      * @param blockPos        The world position of the machine block, reserved for modules that require positional context or world data
-     * @param slotAdder       A consumer function used to register new slots to the menu
+     * @param slotAdder       a consumer function used to register new slots to the menu
+     * @param moduleSlotIndex the module's slot in the machine grid
      */
-    void addModuleSlots(Inventory playerInventory, ItemStack moduleStack, BlockPos blockPos, Consumer<Slot> slotAdder);
-
-    /**
-     * Adds module slots with the module's machine-grid index when available.
-     * Existing providers remain compatible through the original overload.
-     */
-    default void addModuleSlots(Inventory playerInventory, ItemStack moduleStack, BlockPos blockPos,
-                                Consumer<Slot> slotAdder, int moduleSlotIndex) {
-        addModuleSlots(playerInventory, moduleStack, blockPos, slotAdder);
-    }
+    void addModuleSlots(Inventory playerInventory, ItemStack moduleStack, BlockPos blockPos,
+                        Consumer<Slot> slotAdder, int moduleSlotIndex);
 
     /**
      * Persists module-specific state from the menu when it closes.
@@ -54,17 +46,6 @@ public interface IModuleMenuProvider {
      * @param registries registry access used to serialize item stacks
      */
     default void saveMenuData(IModuleMenuContext menu, HolderLookup.Provider registries) {
-        if (menu instanceof GenericModuleConfigMenu genericMenu) {
-            saveMenuData(genericMenu, registries);
-        }
-    }
-
-    /**
-     * Compatibility bridge for providers written against the original generic-menu callback.
-     * New providers should override {@link #saveMenuData(IModuleMenuContext, HolderLookup.Provider)}.
-     */
-    @Deprecated(since = "0.5.0")
-    default void saveMenuData(GenericModuleConfigMenu menu, HolderLookup.Provider registries) {
     }
 
     /**
@@ -80,17 +61,6 @@ public interface IModuleMenuProvider {
      * @param player   The player who clicked
      */
     default void handleMenuClick(IModuleMenuContext menu, int slotId, int button, ClickType clickType, Player player) {
-        if (menu instanceof GenericModuleConfigMenu genericMenu) {
-            handleMenuClick(genericMenu, slotId, button, clickType, player);
-        }
-    }
-
-    /**
-     * Compatibility bridge for providers written against the original generic-menu callback.
-     * New providers should override {@link #handleMenuClick(IModuleMenuContext, int, int, ClickType, Player)}.
-     */
-    @Deprecated(since = "0.5.0")
-    default void handleMenuClick(GenericModuleConfigMenu menu, int slotId, int button, ClickType clickType, Player player) {
     }
 
     /**
@@ -104,18 +74,6 @@ public interface IModuleMenuProvider {
      */
     @SuppressWarnings("SameReturnValue")
     default ItemStack handleQuickMove(IModuleMenuContext menu, Player player, int index) {
-        if (menu instanceof GenericModuleConfigMenu genericMenu) {
-            return handleQuickMove(genericMenu, player, index);
-        }
-        return ItemStack.EMPTY;
-    }
-
-    /**
-     * Compatibility bridge for providers written against the original generic-menu callback.
-     * New providers should override {@link #handleQuickMove(IModuleMenuContext, Player, int)}.
-     */
-    @Deprecated(since = "0.5.0")
-    default ItemStack handleQuickMove(GenericModuleConfigMenu menu, Player player, int index) {
         return ItemStack.EMPTY;
     }
 }

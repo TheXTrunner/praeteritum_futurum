@@ -15,14 +15,13 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
-import net.neoforged.neoforge.gametest.GameTestHolder;
 
-@GameTestHolder(PraeteritumFuturumMod.MODID)
 public final class PistonUnloadedDestinationGameTests {
     private PistonUnloadedDestinationGameTests() {
     }
 
-    @GameTest(template = "empty", batch = "unloadedDestination", timeoutTicks = 40)
+    @GameTest(template = "empty", templateNamespace = PraeteritumFuturumMod.MODID,
+            batch = "unloadedDestination", timeoutTicks = 40)
     public static void abortsMachinePushWhenDestinationIsUnavailable(GameTestHelper helper) {
         BlockPos pistonPos = new BlockPos(1, 1, 1);
         BlockPos machinePos = pistonPos.relative(Direction.EAST);
@@ -83,7 +82,8 @@ public final class PistonUnloadedDestinationGameTests {
         });
     }
 
-    @GameTest(template = "empty", batch = "multipleMachineMovement", timeoutTicks = 80)
+    @GameTest(template = "empty", templateNamespace = PraeteritumFuturumMod.MODID,
+            batch = "multipleMachineMovement", timeoutTicks = 80)
     public static void stickyPistonPreservesTwoMachinesThroughPushAndRetraction(GameTestHelper helper) {
         BlockPos pistonPos = new BlockPos(1, 1, 1);
         BlockPos firstMachinePos = pistonPos.east();
@@ -135,17 +135,20 @@ public final class PistonUnloadedDestinationGameTests {
         });
     }
 
-    @GameTest(template = "empty", batch = "stickyOrdinarySideBranch", timeoutTicks = 40)
+    @GameTest(template = "empty", templateNamespace = PraeteritumFuturumMod.MODID,
+            batch = "stickyOrdinarySideBranch", timeoutTicks = 40)
     public static void movesOrdinaryBlocksOnSlimeSideBranchWithMachine(GameTestHelper helper) {
         verifyStickyOrdinarySideBranchMoves(helper, Blocks.SLIME_BLOCK);
     }
 
-    @GameTest(template = "empty", batch = "stickyOrdinarySideBranch", timeoutTicks = 40)
+    @GameTest(template = "empty", templateNamespace = PraeteritumFuturumMod.MODID,
+            batch = "stickyOrdinarySideBranch", timeoutTicks = 40)
     public static void movesOrdinaryBlocksOnHoneySideBranchWithMachine(GameTestHelper helper) {
         verifyStickyOrdinarySideBranchMoves(helper, Blocks.HONEY_BLOCK);
     }
 
-    @GameTest(template = "empty", batch = "stickyImmovableSideBranch", timeoutTicks = 40)
+    @GameTest(template = "empty", templateNamespace = PraeteritumFuturumMod.MODID,
+            batch = "stickyImmovableSideBranch", timeoutTicks = 40)
     public static void abortsEntireMachineMoveWhenSideBranchContainsObsidian(GameTestHelper helper) {
         BlockPos pistonPos = new BlockPos(1, 3, 1);
         BlockPos firstStickyPos = pistonPos.east();
@@ -204,7 +207,8 @@ public final class PistonUnloadedDestinationGameTests {
         });
     }
 
-    @GameTest(template = "empty", batch = "unsupportedBlockEntity", timeoutTicks = 40)
+    @GameTest(template = "empty", templateNamespace = PraeteritumFuturumMod.MODID,
+            batch = "unsupportedBlockEntity", timeoutTicks = 40)
     public static void abortsMachineMoveContainingAnotherBlockEntity(GameTestHelper helper) {
         BlockPos pistonPos = new BlockPos(1, 1, 1);
         BlockPos machinePos = pistonPos.relative(Direction.EAST);
@@ -268,7 +272,8 @@ public final class PistonUnloadedDestinationGameTests {
         });
     }
 
-    @GameTest(template = "empty", batch = "unloadedDestruction", timeoutTicks = 40)
+    @GameTest(template = "empty", templateNamespace = PraeteritumFuturumMod.MODID,
+            batch = "unloadedDestruction", timeoutTicks = 40)
     public static void abortsMachinePushWhenDestructionPositionIsUnavailable(GameTestHelper helper) {
         BlockPos pistonPos = new BlockPos(1, 1, 1);
         BlockPos machinePos = pistonPos.relative(Direction.EAST);
@@ -338,7 +343,8 @@ public final class PistonUnloadedDestinationGameTests {
         });
     }
 
-    @GameTest(template = "empty", batch = "stickyRetractionUnavailable", timeoutTicks = 50)
+    @GameTest(template = "empty", templateNamespace = PraeteritumFuturumMod.MODID,
+            batch = "stickyRetractionUnavailable", timeoutTicks = 50)
     public static void keepsMachineAndPistonConsistentWhenStickyPullDestinationIsUnavailable(
             GameTestHelper helper) {
         BlockPos pistonPos = new BlockPos(1, 1, 1);
@@ -419,17 +425,20 @@ public final class PistonUnloadedDestinationGameTests {
         });
     }
 
-    @GameTest(template = "empty", batch = "stickySideBranchData", timeoutTicks = 60)
+    @GameTest(template = "empty", templateNamespace = PraeteritumFuturumMod.MODID,
+            batch = "stickySideBranchData", timeoutTicks = 60)
     public static void preservesMachineDataOnSlimeChainSideBranchRetraction(GameTestHelper helper) {
         verifyStickySideBranchRetraction(helper, Blocks.SLIME_BLOCK, 2);
     }
 
-    @GameTest(template = "empty", batch = "stickySideBranchData", timeoutTicks = 60)
+    @GameTest(template = "empty", templateNamespace = PraeteritumFuturumMod.MODID,
+            batch = "stickySideBranchData", timeoutTicks = 60)
     public static void preservesMachineDataOnHoneySideBranchRetraction(GameTestHelper helper) {
         verifyStickySideBranchRetraction(helper, Blocks.HONEY_BLOCK, 1);
     }
 
-    @GameTest(template = "empty", batch = "stickySideBranchCollision", timeoutTicks = 60)
+    @GameTest(template = "empty", templateNamespace = PraeteritumFuturumMod.MODID,
+            batch = "stickySideBranchCollision", timeoutTicks = 60)
     public static void preservesBothMachinesWhenStickySideBranchDestinationIsOccupied(GameTestHelper helper) {
         BlockPos pistonPos = new BlockPos(1, 3, 1);
         BlockPos stickyPos = pistonPos.east();

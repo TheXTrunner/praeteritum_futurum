@@ -1,6 +1,7 @@
 package com.thextrunner.praeteritum_futurum.blockmanipulator;
 
 import com.mojang.logging.LogUtils;
+import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.RelativeSide;
 import com.thextrunner.praeteritum_futurum.block.custom.MachineFrameworkBlock;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
@@ -29,9 +30,6 @@ import java.util.function.BooleanSupplier;
 public final class BlockManipulatorProcessingEngine {
 
     private static final Logger LOGGER = LogUtils.getLogger();
-    private static final Direction[] GRID_DIRECTIONS = {
-            Direction.UP, Direction.DOWN, Direction.WEST, Direction.EAST
-    };
 
     private BlockManipulatorProcessingEngine() {
     }
@@ -209,8 +207,9 @@ public final class BlockManipulatorProcessingEngine {
     ) {
         ItemStackHandler moduleHandler = blockEntity.getModuleHandler();
         int firstAdjacentIo = -1;
-        for (Direction direction : GRID_DIRECTIONS) {
-            int adjacentSlot = getAdjacentSlotByDirection(slotIndex, direction);
+        for (GridDirection gridDirection : GridDirection.getAdjacentDirectionsInSlotOrder(slotIndex)) {
+            Direction direction = toDirection(gridDirection);
+            int adjacentSlot = gridDirection.getAdjacentSlotIndex(slotIndex);
             if (adjacentSlot < 0 || adjacentSlot >= MachineFrameworkBlockEntity.GRID_SIZE) {
                 continue;
             }
@@ -251,8 +250,9 @@ public final class BlockManipulatorProcessingEngine {
     ) {
         List<Integer> slots = new ArrayList<>();
         ItemStackHandler moduleHandler = blockEntity.getModuleHandler();
-        for (Direction direction : GRID_DIRECTIONS) {
-            int adjacentSlot = getAdjacentSlotByDirection(slotIndex, direction);
+        for (GridDirection gridDirection : GridDirection.getAdjacentDirectionsInSlotOrder(slotIndex)) {
+            Direction direction = toDirection(gridDirection);
+            int adjacentSlot = gridDirection.getAdjacentSlotIndex(slotIndex);
             if (adjacentSlot >= 0 && adjacentSlot < MachineFrameworkBlockEntity.GRID_SIZE
                     && moduleHandler.getStackInSlot(adjacentSlot).is(ModItems.INVENTORY_MODULE.get())
                     && modes.get(direction) == mode) {
@@ -260,6 +260,15 @@ public final class BlockManipulatorProcessingEngine {
             }
         }
         return slots;
+    }
+
+    private static Direction toDirection(GridDirection direction) {
+        return switch (direction) {
+            case UP -> Direction.UP;
+            case DOWN -> Direction.DOWN;
+            case LEFT -> Direction.WEST;
+            case RIGHT -> Direction.EAST;
+        };
     }
 
     /** Finds the first configured, filter-allowed placement slot containing a block item. */

@@ -1,6 +1,8 @@
 package com.thextrunner.praeteritum_futurum.item.custom;
 
 import com.thextrunner.praeteritum_futurum.api.module.ProcessingMode;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleRedstoneControl;
+import com.thextrunner.praeteritum_futurum.api.module.ModuleSoundHelper;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
@@ -9,7 +11,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
@@ -34,7 +38,30 @@ import java.util.Map;
  * The config slot holds the target item — only recipes that produce this exact item will
  * be processed. Multiple input items are processed at once (up to 64 per tick).
  */
-public class StonecutterModuleItem extends ProcessingModuleItem {
+public class StonecutterModuleItem extends ProcessingModuleItem implements IModuleRedstoneControl {
+    @Override
+    public List<Component> getMachineOverviewTooltip(ItemStack stack) {
+        return getConfiguredDirectionSummary(stack);
+    }
+
+    @Override
+    protected List<Component> getMachineOverviewStatus(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
+                                                       int slotIndex) {
+        List<Component> status = new java.util.ArrayList<>(
+                super.getMachineOverviewStatus(stack, blockEntity, slotIndex));
+        if (blockEntity == null || blockEntity.getLevel() == null) return status;
+
+        ItemStack target = getConfigSlotItem(stack, blockEntity.getLevel().registryAccess());
+        if (target.isEmpty()) {
+            status.add(Component.translatable("tooltip.praeteritum_futurum.module_status.stonecutter_output_not_set")
+                    .withStyle(net.minecraft.ChatFormatting.GRAY));
+        } else {
+            status.add(Component.translatable("tooltip.praeteritum_futurum.module_status.stonecutter_output",
+                    target.getHoverName()).withStyle(net.minecraft.ChatFormatting.GRAY));
+        }
+        return status;
+    }
+
     public enum SlotMode implements ProcessingMode {
         DISABLED("D", 0xFF555555, "This slot is ignored", Role.DISABLED),
         INPUT("I", 0xFF3366CC, "Pull items from the adjacent inventory for processing", Role.INPUT),
@@ -145,7 +172,8 @@ public class StonecutterModuleItem extends ProcessingModuleItem {
         if (targetItem.isEmpty()) return;
 
         Map<GridDirection, ProcessingMode> modes = getSlotModes(stack);
-        ResolvedIoSlots resolved = ProcessingModuleItem.resolveAdjacentIoSlots(blockEntity, slotIndex, modes);
+        ModuleInventoryLinks.ResolvedIoSlots resolved = ModuleInventoryLinks.resolveAdjacentIoSlots(
+                blockEntity, slotIndex, modes);
 
         List<Integer> inputSlots = resolved.inputs();
         List<Integer> outputSlots = resolved.outputs();
@@ -199,6 +227,7 @@ public class StonecutterModuleItem extends ProcessingModuleItem {
                             } else {
                                 currentOut.grow(finalResult.getCount());
                             }
+                            ModuleSoundHelper.play(level, pos, SoundEvents.UI_STONECUTTER_TAKE_RESULT);
                             return;
                         }
                     }

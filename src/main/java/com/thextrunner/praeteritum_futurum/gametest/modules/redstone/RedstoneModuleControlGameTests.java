@@ -1,6 +1,8 @@
 package com.thextrunner.praeteritum_futurum.gametest.modules.redstone;
 
 import com.thextrunner.praeteritum_futurum.ModTags;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleRedstoneControl;
+import com.thextrunner.praeteritum_futurum.api.module.RedstoneControlMode;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.ModBlocks;
 import com.thextrunner.praeteritum_futurum.block.RelativeSide;
@@ -9,12 +11,14 @@ import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEnt
 import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.item.custom.BaseModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.IoModuleItem;
+import com.thextrunner.praeteritum_futurum.item.custom.JukeboxModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.ProcessingModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.SmeltingModuleItem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.Container;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -36,7 +40,8 @@ public class RedstoneModuleControlGameTests {
                 ModItems.STONECUTTER_MODULE.get(), ModItems.CRAFTER_MODULE.get(), ModItems.COMPOSTER_MODULE.get(), ModItems.GRINDSTONE_MODULE.get(),
                 ModItems.CARTOGRAPHY_MODULE.get(), ModItems.ANVIL_MODULE.get(), ModItems.BREWING_MODULE.get(),
                 ModItems.EJECTION_MODULE.get(), ModItems.BLOCK_MANIPULATOR_MODULE.get(),
-                ModItems.FEEDER_MODULE.get(), ModItems.GRINDER_MODULE.get(),
+                ModItems.FEEDER_MODULE.get(), ModItems.APIARY_MODULE.get(), ModItems.FORESTER_MODULE.get(),
+                ModItems.GRINDER_MODULE.get(),
                 ModItems.JUKEBOX_MODULE.get(), ModItems.REDSTONE_MODULE.get()
         };
 
@@ -47,8 +52,14 @@ public class RedstoneModuleControlGameTests {
             }
 
             ItemStack stack = new ItemStack(item);
-            if (stack.is(ModTags.Items.REDSTONE_CONTROL_MODULES) != module.supportsRedstoneControl()) {
-                helper.fail(item + " should be tagged exactly when it supports redstone control");
+            boolean hasCapability = item instanceof IModuleRedstoneControl;
+            if (module.supportsRedstoneControl() != hasCapability
+                    || stack.is(ModTags.Items.REDSTONE_CONTROL_MODULES) != hasCapability) {
+                helper.fail(item + " should be tagged exactly when it implements redstone control");
+                return;
+            }
+            if (module.supportsRedstoneControl() != module.supportsRedstoneControlSourceSelection()) {
+                helper.fail(item + " should expose redstone source badges exactly when it supports redstone control");
                 return;
             }
             if (module.shouldRenderRedstoneSignalIndicator(stack)) {
@@ -57,17 +68,50 @@ public class RedstoneModuleControlGameTests {
             }
 
             if (module.supportsRedstoneControl()) {
-                module.setRedstoneControlMode(stack, BaseModuleItem.RedstoneControlMode.HIGH);
+                module.setRedstoneControlMode(stack, RedstoneControlMode.HIGH);
                 if (!module.shouldRenderRedstoneSignalIndicator(stack)) {
                     helper.fail(item + " should show its signal dot when redstone control is enabled");
                     return;
                 }
-                module.setRedstoneControlMode(stack, BaseModuleItem.RedstoneControlMode.IGNORE);
+                module.setRedstoneControlMode(stack, RedstoneControlMode.IGNORE);
                 if (module.shouldRenderRedstoneSignalIndicator(stack)) {
                     helper.fail(item + " should hide its signal dot again when redstone control returns to IGNORE");
                     return;
                 }
             }
+        }
+
+        helper.succeed();
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void addonRedstoneCapabilityProvidesDefaultsAndOverrides(GameTestHelper helper) {
+        IModuleRedstoneControl defaults = new IModuleRedstoneControl() {};
+        if (!defaults.canSelectRedstoneControlSources()
+                || defaults.getRedstoneControlModes().length != 3
+                || defaults.getRedstoneControlModes()[0] != RedstoneControlMode.IGNORE
+                || defaults.getRedstoneControlModes()[1] != RedstoneControlMode.HIGH
+                || defaults.getRedstoneControlModes()[2] != RedstoneControlMode.LOW) {
+            helper.fail("The redstone capability should provide the documented default modes and source badges");
+            return;
+        }
+
+        IModuleRedstoneControl custom = new IModuleRedstoneControl() {
+            @Override
+            public RedstoneControlMode[] getRedstoneControlModes() {
+                return new RedstoneControlMode[]{RedstoneControlMode.IGNORE, RedstoneControlMode.PULSE};
+            }
+
+            @Override
+            public boolean canSelectRedstoneControlSources() {
+                return false;
+            }
+        };
+        if (custom.canSelectRedstoneControlSources()
+                || custom.getRedstoneControlModes().length != 2
+                || custom.getRedstoneControlModes()[1] != RedstoneControlMode.PULSE) {
+            helper.fail("An add-on should be able to customize its modes and disable source selection");
+            return;
         }
 
         helper.succeed();
@@ -119,12 +163,12 @@ public class RedstoneModuleControlGameTests {
             return;
         }
 
-        if (!BaseModuleItem.RedstoneControlMode.IGNORE.allowsSignal(0) ||
-                !BaseModuleItem.RedstoneControlMode.IGNORE.allowsSignal(15) ||
-                !BaseModuleItem.RedstoneControlMode.HIGH.allowsSignal(11) ||
-                BaseModuleItem.RedstoneControlMode.HIGH.allowsSignal(0) ||
-                BaseModuleItem.RedstoneControlMode.LOW.allowsSignal(11) ||
-                !BaseModuleItem.RedstoneControlMode.LOW.allowsSignal(0)) {
+        if (!RedstoneControlMode.IGNORE.allowsSignal(0) ||
+                !RedstoneControlMode.IGNORE.allowsSignal(15) ||
+                !RedstoneControlMode.HIGH.allowsSignal(11) ||
+                RedstoneControlMode.HIGH.allowsSignal(0) ||
+                RedstoneControlMode.LOW.allowsSignal(11) ||
+                !RedstoneControlMode.LOW.allowsSignal(0)) {
             helper.fail("IGNORE, HIGH, and LOW must implement their expected powered/unpowered policies");
             return;
         }
@@ -148,26 +192,26 @@ public class RedstoneModuleControlGameTests {
         machine.getModuleHandler().setStackInSlot(processingSlot, processingStack);
         machine.getModuleHandler().setStackInSlot(redstoneSlot, new ItemStack(ModItems.REDSTONE_MODULE.get()));
 
-        processingModule.setRedstoneControlMode(processingStack, BaseModuleItem.RedstoneControlMode.HIGH);
+        processingModule.setRedstoneControlMode(processingStack, RedstoneControlMode.HIGH);
         if (processingModule.isRedstoneControlIndicatorActive(processingStack, machine, processingSlot)) {
             helper.fail("HIGH mode should show inactive while its control signal is absent");
             return;
         }
 
-        processingModule.setRedstoneControlMode(processingStack, BaseModuleItem.RedstoneControlMode.LOW);
+        processingModule.setRedstoneControlMode(processingStack, RedstoneControlMode.LOW);
         if (!processingModule.isRedstoneControlIndicatorActive(processingStack, machine, processingSlot)) {
             helper.fail("LOW mode should show active while its control signal is absent");
             return;
         }
 
         machine.setModuleData(redstoneSlot, 3, 15);
-        processingModule.setRedstoneControlMode(processingStack, BaseModuleItem.RedstoneControlMode.HIGH);
+        processingModule.setRedstoneControlMode(processingStack, RedstoneControlMode.HIGH);
         if (!processingModule.isRedstoneControlIndicatorActive(processingStack, machine, processingSlot)) {
             helper.fail("HIGH mode should show active while its control signal is present");
             return;
         }
 
-        processingModule.setRedstoneControlMode(processingStack, BaseModuleItem.RedstoneControlMode.LOW);
+        processingModule.setRedstoneControlMode(processingStack, RedstoneControlMode.LOW);
         if (processingModule.isRedstoneControlIndicatorActive(processingStack, machine, processingSlot)) {
             helper.fail("LOW mode should show inactive while its control signal is present");
             return;
@@ -189,7 +233,7 @@ public class RedstoneModuleControlGameTests {
         int processingSlot = 13;
         ProcessingModuleItem processingModule = (ProcessingModuleItem) ModItems.SMELTING_MODULE.get();
         ItemStack processingStack = new ItemStack(processingModule);
-        processingModule.setRedstoneControlMode(processingStack, BaseModuleItem.RedstoneControlMode.HIGH);
+        processingModule.setRedstoneControlMode(processingStack, RedstoneControlMode.HIGH);
         machine.getModuleHandler().setStackInSlot(processingSlot, processingStack);
 
         ItemStack ioStack = createConfiguredIoModule();
@@ -239,18 +283,14 @@ public class RedstoneModuleControlGameTests {
         Item[] processingModules = {
                 ModItems.SMELTING_MODULE.get(), ModItems.BLAST_MODULE.get(), ModItems.SMOKER_MODULE.get(),
                 ModItems.STONECUTTER_MODULE.get(), ModItems.CRAFTER_MODULE.get(), ModItems.COMPOSTER_MODULE.get(), ModItems.GRINDSTONE_MODULE.get(),
-                ModItems.CARTOGRAPHY_MODULE.get(), ModItems.ANVIL_MODULE.get(), ModItems.BREWING_MODULE.get()
+                ModItems.CARTOGRAPHY_MODULE.get(), ModItems.ANVIL_MODULE.get(), ModItems.BREWING_MODULE.get(),
+                ModItems.JUKEBOX_MODULE.get()
         };
         for (Item item : processingModules) {
             if (!(item instanceof ProcessingModuleItem module) || !module.supportsRedstoneControl()) {
                 helper.fail("Regular processing modules should support optional redstone control");
                 return;
             }
-        }
-        BaseModuleItem jukebox = (BaseModuleItem) ModItems.JUKEBOX_MODULE.get();
-        if (jukebox.supportsRedstoneControl() || jukebox.isRedstoneControlButton(18, 18, 0, 0)) {
-            helper.fail("The Jukebox should not expose or inherit redstone control");
-            return;
         }
         BaseModuleItem filter = (BaseModuleItem) ModItems.FILTER_MODULE.get();
         if (filter.supportsRedstoneControl() || filter.isRedstoneControlButton(18, 18, 0, 0)) {
@@ -289,27 +329,27 @@ public class RedstoneModuleControlGameTests {
             return;
         }
 
-        if (processingModule.getRedstoneControlMode(processingStack) != BaseModuleItem.RedstoneControlMode.IGNORE) {
+        if (processingModule.getRedstoneControlMode(processingStack) != RedstoneControlMode.IGNORE) {
             helper.fail("Processing modules should default to IGNORE so existing behavior is unchanged");
             return;
         }
         processingModule.cycleRedstoneControlMode(processingStack, false);
-        if (processingModule.getRedstoneControlMode(processingStack) != BaseModuleItem.RedstoneControlMode.HIGH) {
+        if (processingModule.getRedstoneControlMode(processingStack) != RedstoneControlMode.HIGH) {
             helper.fail("Normal click should cycle IGNORE to HIGH");
             return;
         }
         processingModule.cycleRedstoneControlMode(processingStack, false);
-        if (processingModule.getRedstoneControlMode(processingStack) != BaseModuleItem.RedstoneControlMode.LOW) {
+        if (processingModule.getRedstoneControlMode(processingStack) != RedstoneControlMode.LOW) {
             helper.fail("Normal click should cycle HIGH to LOW");
             return;
         }
         processingModule.cycleRedstoneControlMode(processingStack, true);
-        if (processingModule.getRedstoneControlMode(processingStack) != BaseModuleItem.RedstoneControlMode.HIGH) {
+        if (processingModule.getRedstoneControlMode(processingStack) != RedstoneControlMode.HIGH) {
             helper.fail("Shift-click should cycle the policy backward");
             return;
         }
 
-        processingModule.setRedstoneControlMode(processingStack, BaseModuleItem.RedstoneControlMode.HIGH);
+        processingModule.setRedstoneControlMode(processingStack, RedstoneControlMode.HIGH);
         machine.setModuleData(redstoneSlot, 3, 15);
         if (!processingModule.isRedstoneControlSatisfied(processingStack, machine, processingSlot)) {
             helper.fail("HIGH mode should allow a processing module while its adjacent border is powered");
@@ -322,7 +362,7 @@ public class RedstoneModuleControlGameTests {
             return;
         }
 
-        processingModule.setRedstoneControlMode(processingStack, BaseModuleItem.RedstoneControlMode.LOW);
+        processingModule.setRedstoneControlMode(processingStack, RedstoneControlMode.LOW);
         if (!processingModule.isRedstoneControlSatisfied(processingStack, machine, processingSlot)) {
             helper.fail("LOW mode should allow a processing module while its adjacent border is unpowered");
             return;
@@ -334,12 +374,114 @@ public class RedstoneModuleControlGameTests {
             return;
         }
 
-        processingModule.setRedstoneControlMode(processingStack, BaseModuleItem.RedstoneControlMode.IGNORE);
+        processingModule.setRedstoneControlMode(processingStack, RedstoneControlMode.IGNORE);
         if (!processingModule.isRedstoneControlSatisfied(processingStack, machine, processingSlot)) {
             helper.fail("IGNORE mode should allow normal processing while powered");
             return;
         }
 
+        helper.succeed();
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void jukeboxPulseModePlaysOneDiscPerRisingEdge(GameTestHelper helper) {
+        BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
+        helper.getLevel().setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
+        if (!(helper.getLevel().getBlockEntity(machinePos) instanceof MachineFrameworkBlockEntity machine)) {
+            helper.fail("Machine framework block must create its block entity");
+            return;
+        }
+
+        int jukeboxSlot = 13;
+        int ioSlot = GridDirection.LEFT.getAdjacentSlotIndex(jukeboxSlot);
+        int redstoneSlot = GridDirection.RIGHT.getAdjacentSlotIndex(jukeboxSlot);
+        JukeboxModuleItem jukebox = ModItems.JUKEBOX_MODULE.get();
+        ItemStack jukeboxStack = new ItemStack(jukebox);
+        machine.getModuleHandler().setStackInSlot(jukeboxSlot, jukeboxStack);
+        ItemStack ioStack = new ItemStack(ModItems.IO_MODULE.get());
+        IoModuleItem.setFaceMode(ioStack, RelativeSide.FRONT, IoModuleItem.FaceMode.OPEN);
+        machine.getModuleHandler().setStackInSlot(ioSlot, ioStack);
+        machine.getModuleHandler().setStackInSlot(redstoneSlot, new ItemStack(ModItems.REDSTONE_MODULE.get()));
+
+        jukebox.toggleDirectionMode(jukeboxStack, GridDirection.LEFT, machine, jukeboxSlot, false);
+        Direction machineFacing = helper.getLevel().getBlockState(machinePos).getValue(MachineFrameworkBlock.FACING);
+        BlockPos chestPos = machinePos.relative(machineFacing);
+        helper.getLevel().setBlock(chestPos, Blocks.CHEST.defaultBlockState(), 3);
+        if (!(helper.getLevel().getBlockEntity(chestPos) instanceof Container chest)) {
+            helper.fail("A chest on the configured open I/O face should expose its inventory");
+            return;
+        }
+        chest.setItem(0, new ItemStack(Items.MUSIC_DISC_13));
+        chest.setItem(1, new ItemStack(Items.MUSIC_DISC_CAT));
+
+        if (!jukebox.supportsRedstoneControl()
+                || !java.util.Arrays.asList(jukebox.getSupportedRedstoneControlModes()).contains(RedstoneControlMode.PULSE)) {
+            helper.fail("The Jukebox should expose shared redstone control with PULSE mode");
+            return;
+        }
+
+        jukebox.setRedstoneControlMode(jukeboxStack, RedstoneControlMode.PULSE);
+        machine.setModuleData(redstoneSlot, 2, 0);
+        if (jukebox.isRedstoneControlSatisfied(jukeboxStack, machine, jukeboxSlot)) {
+            helper.fail("An unpowered signal should not queue a Jukebox pulse");
+            return;
+        }
+
+        machine.setModuleData(redstoneSlot, 2, 15);
+        if (!jukebox.isRedstoneControlSatisfied(jukeboxStack, machine, jukeboxSlot)) {
+            helper.fail("A rising redstone edge should permit the Jukebox to load one disc");
+            return;
+        }
+        jukebox.tickModule(helper.getLevel(), machinePos, machine, jukeboxSlot, jukeboxStack);
+        ItemStack loadedDisc = machine.getInventoryHandler().getStackInSlot(jukeboxSlot);
+        if (!loadedDisc.is(Items.MUSIC_DISC_13)) {
+            helper.fail("The first pulse should load the first disc in Queue order");
+            return;
+        }
+        jukebox.tickModule(helper.getLevel(), machinePos, machine, jukeboxSlot, jukeboxStack);
+        if (machine.getModuleData(jukeboxSlot, 0) <= 0) {
+            helper.fail("The queued pulse should start playback of the loaded disc");
+            return;
+        }
+
+        machine.setModuleData(redstoneSlot, 2, 0);
+        if (!jukebox.isRedstoneControlSatisfied(jukeboxStack, machine, jukeboxSlot)) {
+            helper.fail("Playback should continue after the control signal falls");
+            return;
+        }
+        machine.setModuleData(jukeboxSlot, 0, 1);
+        jukebox.tickModule(helper.getLevel(), machinePos, machine, jukeboxSlot, jukeboxStack);
+        if (machine.getModuleData(jukeboxSlot, 0) != 0
+                || !machine.getInventoryHandler().getStackInSlot(jukeboxSlot).isEmpty()) {
+            helper.fail("The playing disc should finish and return without loading the next queued disc");
+            return;
+        }
+        if (chest.getItem(0).getCount() != 1 || !chest.getItem(0).is(Items.MUSIC_DISC_13)
+                || !chest.getItem(1).is(Items.MUSIC_DISC_CAT)) {
+            helper.fail("The completed disc should return to its source while the next disc stays queued");
+            return;
+        }
+        if (jukebox.isRedstoneControlSatisfied(jukeboxStack, machine, jukeboxSlot)) {
+            helper.fail("The playlist should wait for another rising edge after the current disc finishes");
+            return;
+        }
+
+        machine.setModuleData(redstoneSlot, 2, 15);
+        if (!jukebox.isRedstoneControlSatisfied(jukeboxStack, machine, jukeboxSlot)) {
+            helper.fail("A second rising edge should permit loading the next queued disc");
+            return;
+        }
+        jukebox.tickModule(helper.getLevel(), machinePos, machine, jukeboxSlot, jukeboxStack);
+        loadedDisc = machine.getInventoryHandler().getStackInSlot(jukeboxSlot);
+        if (!loadedDisc.is(Items.MUSIC_DISC_CAT)) {
+            helper.fail("The next pulse should load the next disc in Queue order");
+            return;
+        }
+        jukebox.tickModule(helper.getLevel(), machinePos, machine, jukeboxSlot, jukeboxStack);
+        if (machine.getModuleData(jukeboxSlot, 0) <= 0) {
+            helper.fail("The second pulse should start playback of the next disc");
+            return;
+        }
         helper.succeed();
     }
 
@@ -420,7 +562,7 @@ public class RedstoneModuleControlGameTests {
         int outputSlot = GridDirection.RIGHT.getAdjacentSlotIndex(processingSlot);
         SmeltingModuleItem processingModule = (SmeltingModuleItem) ModItems.SMELTING_MODULE.get();
         ItemStack processingStack = new ItemStack(processingModule);
-        processingModule.setRedstoneControlMode(processingStack, BaseModuleItem.RedstoneControlMode.HIGH);
+        processingModule.setRedstoneControlMode(processingStack, RedstoneControlMode.HIGH);
         ProcessingModuleItem.setSlotMode(processingStack, GridDirection.UP, SmeltingModuleItem.SlotMode.INPUT,
                 processingModule.getModuleConfigKey());
         ProcessingModuleItem.setSlotMode(processingStack, GridDirection.LEFT, SmeltingModuleItem.SlotMode.FUEL,
@@ -471,7 +613,7 @@ public class RedstoneModuleControlGameTests {
 
                 ItemStack updatedProcessingStack = machine.getModuleHandler().getStackInSlot(processingSlot).copy();
                 processingModule.setRedstoneControlMode(updatedProcessingStack,
-                        BaseModuleItem.RedstoneControlMode.LOW);
+                        RedstoneControlMode.LOW);
                 machine.getModuleHandler().setStackInSlot(processingSlot, updatedProcessingStack);
                 helper.runAfterDelay(5, () -> {
                     int lowModeCookTime = machine.getModuleData(processingSlot, 2);
@@ -502,4 +644,5 @@ public class RedstoneModuleControlGameTests {
         }
         return moduleStack;
     }
+
 }

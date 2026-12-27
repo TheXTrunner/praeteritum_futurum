@@ -2,9 +2,17 @@
 
 Browse the modules you can install in the Machine Framework's 27-slot grid.
 
+## Inventory source order
+
+Linked Inventory Modules are scanned in machine-grid reading order: **top to bottom, then left to right**. These are positions in the machine interface, not physical directions in the world. For a module in the center of the grid, the adjacent order is **Up, Left, Right, Down**.
+
+This priority applies to I/O transfers and combined I/O handlers, as well as processing inputs, Feeder food links, Ejector `DISPENSE` or `DROP` sources, and the Block Manipulator's `PLACE` and `BREAK` pools. When an operation needs one item, the first linked inventory with a suitable item is used. Other operations can draw from multiple sources in that order. For example, the Apiary uses the first input with a usable harvesting tool whose product can be stored; see the [[Apiary]] guide.
+
+When multiple I/O Modules pull from the same external inventory, they take turns being checked first on each transfer pass. Each I/O Module also rotates through its adjacent inventory destinations after a successful pull, so a scarce item is not always sent to the same first inventory. Full or filter-rejected destinations are skipped.
+
 ## Processing Modules
 
-These modules process items or perform other machine tasks. Most connect to neighboring Inventory Modules; the Jukebox connects to a neighboring I/O Module instead.
+Processing Modules perform defined operations on supplied inputs. Some transform items using recipes; others perform a task over time, such as playing queued music discs. Most connect to neighboring Inventory Modules; the Jukebox connects to a neighboring I/O Module instead.
 
 | Module | What it does | Modes |
 |--------|-------------|-----------------|
@@ -18,7 +26,8 @@ These modules process items or perform other machine tasks. Most connect to neig
 | **Cartography Module** | Use cartography table recipes | INPUT, OUTPUT |
 | **Anvil Module** | Use anvil recipes | INPUT, OUTPUT |
 | **Brewing Module** | Use brewing stand recipes | POTION, INGREDIENT |
-| **Jukebox Module** | Play music discs with playlist support | QUEUE, SHUFFLE |
+| **[Jukebox Module](Jukebox)** | Play music discs from a connected inventory | QUEUE, SHUFFLE |
+| **Apiary Module** | House up to three bees and automatically harvest honey | INPUT, OUTPUT |
 
 ### Processing Module modes
 
@@ -36,9 +45,11 @@ An adjacent slot without an assigned mode is ignored.
 
 In the machine overview, arrows show configured routes, not live item transfers. I/O Module arrows summarize its world-facing settings: `INPUT` points toward a neighboring machine inventory, while `OUTPUT` points toward the I/O Module. `OPEN`, or a mix of input and output faces, appears bidirectional. These overview arrows are separate from the physical face buttons in the I/O configuration.
 
-### Jukebox setup
+Hover over an installed module in the normal machine overview to see the summary it provides. Depending on the module, this can include its configuration and live status such as progress, fuel, queued items, or the Apiary's bee and honey levels. Hovering a center button inside a configuration overlay still explains that button's action.
 
-Click a compatible I/O direction to connect it in Queue mode. To connect it in Shuffle mode, Shift-click an unconfigured direction. Click the active direction to cycle through Queue, Shuffle, and Disabled; Shift-click to cycle backward. Disabling the connection clears it. The playlist reads discs from the selected I/O Module's `OPEN` faces.
+### Jukebox Module
+
+Connect the Jukebox to an adjacent I/O Module and set its world-facing sides to `OPEN` where disc inventories are attached. Choose Queue to play discs in order or Shuffle to play them in a random order without repeats until each playlist position has been tried. See the [[Jukebox]] guide for setup, disc returns, and redstone behavior.
 
 ### Crafter Module
 
@@ -50,17 +61,18 @@ The Crafter uses Minecraft's crafting recipes and works automatically when its g
 
 ## Logistics Modules
 
-Modules that manage item flow, filtering, and storage.
+Logistics Modules handle utility tasks such as storage, item movement, filtering, redstone control, and interactions with blocks or entities. Their workflows and controls vary by module.
 
 | Module | What it does | Modes |
 |--------|-------------|-----------------|
 | **Inventory Module** | Internal item storage within the framework | None (simple storage) |
 | **I/O Module** | Transfers items to and from nearby block or entity inventories, and exchanges world redstone signals | INPUT, OUTPUT, OPEN, DISABLED |
 | **Filter Module** | Whitelist or blacklist item types; item components and block-entity data are ignored | Configured in its screen |
-| **Ejection Module** | Eject items with vanilla dispenser behavior or direct drops, with an optional catch slot | DISPENSE, DROP, CATCH |
-| **Feeder Module** | Attract selected common livestock, feed babies to grow, and feed adults to breed | Center-button species and range settings; inline Inventory food and I/O links; local herd limit in Machine config |
-| **Grinder Module** | Attract selected adult livestock to configured `OPEN` faces or process selected hostile mobs funnelled to those faces; queue item drops for collection | Center-button target and livestock-range settings; inline I/O processing points and Inventory `CATCH` link |
+| **[Ejection Module](Ejection)** | Use items through dispenser-style actions or drop them through I/O faces; collect eligible returns | DISPENSE, DROP, CATCH |
+| **Feeder Module** | Attract and feed selected livestock | Food inventory and I/O feeding-point links |
+| **Grinder Module** | Process selected mobs and queue their drops | Target settings, I/O processing points, Inventory `CATCH` link |
 | **Block Manipulator** | Place blocks from configured inventories and break blocks through a selected I/O Module | PLACE, BREAK (inventory links) |
+| **Forester Module** | Harvest recognized trees at linked I/O `INPUT` or `OPEN` faces and queue ordinary drops for linked inventories | INPUT, OUTPUT |
 
 ### I/O Module modes
 
@@ -73,41 +85,25 @@ The six buttons represent the Machine Framework's physical faces: Up, Down, Left
 
 For item transfers, the I/O Module checks for a block inventory first, then an automation-accessible entity inventory at that position, such as a chest minecart, hopper minecart, or chest boat. A block inventory takes priority when both are present.
 
-### Ejection Module modes
+### Ejection Module
 
-Direction buttons connect the Ejection Module to neighboring Inventory Modules and assign a role to each connection:
-
-- **DISPENSE** - Run the item's registered dispenser behavior. Vanilla Java Edition 1.21.1 behaviors include launching projectiles, using tools on valid targets, handling buckets and bottles, spawning or placing items, and equipping compatible entities. For the full list, see the [Minecraft Wiki dispenser reference](https://minecraft.wiki/w/Dispenser). Behaviors registered by other mods are also supported.
-- **DROP** - Eject one item toward the selected I/O face. If the configured `CATCH` inventory can accept it, the item goes there instead.
-- **CATCH** - Choose an inventory slot for eligible item entities created by `DISPENSE` or routed directly from `DROP`. Filters and available space apply; rejected or excess items remain in the world. For example, shearing a sheep can send the wool to `CATCH`.
-
-Beyond its registered dispenser behaviors, the Ejection Module has a few animal interactions. Empty buckets milk cows, goats, and Mooshrooms; empty bowls collect stew from adult Mooshrooms. A recently flower-fed adult brown Mooshroom gives suspicious stew with that flower's effect once, then returns to producing mushroom stew until fed another flower. Milk and stew go to `CATCH` when configured; otherwise, they drop at the output.
-
-Items without an active registered behavior, including `NOOP` behaviors, are dropped directly, but can still be collected by `CATCH`. Container items returned by a behavior, such as empty buckets and bottles, go back into the machine's inventories; overflow is dispensed. Item entities created by a behavior, such as wool from shearing, can also be routed through `CATCH` if its filters and available space allow it.
-
-Adjacent Filter Modules can restrict items taken from a source inventory or accepted by a `CATCH` inventory. A filter beside the Ejection Module or its selected I/O Module applies to all of its routes. Rejected items stay in their source inventory or remain as world drops.
+Configure neighboring Inventory Module links as `DISPENSE` or `DROP` sources, with an optional `CATCH` destination. Enable a neighboring I/O Module and set its world-facing sides to `OUTPUT` or `OPEN` for the directions where items should be used or dropped. See the [[Ejection]] guide for setup, returned-item handling, Mooshroom interactions, filters, and redstone behavior.
 
 ### Feeder Module
 
-Connect the module to adjacent Inventory and I/O Modules. Configure the I/O Module's physical faces to `OUTPUT` or `OPEN`; eligible animals in range are attracted to a clear configured face and only fed when they arrive. Food selection uses the animal's vanilla food rules. The initial supported species are cows (including Mooshrooms), pigs, sheep, chickens, goats, and rabbits; none are selected by default.
-
-Click the Feeder module to open its inline configuration overlay. Click the center button to open its settings panel, where each animal can be toggled independently and the attraction range adjusted. No species are selected by default, so select the animals this Feeder should manage. The `U`, `D`, `L`, and `R` controls adapt to the adjacent module: Inventory links toggle between disabled and food input, while I/O links toggle between disabled and enabled. Both start disabled. Enabling an I/O link lets the Feeder use that I/O Module's `OUTPUT` and `OPEN` faces; disabling it ignores those faces. The Machine config attraction range is the server-wide maximum; individual Feeders can be set lower. The local per-species population limit is still configured globally.
-
-The module attracts one animal at a time. Adults are fed only when vanilla breeding can start; babies can also be fed with their compatible food to accelerate growth. Food is consumed only when the vanilla interaction starts breeding or advances a baby's age. The configured local population limit counts babies and adults of each species inside that Feeder's attraction range and blocks additional breeding at the limit, but does not prevent feeding existing babies to grow. It does not prevent independent reproduction such as chickens hatching dispensed eggs, and it does not cull an oversized herd. The server maximum attraction range, population limit, and processing interval are in the Machine section of the mod config. The Feeder also supports shared `IGNORE`, `HIGH`, and `LOW` redstone control; when paused it stops feeding and cancels its own selected-animal attraction paths.
-
-See [[Mob-Farm-Automation]] for shared setup, range behavior, and troubleshooting for the Feeder and Grinder.
+The Feeder attracts selected livestock to configured feeding points and supplies their compatible food from adjacent Inventory Modules. No species are selected by default. See [[Mob-Farm-Automation]] for setup, settings, limits, and troubleshooting.
 
 ### Grinder Module
 
-Connect the Grinder to an Inventory Module and an I/O Module. Set the Inventory link to `CATCH`, then set the I/O Module's physical faces to `OPEN` and enable that I/O link on the Grinder. `OUTPUT` faces are not processing points for the Grinder. In the center panel, choose **Livestock** to attract selected adult cows (including Mooshrooms), pigs, sheep, chickens, goats, or rabbits to a clear configured face; only adult livestock is processed.
+The Grinder processes selected adult livestock at configured `OPEN` faces or processes selected hostile mobs delivered by a farm; its drops go to a linked `CATCH` inventory. No targets are selected by default. See [[Mob-Farm-Automation]] for target lists, setup, backlog behavior, and troubleshooting.
 
-Choose **Hostile** to select from the supported vanilla hostile mobs. No livestock or hostile targets are selected by default, so configure at least one target before expecting the Grinder to operate. The Grinder does not attract hostile targets: use a mob farm or another method to funnel selected types to an enabled processing face. Only the exact mob types selected in the panel are processed; players, the Ender Dragon, the Wither, neutral mobs, and other unselected entities are ignored.
+### Forester Module
 
-The **Settings** tab contains a per-Grinder livestock-range slider and an **Adults to keep** slider. The range is bounded by the server maximum and applies only to livestock. The adult reserve defaults to 2 per selected species, can be set from 0 to 64, and counts only adults of that species inside this Grinder's range. At or below the reserve, that species is neither attracted nor processed; babies are not counted or processed. Set the reserve to 0 to disable it. Hostile mobs are not affected by this setting.
+The Forester harvests recognized trees through an I/O Module aimed at one of their logs. It stores ordinary drops in its queue for linked output inventories. See the [[Forester]] guide for setup and mangrove farm examples.
 
-The Grinder stores the processed mob's vanilla item drops in its persistent catch buffer, then moves them into the configured `CATCH` Inventory Module slot. If that slot is full, drops remain buffered and the Grinder waits before processing another mob. Filters beside the Grinder or its catch inventory can block an item from entering machine storage; blocked items remain queued until the filter or route changes. Hover the center button to see the operational status and total queued item count; the small status light and backlog bar also show whether it is running or blocked. Experience orbs are dropped into the world and are not collected by the Grinder. The Grinder supports shared `IGNORE`, `HIGH`, and `LOW` redstone control: a paused Grinder does not process new mobs, but it continues transferring buffered drops and stops its own selected-adult attraction paths. The reserve is local to each Grinder and does not coordinate machines with overlapping ranges; separate pens remain useful when you want guaranteed separation between breeding and harvest populations.
+### Apiary Module
 
-See [[Mob-Farm-Automation]] for the Grinder's target lists, setup, backlog behavior, and troubleshooting.
+The Apiary stores up to three bees and automatically harvests honey as nectar-bearing bees leave. It uses clear `OPEN` faces on adjacent I/O Modules as entrances, plus configured inventory links for bottles or shears and their products. See the [[Apiary]] guide for setup and harvesting details.
 
 ### Machine overview indicators
 
@@ -149,7 +145,7 @@ The control signal is the strongest of the world inputs from I/O faces set to `I
 
 ![Public and private machine setting](images/privacy-toggle.png)
 
-The public/private setting currently protects machine configuration, not normal machine use. The feature is still being developed, so its rules may change. It is not complete world protection. Share feedback on the [GitHub Issues page](https://github.com/TheXTrunner/praeteritum_futurum/issues).
+The public/private setting currently limits who can change a machine's configuration, not who can use it. The feature is still being developed, so its rules may change; it is not full world protection. Share feedback on the [GitHub Issues page](https://github.com/TheXTrunner/praeteritum_futurum/issues).
 
 - Only the owner or a server operator can change a private machine's configuration, install or remove modules, or change its public/private setting. Creative mode does not bypass this restriction.
 - Other players can still open the interface and use operational storage and processing slots. Configuration slots, including Redstone component grids and Filter rules, remain protected.

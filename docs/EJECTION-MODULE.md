@@ -8,9 +8,9 @@ This guide describes the built-in Ejection Module implementation and its current
 
 `EjectionModuleItem` owns its adjacent-module modes, overlay controls, route discovery, redstone policy, and server-side ejection operations. It extends `LogisticsModuleItem` and uses shared behavior from `BaseModuleItem`, especially redstone signal aggregation and selectable signal sources. `FilterModuleItem` supplies the common linked-filter check, while `MachineFrameworkBlockEntity` owns the module grid, internal inventory, and module tick order.
 
-Configuration and pending pulse state are stored in the installed module stack's custom data, so they move with the module. The internal machine inventory holds the actual source and catch item stacks, one slot per adjacent Inventory Module. The module does not own a separate item handler.
+Configuration, pending pulse state, and the persistent catch buffer are stored in the installed module stack's custom data, so they move with the module. The internal machine inventory holds the actual source and catch item stacks, one slot per adjacent Inventory Module. When a CATCH route exists, the block entity provides a runtime handler for the module's separate 27-slot return buffer; that buffer is serialized on the Ejection Module stack and is intentionally omitted from Blueprint copies.
 
-The current custom-data groups in `EjectionModuleItem` are `EjectionModes` for Inventory Module behavior, `EjectionModesIo` for I/O route enablement, and `EjectionRedstonePulse` for the remembered signal level and pending pulse count. Redstone source exclusions use the shared `BaseModuleItem` setting. These names are implementation details and may change.
+The current custom-data groups in `EjectionModuleItem` are `EjectionModes` for Inventory Module behavior, `EjectionModesIo` for I/O route enablement, `EjectionRedstonePulse` for the remembered signal level and pending pulse count, and `EjectionCatchBuffer` for queued returns. Redstone source exclusions use the shared `BaseModuleItem` setting. These names are implementation details and may change.
 
 ## Neighbor configuration
 
@@ -53,13 +53,14 @@ For most items, the module invokes the item's registered vanilla dispenser behav
 
 Behavior lookup currently uses reflection to find the behavior map among `DispenserBlock`'s declared fields. This is a version-sensitive implementation boundary. When changing Minecraft or NeoForge versions, verify the target-version source and rerun the dispenser GameTests; a reflective lookup failure is logged and can prevent the action from completing.
 
-Buckets and bowls have explicit entity-interaction handling before the dispenser-behavior lookup:
+Buckets, bowls, and suspicious-stew-effect items have explicit entity-interaction handling before the dispenser-behavior lookup:
 
-- A bucket can interact with a live cow or goat in the adjacent target block. A successful interaction consumes an empty bucket and produces a milk bucket.
+- A bucket can interact with a live cow (including a Mooshroom) or goat in the adjacent target block. A successful interaction consumes an empty bucket and produces a milk bucket.
 - A bowl can interact with an adult Mooshroom in the adjacent target block. The vanilla interaction can produce mushroom stew or suspicious stew; the resulting stack and its components are preserved.
+- An item with a suspicious-stew effect can interact with an adult brown Mooshroom in the adjacent target block. It is consumed only when the Mooshroom accepts the interaction, setting up the effect for the next bowl interaction.
 - Other targets or unsuccessful interactions fall through to the regular dispenser behavior lookup.
 
-When a catch slot is configured, the module snapshots nearby item entities before invoking the behavior, then considers only newly created item entities for catch insertion. Existing nearby drops are not swept up. Rejected items and any amount the catch slot cannot accept remain as world entities.
+When a catch slot is configured, the module snapshots nearby item entities before invoking the behavior, then considers only newly created item entities for catch insertion. Existing nearby drops are not swept up. Eligible items that do not fit in the catch slot are stored in the Ejection Module's persistent 27-slot buffer; filter-rejected items and overflow that cannot fit in that buffer remain as world entities.
 
 If the temporary dispenser produces container remainders in its other slots, the module tries to insert them into the machine's internal inventory. Any remainder that still cannot fit is dispensed using the default item-drop behavior. The original source slot is updated from the behavior's remaining stack.
 
@@ -69,7 +70,7 @@ If the temporary dispenser produces container remainders in its other slots, the
 
 ### `CATCH`
 
-`CATCH` marks one adjacent Inventory Module as the destination for eligible returned products. It is not an ejection source. Catch insertion requires compatible item and components, available slot capacity, and passing linked filters. Anything rejected or left over stays in the world; the module does not delete overflow.
+`CATCH` marks one adjacent Inventory Module as the destination for eligible returned products. It is not an ejection source. Catch insertion requires compatible item and components and passing linked filters. Items that fit enter the destination immediately; eligible remainders are held in a persistent 27-slot buffer and retried at later transfer intervals. While draining a nonempty buffer, the module skips new ejection work for that interval. Items rejected by filters or left over after the buffer fills stay in the world; the module does not delete overflow. `DROP` attempts direct insertion into the catch slot, but a rejected or non-fitting `DROP` item is spawned in the world rather than put in this buffer.
 
 ## Redstone control and source selection
 
@@ -79,10 +80,12 @@ Pulse detection and ejection cadence are distinct: edges can queue between trans
 
 By default, the module uses the usual machine redstone input plus adjacent Redstone Module outputs. The red badge on an adjacent I/O or Redstone Module toggles that neighbor as a control source; it does not change the I/O route mode. With no saved exclusions, the unfiltered default signal lookup remains active. Once exclusions are saved, only enabled adjacent I/O and Redstone Module sources are included. The selected sources' signal strengths are combined by taking the strongest value. See [REDSTONE-MODULE.md](REDSTONE-MODULE.md) for the broader signal model.
 
+A boundary Observer can watch whether the persistent catch buffer is empty or occupied. It pulses when eligible returned items first enter the backlog and when the backlog drains completely; adding or removing items while the backlog stays occupied does not produce extra pulses. Use a Comparator for the analog fullness of linked source inventories; the Ejection Observer state is specifically about queued catch returns.
+
 ## Indicators and tests
 
 `EjectionModuleItem.getModuleFlowIndicators(...)` provides the connection indicators. Enabled operational I/O routes are shown separately from item-flow arrows for `DISPENSE`, `DROP`, and a configured `CATCH` slot. The generic machine UI renders these module-provided indicators; keep route eligibility consistent between the indicator provider and `findAdjacentIoRoutes(...)` when changing routing rules.
 
-[`EjectionModuleGameTests`](../src/main/java/com/thextrunner/praeteritum_futurum/gametest/modules/EjectionModuleGameTests.java) covers mode defaults and cycling, redstone-source independence, separate control and output I/O modules, combined and overlapping routes, pulse edges and held signals, drop location, bucket remainders, cow/goat milking, Mooshroom stew including suspicious-stew effects, and source/route/catch filters. Extend these tests when changing route precedence, item ownership, filtering, or pulse consumption.
+[`EjectionModuleGameTests`](../src/main/java/com/thextrunner/praeteritum_futurum/gametest/modules/EjectionModuleGameTests.java) covers mode defaults and cycling, redstone-source independence, separate control and output I/O modules, combined and overlapping routes, pulse edges and held signals, drop location, bucket remainders, cow/goat milking, Mooshroom flower feeding and stew collection including suspicious-stew effects, buffered catch retries, and source/route/catch filters. [`RedstoneModuleObserverGameTests`](../src/main/java/com/thextrunner/praeteritum_futurum/gametest/modules/redstone/RedstoneModuleObserverGameTests.java) covers boundary Observer queue transitions for Ejection and Grinder. Extend these tests when changing route precedence, item ownership, filtering, pulse consumption, or Observer state.
 
 For machine-wide tick ordering and inventory ownership, see [ARCHITECTURE.md](ARCHITECTURE.md#machine-and-module-runtime). For the player-facing setup flow, see the [Modules wiki](https://github.com/TheXTrunner/praeteritum_futurum/wiki/Modules).

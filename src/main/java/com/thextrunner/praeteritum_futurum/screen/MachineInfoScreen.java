@@ -1,20 +1,22 @@
 package com.thextrunner.praeteritum_futurum.screen;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleOverviewTooltip;
 import com.thextrunner.praeteritum_futurum.api.module.ModulePanel;
 import com.thextrunner.praeteritum_futurum.api.module.client.ModulePanelClientView;
 import com.thextrunner.praeteritum_futurum.api.module.ITextInputModule;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.client.ModulePanelClientRegistry;
+import com.thextrunner.praeteritum_futurum.item.custom.GridModuleBase;
 import com.thextrunner.praeteritum_futurum.item.custom.BaseModuleItem;
 import com.thextrunner.praeteritum_futurum.api.module.IConfigurableModule;
-import com.thextrunner.praeteritum_futurum.item.custom.ProcessingModuleItem;
 import com.thextrunner.praeteritum_futurum.network.ServerboundOpenModuleConfigPacket;
 import com.thextrunner.praeteritum_futurum.network.ServerboundSetModulePanelStatePacket;
 import com.thextrunner.praeteritum_futurum.network.ServerboundSetModuleSettingPacket;
 import com.thextrunner.praeteritum_futurum.network.ServerboundSetModuleSettingTargetPacket;
 import com.thextrunner.praeteritum_futurum.network.ServerboundToggleRedstoneControlSourcePacket;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -32,6 +34,9 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * GUI screen for viewing and interacting with the Machine Framework's modules and inventory.
@@ -341,7 +346,7 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
                 this.renderTooltip(guiGraphics, mouseX, mouseY);
             }
             if (context != null && view != null) {
-                java.util.List<Component> panelTooltip = view.getTooltip(context);
+                List<Component> panelTooltip = view.getTooltip(context);
                 if (!panelTooltip.isEmpty()) {
                     guiGraphics.renderComponentTooltip(this.font, panelTooltip, mouseX, mouseY);
                 }
@@ -372,7 +377,51 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
                 return;
             }
         }
+
+        if (configuringSlotIndex >= 0 && !isModulePanelOpen()
+                && isMouseOverActiveOverlay(mouseX, mouseY)) {
+            return;
+        }
+
+        if (configuringSlotIndex >= 0 && !isModulePanelOpen()) {
+            Slot hoveredSlot = getSlotUnderMouse();
+            int hoveredMenuSlot = hoveredSlot == null ? -1 : menu.slots.indexOf(hoveredSlot);
+            if (hoveredMenuSlot >= 0 && isSlotInActiveOverlay(hoveredMenuSlot)) {
+                return;
+            }
+        }
+
+        if (configuringSlotIndex < 0 && !isModulePanelOpen() && !textInputPanel.isActive()) {
+            int hoveredModuleSlot = getHoveredModuleSlotIndex();
+            MachineFrameworkBlockEntity blockEntity = menu.getBlockEntity();
+            if (blockEntity != null && hoveredModuleSlot >= 0) {
+                ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(hoveredModuleSlot);
+                if (moduleStack.getItem() instanceof IModuleOverviewTooltip module
+                        && module.shouldShowMachineOverviewTooltip(moduleStack, blockEntity, hoveredModuleSlot)) {
+                    List<Component> details = module.getMachineOverviewTooltip(
+                            moduleStack, blockEntity, hoveredModuleSlot);
+                    List<Component> tooltip = new ArrayList<>(details.size() + 2);
+                    tooltip.add(moduleStack.getHoverName());
+                    tooltip.add(Component.translatable(module.isMachineOverviewConfigured(
+                                    moduleStack, blockEntity, hoveredModuleSlot)
+                            ? "tooltip.praeteritum_futurum.configured"
+                            : "tooltip.praeteritum_futurum.not_configured").withStyle(ChatFormatting.GRAY));
+                    tooltip.addAll(details);
+                    guiGraphics.renderComponentTooltip(this.font, tooltip, mouseX, mouseY);
+                    return;
+                }
+            }
+        }
         super.renderTooltip(guiGraphics, mouseX, mouseY);
+    }
+
+    private int getHoveredModuleSlotIndex() {
+        Slot hoveredSlot = getSlotUnderMouse();
+        if (hoveredSlot == null) return -1;
+
+        int slotIndex = menu.slots.indexOf(hoveredSlot);
+        int moduleSlotCount = Math.min(MachineFrameworkBlockEntity.GRID_SIZE, menu.slots.size());
+        return slotIndex >= 0 && slotIndex < moduleSlotCount ? slotIndex : -1;
     }
 
     private void renderActiveModulePanelForeground(GuiGraphics graphics, int mouseX, int mouseY) {
@@ -477,7 +526,8 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
 
         ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(slot.index);
         return moduleStack.getItem() instanceof BaseModuleItem baseModule
-                && baseModule.isPointInOverlay(mouseX, mouseY, slot.x + this.leftPos, slot.y + this.topPos);
+                && baseModule.isPointInOverlayForTooltip(
+                        mouseX, mouseY, slot.x + this.leftPos, slot.y + this.topPos);
     }
 
     MachineInfoMenu getTextInputMenu() {
@@ -662,14 +712,14 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
                             return true;
                         }
 
-                        if (baseModule instanceof ProcessingModuleItem procModule && procModule.hasConfigSlot() &&
-                                procModule.useDefaultConfigSlotClick() &&
+                        if (baseModule instanceof GridModuleBase gridModule && gridModule.hasConfigSlot() &&
+                                gridModule.useDefaultConfigSlotClick() &&
                                 mouseX >= slotX && mouseX < slotX + 16 && mouseY >= slotY && mouseY < slotY + 16) {
                             if (this.minecraft != null && this.minecraft.player != null) {
                                 ItemStack carried = this.minecraft.player.containerMenu.getCarried();
                                 ItemStack ghostCopy = carried.isEmpty() ? ItemStack.EMPTY : carried.copyWithCount(1);
 
-                                procModule.sendConfigItemSettingUpdate(ghostCopy, blockEntity, slot.index);
+                                gridModule.sendConfigItemSettingUpdate(ghostCopy, blockEntity, slot.index);
                             }
                             return true;
                         }

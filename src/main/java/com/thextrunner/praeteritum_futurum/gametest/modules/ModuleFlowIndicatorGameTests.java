@@ -1,31 +1,38 @@
 package com.thextrunner.praeteritum_futurum.gametest.modules;
 
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
+import com.thextrunner.praeteritum_futurum.ModTags;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleFamily;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleFlowIndicator;
+import com.thextrunner.praeteritum_futurum.api.module.ModuleFamily;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.ModBlocks;
 import com.thextrunner.praeteritum_futurum.block.RelativeSide;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
+import com.thextrunner.praeteritum_futurum.api.module.RedstoneControlMode;
 import com.thextrunner.praeteritum_futurum.item.custom.BaseModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.BlockManipulatorModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.EjectionModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.FilterModuleItem;
+import com.thextrunner.praeteritum_futurum.item.custom.ForesterModuleItem;
+import com.thextrunner.praeteritum_futurum.item.custom.GridModuleBase;
 import com.thextrunner.praeteritum_futurum.item.custom.IoModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.JukeboxModuleItem;
+import com.thextrunner.praeteritum_futurum.item.custom.LogisticsModuleItem;
+import com.thextrunner.praeteritum_futurum.item.custom.ProcessingModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.RedstoneModuleItem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.List;
 
-@GameTestHolder(PraeteritumFuturumMod.MODID)
 @PrefixGameTestTemplate(false)
 public class ModuleFlowIndicatorGameTests {
     private static final String TEST_TEMPLATE = "ruined_outpost";
@@ -90,7 +97,7 @@ public class ModuleFlowIndicatorGameTests {
         ItemStack processingStack = new ItemStack(processing);
         machine.getModuleHandler().setStackInSlot(ioSlot, ioStack);
         machine.getModuleHandler().setStackInSlot(processingSlot, processingStack);
-        processing.setRedstoneControlMode(processingStack, BaseModuleItem.RedstoneControlMode.HIGH);
+        processing.setRedstoneControlMode(processingStack, RedstoneControlMode.HIGH);
 
         IoModuleItem.setFaceMode(ioStack, RelativeSide.FRONT, IoModuleItem.FaceMode.INPUT);
         ModuleFlowIndicator inputLink = findIndicator(io.getModuleFlowIndicators(ioStack, machine, ioSlot), direction);
@@ -116,7 +123,7 @@ public class ModuleFlowIndicatorGameTests {
         }
 
         IoModuleItem.setFaceMode(ioStack, RelativeSide.FRONT, IoModuleItem.FaceMode.INPUT);
-        processing.setRedstoneControlMode(processingStack, BaseModuleItem.RedstoneControlMode.IGNORE);
+        processing.setRedstoneControlMode(processingStack, RedstoneControlMode.IGNORE);
         if (findIndicator(io.getModuleFlowIndicators(ioStack, machine, ioSlot), direction) != null) {
             helper.fail("An I/O module should not link to a processing module whose redstone mode is IGNORE");
             return;
@@ -138,7 +145,7 @@ public class ModuleFlowIndicatorGameTests {
         ItemStack ejectionStack = new ItemStack(ejection);
         machine.getModuleHandler().setStackInSlot(ioSlot, ioStack);
         machine.getModuleHandler().setStackInSlot(ejectionSlot, ejectionStack);
-        ejection.setRedstoneControlMode(ejectionStack, BaseModuleItem.RedstoneControlMode.HIGH);
+        ejection.setRedstoneControlMode(ejectionStack, RedstoneControlMode.HIGH);
         IoModuleItem.setFaceMode(ioStack, RelativeSide.FRONT, IoModuleItem.FaceMode.INPUT);
 
         ModuleFlowIndicator inputLink = findIndicator(io.getModuleFlowIndicators(ioStack, machine, ioSlot), direction);
@@ -178,7 +185,7 @@ public class ModuleFlowIndicatorGameTests {
         machine.getModuleHandler().setStackInSlot(redstoneSlot, redstoneStack);
         machine.getModuleHandler().setStackInSlot(controlledSlot, ejectionStack);
 
-        ejection.setRedstoneControlMode(ejectionStack, BaseModuleItem.RedstoneControlMode.HIGH);
+        ejection.setRedstoneControlMode(ejectionStack, RedstoneControlMode.HIGH);
         ModuleFlowIndicator active = findIndicator(
                 redstone.getModuleFlowIndicators(redstoneStack, machine, redstoneSlot), GridDirection.RIGHT);
         if (active == null || active.flowDirection() != ModuleFlowIndicator.FlowDirection.OUT_OF_MODULE
@@ -187,7 +194,7 @@ public class ModuleFlowIndicatorGameTests {
             return;
         }
 
-        ejection.setRedstoneControlMode(ejectionStack, BaseModuleItem.RedstoneControlMode.IGNORE);
+        ejection.setRedstoneControlMode(ejectionStack, RedstoneControlMode.IGNORE);
         if (findIndicator(redstone.getModuleFlowIndicators(redstoneStack, machine, redstoneSlot),
                 GridDirection.RIGHT) != null) {
             helper.fail("A Redstone Module should not point to an adjacent module whose policy is IGNORE");
@@ -319,6 +326,48 @@ public class ModuleFlowIndicatorGameTests {
         if (source == null || source.flowDirection() != ModuleFlowIndicator.FlowDirection.INTO_MODULE
                 || destination == null || destination.flowDirection() != ModuleFlowIndicator.FlowDirection.OUT_OF_MODULE) {
             helper.fail("Ejection sources should point into the module and configured catch inventories away from it");
+            return;
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void foresterFlowIndicatorsShowIoAndInventoryConnections(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = placeMachine(helper);
+        if (machine == null) return;
+
+        int foresterSlot = 13;
+        GridDirection ioDirection = GridDirection.LEFT;
+        GridDirection outputDirection = GridDirection.DOWN;
+        int ioSlot = ioDirection.getAdjacentSlotIndex(foresterSlot);
+        int outputSlot = outputDirection.getAdjacentSlotIndex(foresterSlot);
+        ForesterModuleItem forester = ModItems.FORESTER_MODULE.get();
+        ItemStack foresterStack = new ItemStack(forester);
+        machine.getModuleHandler().setStackInSlot(foresterSlot, foresterStack);
+        machine.getModuleHandler().setStackInSlot(ioSlot, new ItemStack(ModItems.IO_MODULE.get()));
+        machine.getModuleHandler().setStackInSlot(outputSlot, new ItemStack(ModItems.INVENTORY_MODULE.get()));
+        ProcessingModuleItem.setSlotMode(foresterStack, ioDirection, ForesterModuleItem.SlotMode.INPUT,
+                forester.getModuleConfigKey());
+        ProcessingModuleItem.setSlotMode(foresterStack, outputDirection, ForesterModuleItem.SlotMode.OUTPUT,
+                forester.getModuleConfigKey());
+
+        List<ModuleFlowIndicator> indicators = forester.getModuleFlowIndicators(foresterStack, machine, foresterSlot);
+        ModuleFlowIndicator ioLink = findIndicator(indicators, ioDirection);
+        ModuleFlowIndicator output = findIndicator(indicators, outputDirection);
+        if (ioLink == null || ioLink.flowDirection() != ModuleFlowIndicator.FlowDirection.NONE
+                || ioLink.shape() != ModuleFlowIndicator.Shape.EFFECT_LINK) {
+            helper.fail("A configured Forester input should show a link to its adjacent I/O Module");
+            return;
+        }
+        if (output == null || output.flowDirection() != ModuleFlowIndicator.FlowDirection.OUT_OF_MODULE) {
+            helper.fail("A configured Forester output should retain its inventory flow indicator");
+            return;
+        }
+
+        ProcessingModuleItem.setSlotMode(foresterStack, ioDirection, ForesterModuleItem.SlotMode.DISABLED,
+                forester.getModuleConfigKey());
+        if (findIndicator(forester.getModuleFlowIndicators(foresterStack, machine, foresterSlot), ioDirection) != null) {
+            helper.fail("A disabled Forester direction should not show an I/O connection");
             return;
         }
         helper.succeed();
@@ -467,6 +516,82 @@ public class ModuleFlowIndicatorGameTests {
             helper.fail("Shift-clicking an unconfigured Jukebox connection should start Shuffle directly");
             return;
         }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void moduleFamiliesMatchBuiltInTagsAndAdjacentTypes(GameTestHelper helper) {
+        Item[] processingModules = {
+                ModItems.SMELTING_MODULE.get(), ModItems.APIARY_MODULE.get(), ModItems.BLAST_MODULE.get(),
+                ModItems.SMOKER_MODULE.get(), ModItems.STONECUTTER_MODULE.get(), ModItems.CRAFTER_MODULE.get(),
+                ModItems.COMPOSTER_MODULE.get(), ModItems.GRINDSTONE_MODULE.get(), ModItems.CARTOGRAPHY_MODULE.get(),
+                ModItems.ANVIL_MODULE.get(), ModItems.BREWING_MODULE.get(), ModItems.JUKEBOX_MODULE.get()
+        };
+        for (Item item : processingModules) {
+            ItemStack stack = new ItemStack(item);
+            if (!(item instanceof IModuleFamily module)
+                    || module.getModuleFamily() != ModuleFamily.PROCESSING
+                    || !stack.is(ModTags.Items.PROCESSING_MODULES)
+                    || stack.is(ModTags.Items.LOGISTICS_MODULES)
+                    || BaseModuleItem.getModuleType(stack) != BaseModuleItem.AdjacentModuleType.PROCESSING) {
+                helper.fail("Processing module family, tag, or adjacent classification is inconsistent for " + item);
+                return;
+            }
+        }
+
+        Item[] logisticsModules = {
+                ModItems.INVENTORY_MODULE.get(), ModItems.IO_MODULE.get(), ModItems.FILTER_MODULE.get(),
+                ModItems.EJECTION_MODULE.get(), ModItems.BLOCK_MANIPULATOR_MODULE.get(),
+                ModItems.GRINDER_MODULE.get(), ModItems.FORESTER_MODULE.get(), ModItems.FEEDER_MODULE.get(),
+                ModItems.REDSTONE_MODULE.get()
+        };
+        for (Item item : logisticsModules) {
+            ItemStack stack = new ItemStack(item);
+            BaseModuleItem.AdjacentModuleType expectedType = item == ModItems.INVENTORY_MODULE.get()
+                    ? BaseModuleItem.AdjacentModuleType.INVENTORY
+                    : item == ModItems.IO_MODULE.get()
+                    ? BaseModuleItem.AdjacentModuleType.IO
+                    : item == ModItems.FILTER_MODULE.get()
+                    ? BaseModuleItem.AdjacentModuleType.FILTER
+                    : BaseModuleItem.AdjacentModuleType.LOGISTICS;
+            if (!(item instanceof IModuleFamily module)
+                    || module.getModuleFamily() != ModuleFamily.LOGISTICS
+                    || !stack.is(ModTags.Items.LOGISTICS_MODULES)
+                    || stack.is(ModTags.Items.PROCESSING_MODULES)
+                    || BaseModuleItem.getModuleType(stack) != expectedType) {
+                helper.fail("Logistics module family, tag, or adjacent classification is inconsistent for " + item);
+                return;
+            }
+        }
+
+        Item[] gridLogisticsModules = {
+                ModItems.BLOCK_MANIPULATOR_MODULE.get(), ModItems.FORESTER_MODULE.get()
+        };
+        for (Item item : gridLogisticsModules) {
+            if (!(item instanceof LogisticsModuleItem)
+                    || !(item instanceof GridModuleBase)
+                    || item instanceof ProcessingModuleItem) {
+                helper.fail("World-interaction logistics modules should reuse grid behavior without inheriting processing: "
+                        + item);
+                return;
+            }
+        }
+
+        var addonModule = ModItems.GAMETEST_LIFECYCLE_MODULE.get();
+        IModuleFamily addonFamily = addonModule;
+        for (ModuleFamily family : ModuleFamily.values()) {
+            addonModule.setDeclaredFamilyForTest(family);
+            ItemStack addonStack = new ItemStack(addonModule);
+            BaseModuleItem.AdjacentModuleType expectedType = family == ModuleFamily.PROCESSING
+                    ? BaseModuleItem.AdjacentModuleType.PROCESSING
+                    : BaseModuleItem.AdjacentModuleType.LOGISTICS;
+            if (addonFamily.getModuleFamily() != family
+                    || BaseModuleItem.getModuleType(addonStack) != expectedType) {
+                helper.fail("Direct-item add-on family declaration was not recognized for " + family);
+                return;
+            }
+        }
+        addonModule.setDeclaredFamilyForTest(null);
         helper.succeed();
     }
 

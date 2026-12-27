@@ -1,6 +1,6 @@
 # Welcome to Praeteritum Futurum
 
-Build modular machines for automation, logistics, and redstone in Minecraft on NeoForge. Combine interchangeable modules to route items, process materials, and control machine operations with custom circuits.
+Praeteritum Futurum is a NeoForge mod for Minecraft that lets you build modular machines for automation, logistics, and redstone. Combine modules to move items, process materials, and control machines with custom circuits.
 
 ## Quick Links
 
@@ -8,6 +8,10 @@ Build modular machines for automation, logistics, and redstone in Minecraft on N
 - [[Exploration]] - Discover Ruined Outposts and salvage materials
 - [[First-Machine]] - Build your first machine step by step
 - [[Modules]] - Browse all available modules
+- [[Ejection]] - Configure dispenser-style item use, drops, and returned items
+- [[Apiary]] - Set up the Apiary and automate honey harvesting
+- [[Forester]] - Set up the Forester and plan mangrove tree farms
+- [[Jukebox]] - Set up disc playlists and redstone-controlled playback
 - [[Mob-Farm-Automation]] - Configure Feeder and Grinder farm automation
 - [[Block-Manipulator]] - Configure block placement, breaking, and redstone control
 - [[Redstone]] - Build circuits and connect machine redstone signals

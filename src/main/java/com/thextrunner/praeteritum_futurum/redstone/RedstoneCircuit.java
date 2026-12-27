@@ -104,6 +104,9 @@ public class RedstoneCircuit {
     /** Transient analog outputs read from adjacent modules by comparator rear inputs. */
     private final int[] moduleComparatorInputSignals = new int[GRID_SIZE];
 
+    /** Transient state signatures read by observers facing adjacent modules across a circuit edge. */
+    private final long[] moduleObserverInputSignatures = new long[GRID_SIZE];
+
     /** Per-position weak or strong signal strengths this circuit outputs into neighboring modules' border walls. */
     private int[][] boundaryWallOutputs = createBoundarySignalMatrix();
 
@@ -366,6 +369,19 @@ public class RedstoneCircuit {
     /** Clears transient adjacent-module comparator inputs before refreshing them. */
     public void clearModuleComparatorInputSignals() {
         java.util.Arrays.fill(moduleComparatorInputSignals, 0);
+    }
+
+    /** Supplies a transient adjacent-module state signature to an Observer at a circuit boundary. */
+    public void setModuleObserverInputSignature(int slotIndex, long signature) {
+        if (slotIndex < 0 || slotIndex >= GRID_SIZE) return;
+        RedstoneSlotData data = slots[slotIndex];
+        if (data == null || data.type != RedstoneComponent.OBSERVER) return;
+        moduleObserverInputSignatures[slotIndex] = signature;
+    }
+
+    /** Clears transient adjacent-module Observer inputs before refreshing them. */
+    public void clearModuleObserverInputSignatures() {
+        java.util.Arrays.fill(moduleObserverInputSignatures, 0L);
     }
 
 
@@ -1210,7 +1226,8 @@ public class RedstoneCircuit {
     private long getObservedBlockStateSignature(int observerSlot, int rotation) {
         Direction observedDirection = getFacingDirection(rotation);
         int observedSlot = getNeighborSlot(getX(observerSlot), getY(observerSlot), observedDirection);
-        if (observedSlot < 0 || slots[observedSlot] == null || slots[observedSlot].type == null) return 0L;
+        if (observedSlot < 0) return moduleObserverInputSignatures[observerSlot];
+        if (slots[observedSlot] == null || slots[observedSlot].type == null) return 0L;
 
         RedstoneSlotData observed = slots[observedSlot];
         long state = switch (observed.type) {

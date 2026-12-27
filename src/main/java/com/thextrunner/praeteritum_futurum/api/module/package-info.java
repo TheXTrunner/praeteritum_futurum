@@ -17,7 +17,10 @@
  *       {@link com.thextrunner.praeteritum_futurum.api.module.client.ModulePanelClientView} define reusable inline
  *       module panels with common-side slot declarations and client-side rendering.</li>
  *   <li>{@link IItemHandlerModule} exposes a module's item handler to compatible automation.</li>
- *   <li>{@link IModuleTickHandler} and {@link IModuleIoHandler} define opt-in tick and IO transfer participation.</li>
+ *   <li>{@link IModuleTickHandler}, {@link IModuleAmbientSound}, and {@link IModuleIoHandler} define opt-in
+ *       server tick, client ambient sound, and IO transfer participation.</li>
+ *   <li>{@link IModuleFamily} and {@link ModuleFamily} let modules declare their purpose independently
+ *       from inherited implementation behavior.</li>
  *   <li>{@link RedstonePulseTracker} provides saved rising-edge tracking for modules that queue work on pulses.</li>
  *   <li>{@link ModuleFlowIndicator} describes visual-only item-flow, module-effect, and signal connections reported through
  *       {@link com.thextrunner.praeteritum_futurum.item.custom.BaseModuleItem#getModuleFlowIndicators}.</li>

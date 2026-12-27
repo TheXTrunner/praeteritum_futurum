@@ -7,6 +7,7 @@ import com.thextrunner.praeteritum_futurum.block.ModBlocks;
 import com.thextrunner.praeteritum_futurum.block.custom.MachineFrameworkBlock;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
+import com.thextrunner.praeteritum_futurum.api.module.RedstoneControlMode;
 import com.thextrunner.praeteritum_futurum.item.custom.BaseModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.IoModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.FeederModuleItem;
@@ -138,7 +139,7 @@ public class FeederModuleGameTests {
 
         ItemStack feederStack = machine.getModuleHandler().getStackInSlot(FEEDER_SLOT);
         FeederModuleItem feeder = (FeederModuleItem) feederStack.getItem();
-        feeder.setRedstoneControlMode(feederStack, BaseModuleItem.RedstoneControlMode.HIGH);
+        feeder.setRedstoneControlMode(feederStack, RedstoneControlMode.HIGH);
         BlockPos feedPosition = setClearFeedPosition(helper, machine);
         Cow cow = EntityType.COW.create(helper.getLevel());
         if (cow == null) {
@@ -273,8 +274,8 @@ public class FeederModuleGameTests {
 
         BlockPos feedPosition = setClearFeedPosition(helper, machine);
         Direction facing = machine.getBlockState().getValue(MachineFrameworkBlock.FACING);
-        BlockPos cowPosition = feedPosition.relative(facing, 4);
-        for (int distance = 0; distance <= 4; distance++) {
+        BlockPos cowPosition = feedPosition.relative(facing, 3);
+        for (int distance = 0; distance <= 3; distance++) {
             BlockPos corridorPosition = feedPosition.relative(facing, distance);
             helper.getLevel().setBlock(corridorPosition, Blocks.AIR.defaultBlockState(), 3);
             helper.getLevel().setBlock(corridorPosition.above(), Blocks.AIR.defaultBlockState(), 3);

@@ -7,7 +7,10 @@
   "mixins": [
     "PistonBaseBlockMixin",
     "PistonBlockEntityMixin",
-    "SpawnerBlockEntityMixin"
+    "SpawnerBlockEntityMixin",
+    "BeeAccessor",
+    "BeeMixin",
+    "BeeGoToHiveGoalMixin"
   ],
   "injectors": {
     "defaultRequire": 1
