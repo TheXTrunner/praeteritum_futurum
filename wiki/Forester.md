@@ -1,5 +1,7 @@
 # Forester
 
+![forester.png](images/forester.png)
+
 The Forester recognizes and harvests a whole tree when a configured I/O `INPUT` or `OPEN` face points at one of its logs. It queues the tree's ordinary drops for linked Inventory Modules and gives block-breaking sound and debris feedback when a harvest succeeds. Built-in recognition includes mangroves, their roots and hanging propagules, and moss carpets directly supported by mangrove roots.
 
 ## Set Up the Forester
@@ -10,11 +12,15 @@ The Forester recognizes and harvests a whole tree when a configured I/O `INPUT` 
 4. Install one or more neighboring Inventory Modules and set their Forester links to `OUTPUT`.
 5. Keep the output inventories and the Forester's queue clear. The module has a 27-slot queue, transfers queued items to linked outputs, and waits to harvest another tree until the queue is empty. If every drop from a candidate tree cannot fit in an empty queue, the Forester leaves that tree untouched.
 
+![forester-module.png](images/forester-module.png)
+
 The Forester targets the block beside the machine on the selected I/O face. That target must be a log, not a propagule, root, leaf, or moss carpet. After selecting a log, the Forester checks the connected candidate and only harvests it if it matches a registered tree definition.
 
 The machine overview shows a connection marker for the configured I/O link and flow indicators for output inventories; these show configured routes, not whether a tree is currently being harvested.
 
 ## Where to Place It for Mangroves
+
+![mangrove.png](images/mangrove.png)
 
 There is no single machine height that works for every mangrove. Mangroves grown from propagules vary in trunk height and branching, and their roots can spread outward and downward according to the available terrain. A propagule's position is therefore not a reliable fixed-height measurement for where the machine should go. See the [Minecraft Wiki's mangrove reference](https://minecraft.wiki/w/Mangrove) for the vanilla tree's growth and shape details.
 

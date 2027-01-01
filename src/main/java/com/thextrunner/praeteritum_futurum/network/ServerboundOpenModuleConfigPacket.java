@@ -23,6 +23,9 @@ import org.jetbrains.annotations.NotNull;
  * <p>
  * This is the generic entry point for all module config screens — the module itself
  * decides what screen to open via its IConfigurableModule.openConfiguration() method.
+ *
+ * @param slotIndex module-grid slot containing the requested module
+ * @param blockPos position of the Machine Framework
  */
 public record ServerboundOpenModuleConfigPacket(int slotIndex, BlockPos blockPos) implements CustomPacketPayload {
     public static final Type<ServerboundOpenModuleConfigPacket> TYPE =
@@ -36,11 +39,17 @@ public record ServerboundOpenModuleConfigPacket(int slotIndex, BlockPos blockPos
             ServerboundOpenModuleConfigPacket::new
     );
 
+    /** Returns the registered payload discriminator for this packet. */
     @Override
     public @NotNull Type<? extends CustomPacketPayload> type() {
         return TYPE;
     }
 
+    /** Validates the requested module and opens its configuration on the server.
+     *
+     * @param packet request identifying the module to configure
+     * @param context server payload context
+     */
     public static void handle(ServerboundOpenModuleConfigPacket packet, IPayloadContext context) {
         context.enqueueWork(() -> {
             if (context.player() instanceof ServerPlayer serverPlayer) {

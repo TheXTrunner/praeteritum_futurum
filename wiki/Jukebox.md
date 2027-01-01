@@ -1,5 +1,7 @@
 # Jukebox Module
 
+![jukebox-playing.png](images/jukebox-playing.png)
+
 The Jukebox Module plays music discs stored in inventories connected through an adjacent I/O Module. Choose a fixed playlist order or shuffle the discs automatically. Craft it with one Jukebox and four Refined Scrap.
 
 ## Set Up the Jukebox
@@ -8,6 +10,8 @@ The Jukebox Module plays music discs stored in inventories connected through an 
 2. Install an I/O Module in a neighboring grid slot. Click the direction button beside it to connect the Jukebox in Queue mode. Shift-click an unconfigured direction to connect it in Shuffle mode.
 3. Set the I/O Module's world-facing sides to `OPEN` where they point toward inventories containing music discs. The Jukebox reads discs from these open faces.
 4. Put music discs in the connected inventories. You can also place a disc directly in the Jukebox's center slot.
+
+![jukebox.png](images/jukebox.png)
 
 Click the active direction button to cycle between Queue, Shuffle, and Disabled. Shift-click to cycle backward. Disabled disconnects the I/O Module and stops automatic loading; a disc placed in the Jukebox slot can still play.
 
@@ -25,5 +29,7 @@ When a song ends, the Jukebox returns the disc to the inventory slot it came fro
 ## Redstone Control
 
 The Jukebox supports `IGNORE`, `HIGH`, `LOW`, and `PULSE` control. Redstone controls whether it loads and starts more discs; it does not interrupt a song that is already playing. In `PULSE` mode, each rising edge allows one disc to start, and more discs wait for more pulses. See [[Redstone]] for the shared signal rules and source badges.
+
+A boundary Observer detects playback starting and stopping. It does not pulse for the per-tick playback countdown or when one disc transitions directly into another without playback stopping.
 
 For other modules and their connection modes, see [[Modules]].

@@ -11,10 +11,11 @@
     "0.4.0": "See the full changelog: https://github.com/TheXtrunner/praeteritum_futurum/blob/main/CHANGELOG.md#040",
     "0.5.0": "See the full changelog: https://github.com/TheXtrunner/praeteritum_futurum/blob/main/CHANGELOG.md#050",
     "0.5.1": "See the full changelog: https://github.com/TheXtrunner/praeteritum_futurum/blob/main/CHANGELOG.md#051",
-    "0.6.0": "See the full changelog: https://github.com/TheXtrunner/praeteritum_futurum/blob/main/CHANGELOG.md#060"
+    "0.6.0": "See the full changelog: https://github.com/TheXtrunner/praeteritum_futurum/blob/main/CHANGELOG.md#060",
+    "0.7.0": "See the full changelog: https://github.com/TheXtrunner/praeteritum_futurum/blob/main/CHANGELOG.md#070"
   },
   "promos": {
-    "1.21.1-latest": "0.6.0",
-    "1.21.1-recommended": "0.6.0"
+    "1.21.1-latest": "0.7.0",
+    "1.21.1-recommended": "0.7.0"
   }
 }

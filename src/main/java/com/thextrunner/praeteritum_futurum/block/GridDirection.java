@@ -1,27 +1,25 @@
 package com.thextrunner.praeteritum_futurum.block;
 
-import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
-
-import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Directions for navigating the machine's internal 3×9 grid of slots.
+ * Directions for navigating the machine's internal 3×9 or 6×9 grid of slots.
  * <p>
  * This enum is used exclusively for grid-adjacent slot navigation — finding which
  * slot sits above, below, to the left, or to the right of a given slot in the
- * machine's inventory grid. It is NOT related to world-facing directions.
+ * machine's inventory grid. The row count depends on the machine tier. It is NOT related to
+ * world-facing directions.
  * <p>
  * World-facing directions (NORTH, SOUTH, WEST, EAST, UP, DOWN) are handled by
  * {@link net.minecraft.core.Direction} and {@link RelativeSide}, which are used
  * by the IO module to determine which block faces interact with the world.
  * <p>
- * The four grid directions map to the machine grid as follows:
+ * The four grid directions are resolved by the active {@link MachineGridLayout}:
  * <ul>
- *   <li>{@link #UP} — the slot in the row above (slotIndex - GRID_WIDTH)</li>
- *   <li>{@link #DOWN} — the slot in the row below (slotIndex + GRID_WIDTH)</li>
- *   <li>{@link #LEFT} — the slot to the left (slotIndex - 1)</li>
- *   <li>{@link #RIGHT} — the slot to the right (slotIndex + 1)</li>
+ *   <li>{@link #UP} is the adjacent slot in the row above</li>
+ *   <li>{@link #DOWN} is the adjacent slot in the row below</li>
+ *   <li>{@link #LEFT} is the adjacent slot to the left</li>
+ *   <li>{@link #RIGHT} is the adjacent slot to the right</li>
  * </ul>
  * <p>
  * Using this enum instead of {@link net.minecraft.core.Direction} for grid
@@ -55,15 +53,29 @@ public enum GridDirection {
      * @return existing adjacent directions in machine-grid reading order
      */
     public static List<GridDirection> getAdjacentDirectionsInSlotOrder(int slotIndex) {
-        List<GridDirection> directions = new ArrayList<>(VALUES.length);
-        for (GridDirection direction : VALUES) {
-            if (direction.hasAdjacentSlot(slotIndex)) {
-                directions.add(direction);
-            }
-        }
-        directions.sort((first, second) -> Integer.compare(
-                first.getAdjacentSlotIndex(slotIndex), second.getAdjacentSlotIndex(slotIndex)));
-        return List.copyOf(directions);
+        return MachineGridLayout.MACHINE_FRAMEWORK.getAdjacentDirectionsInSlotOrder(slotIndex);
+    }
+
+    /**
+     * Returns adjacent directions ordered by slot index for a grid with the supplied row count.
+     *
+     * @param slotIndex slot whose neighbors are requested
+     * @param gridRows number of rows used by the machine grid
+     * @return existing adjacent directions in machine-grid reading order
+     */
+    public static List<GridDirection> getAdjacentDirectionsInSlotOrder(int slotIndex, int gridRows) {
+        return MachineGridLayout.forRows(gridRows).getAdjacentDirectionsInSlotOrder(slotIndex);
+    }
+
+    /**
+     * Returns adjacent directions ordered by slot index for the supplied grid layout.
+     *
+     * @param slotIndex slot whose neighbors are requested
+     * @param layout grid layout to use; a {@code null} layout produces an empty list
+     * @return existing adjacent directions in machine-grid reading order
+     */
+    public static List<GridDirection> getAdjacentDirectionsInSlotOrder(int slotIndex, MachineGridLayout layout) {
+        return layout == null ? List.of() : layout.getAdjacentDirectionsInSlotOrder(slotIndex);
     }
 
     /**
@@ -99,15 +111,29 @@ public enum GridDirection {
      * @return adjacent slot index, or {@code -1} at the grid border
      */
     public int getAdjacentSlotIndex(int slotIndex) {
-        int row = slotIndex / MachineFrameworkBlockEntity.GRID_WIDTH;
-        int col = slotIndex % MachineFrameworkBlockEntity.GRID_WIDTH;
+        return MachineGridLayout.MACHINE_FRAMEWORK.getAdjacentSlotIndex(slotIndex, this);
+    }
 
-        return switch (this) {
-            case UP -> row > 0 ? slotIndex - MachineFrameworkBlockEntity.GRID_WIDTH : -1;
-            case DOWN -> row < MachineFrameworkBlockEntity.GRID_ROWS - 1 ? slotIndex + MachineFrameworkBlockEntity.GRID_WIDTH : -1;
-            case LEFT -> col > 0 ? slotIndex - 1 : -1;
-            case RIGHT -> col < MachineFrameworkBlockEntity.GRID_WIDTH - 1 ? slotIndex + 1 : -1;
-        };
+    /**
+     * Returns the neighboring slot in this direction using a grid with the supplied row count.
+     *
+     * @param slotIndex slot to navigate from
+     * @param gridRows number of rows used by the machine grid
+     * @return adjacent slot index, or {@code -1} when the slot has no neighbor in this direction
+     */
+    public int getAdjacentSlotIndex(int slotIndex, int gridRows) {
+        return MachineGridLayout.forRows(gridRows).getAdjacentSlotIndex(slotIndex, this);
+    }
+
+    /**
+     * Returns the neighboring slot in this direction using the supplied grid layout.
+     *
+     * @param slotIndex slot to navigate from
+     * @param layout grid layout to use; a {@code null} layout has no adjacent slot
+     * @return adjacent slot index, or {@code -1} when no neighbor exists
+     */
+    public int getAdjacentSlotIndex(int slotIndex, MachineGridLayout layout) {
+        return layout == null ? -1 : layout.getAdjacentSlotIndex(slotIndex, this);
     }
 
     /**
@@ -120,6 +146,28 @@ public enum GridDirection {
      */
     public boolean hasAdjacentSlot(int slotIndex) {
         return getAdjacentSlotIndex(slotIndex) >= 0;
+    }
+
+    /**
+     * Checks whether a grid with the supplied row count has a neighbor in this direction.
+     *
+     * @param slotIndex slot to check
+     * @param gridRows number of rows used by the machine grid
+     * @return whether an adjacent slot exists
+     */
+    public boolean hasAdjacentSlot(int slotIndex, int gridRows) {
+        return getAdjacentSlotIndex(slotIndex, gridRows) >= 0;
+    }
+
+    /**
+     * Checks whether the supplied grid layout has a neighbor in this direction.
+     *
+     * @param slotIndex slot to check
+     * @param layout grid layout to use; a {@code null} layout has no adjacent slot
+     * @return whether an adjacent slot exists
+     */
+    public boolean hasAdjacentSlot(int slotIndex, MachineGridLayout layout) {
+        return getAdjacentSlotIndex(slotIndex, layout) >= 0;
     }
 
     /**

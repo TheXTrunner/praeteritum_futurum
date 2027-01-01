@@ -132,7 +132,10 @@ public class RedstoneCircuit {
         return data.type;
     }
 
-    /** Returns true when this circuit contains at least one repeater. */
+    /** Checks whether this circuit contains at least one repeater.
+     *
+     * @return whether a repeater component is present
+     */
     public boolean hasRepeater() {
         for (RedstoneSlotData data : slots) {
             if (data != null && data.type == RedstoneComponent.REPEATER) return true;
@@ -140,7 +143,10 @@ public class RedstoneCircuit {
         return false;
     }
 
-    /** Returns true when this circuit contains at least one comparator. */
+    /** Checks whether this circuit contains at least one comparator.
+     *
+     * @return whether a comparator component is present
+     */
     public boolean hasComparator() {
         for (RedstoneSlotData data : slots) {
             if (data != null && data.type == RedstoneComponent.COMPARATOR) return true;
@@ -148,7 +154,10 @@ public class RedstoneCircuit {
         return false;
     }
 
-    /** Returns true when this circuit contains an observer. */
+    /** Checks whether this circuit contains an Observer.
+     *
+     * @return whether an Observer component is present
+     */
     public boolean hasObserver() {
         for (RedstoneSlotData data : slots) {
             if (data != null && data.type == RedstoneComponent.OBSERVER) return true;
@@ -156,7 +165,10 @@ public class RedstoneCircuit {
         return false;
     }
 
-    /** Returns true when this circuit contains a wall-mounted torch with timed state. */
+    /** Checks whether this circuit contains a wall-mounted torch with timed state.
+     *
+     * @return whether a wall-mounted torch component is present
+     */
     public boolean hasAttachedTorch() {
         for (RedstoneSlotData data : slots) {
             if (data != null && data.type == RedstoneComponent.TORCH && data.torchRotation < 4) return true;
@@ -197,6 +209,9 @@ public class RedstoneCircuit {
      * Gets the horizontal connection arms for a wire, using one bit per {@link Direction#get3DDataValue()}.
      * A wire with no eligible neighbors defaults to a cross; with one eligible neighbor it extends
      * into a straight line; with multiple neighbors it connects only to those neighbors.
+     *
+     * @param slotIndex circuit grid slot containing the candidate wire
+     * @return bit mask of connected horizontal directions, or zero when the slot is not a wire
      */
     public int getWireConnectionMask(int slotIndex) {
         RedstoneSlotData wire = getSlotData(slotIndex);
@@ -223,11 +238,22 @@ public class RedstoneCircuit {
         return mask;
     }
 
-    /** Returns whether the wire at a slot has an arm in the given horizontal direction. */
+    /** Checks whether the wire at a slot has an arm in the given horizontal direction.
+     *
+     * @param slotIndex circuit grid slot to inspect
+     * @param direction horizontal direction to test
+     * @return whether the wire connects toward that direction
+     */
     public boolean isWireConnected(int slotIndex, Direction direction) {
         return direction != null && (getWireConnectionMask(slotIndex) & (1 << direction.get3DDataValue())) != 0;
     }
 
+    /** Checks whether a neighboring component can form the requested arm in a wire's rendered shape.
+     *
+     * @param neighborSlot neighboring circuit grid slot
+     * @param direction direction from the wire toward that neighbor
+     * @return whether the neighboring component's type and orientation allow a visible connection
+     */
     private boolean isWireShapeNeighbor(int neighborSlot, Direction direction) {
         RedstoneSlotData neighbor = slots[neighborSlot];
         if (neighbor == null || neighbor.type == null) return false;
@@ -244,6 +270,10 @@ public class RedstoneCircuit {
         };
     }
 
+    /** Returns the direction-bit mask used when a wire has no connected neighbors.
+     *
+     * @return mask with north, east, south, and west bits set
+     */
     private static int horizontalWireConnectionMask() {
         return (1 << Direction.NORTH.get3DDataValue()) |
                 (1 << Direction.EAST.get3DDataValue()) |
@@ -292,7 +322,10 @@ public class RedstoneCircuit {
         data.rotation = (data.rotation + 1) % 4;
     }
 
-    /** Cycles a repeater through its four vanilla delay settings (1-4 redstone ticks). */
+    /** Cycles a repeater through its four delay settings.
+     *
+     * @param slotIndex circuit grid slot containing the repeater
+     */
     public void cycleRepeaterDelay(int slotIndex) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return;
         RedstoneSlotData data = slots[slotIndex];
@@ -326,7 +359,11 @@ public class RedstoneCircuit {
         data.leverOn = state;
     }
 
-    /** Sets the configured signal strength for a SIGNAL_SOURCE component. */
+    /** Sets the configured signal strength for a Signal Source, clamping it to 0-15.
+     *
+     * @param slotIndex circuit grid slot containing the source
+     * @param strength requested signal strength
+     */
     public void setSignalSourceStrength(int slotIndex, int strength) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return;
         RedstoneSlotData data = slots[slotIndex];
@@ -334,7 +371,11 @@ public class RedstoneCircuit {
         data.signalSourceStrength = Math.clamp(strength, 0, 15);
     }
 
-    /** Sets the target block registry ID for a BLOCK_DETECTOR component. */
+    /** Sets the target block registry ID for a Block Detector; {@code null} clears the target.
+     *
+     * @param slotIndex circuit grid slot containing the detector
+     * @param blockId target block registry ID, or {@code null} to clear it
+     */
     public void setBlockDetectorTarget(int slotIndex, String blockId) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return;
         RedstoneSlotData data = slots[slotIndex];
@@ -342,7 +383,11 @@ public class RedstoneCircuit {
         data.blockDetectorTarget = blockId == null ? "" : blockId;
     }
 
-    /** Sets the target item registry ID for an ITEM_DETECTOR component. */
+    /** Sets the target item registry ID for an Item Detector; {@code null} clears the target.
+     *
+     * @param slotIndex circuit grid slot containing the detector
+     * @param itemId target item registry ID, or {@code null} to clear it
+     */
     public void setItemDetectorTarget(int slotIndex, String itemId) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return;
         RedstoneSlotData data = slots[slotIndex];
@@ -350,7 +395,11 @@ public class RedstoneCircuit {
         data.itemDetectorTarget = itemId == null ? "" : itemId;
     }
 
-    /** Sets the target entity type for an ENTITY_DETECTOR component. */
+    /** Sets the target entity-type registry ID for an Entity Detector; {@code null} clears the target.
+     *
+     * @param slotIndex circuit grid slot containing the detector
+     * @param entityTypeId target entity-type registry ID, or {@code null} to clear it
+     */
     public void setEntityDetectorTarget(int slotIndex, String entityTypeId) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return;
         RedstoneSlotData data = slots[slotIndex];
@@ -358,7 +407,11 @@ public class RedstoneCircuit {
         data.entityDetectorTarget = entityTypeId == null ? "" : entityTypeId;
     }
 
-    /** Supplies a transient adjacent-module signal for a comparator's rear input. */
+    /** Supplies a transient adjacent-module signal for a Comparator's rear input.
+     *
+     * @param slotIndex circuit grid slot containing the Comparator
+     * @param signal adjacent-module signal strength, clamped to 0-15
+     */
     public void setModuleComparatorInputSignal(int slotIndex, int signal) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return;
         RedstoneSlotData data = slots[slotIndex];
@@ -371,7 +424,11 @@ public class RedstoneCircuit {
         java.util.Arrays.fill(moduleComparatorInputSignals, 0);
     }
 
-    /** Supplies a transient adjacent-module state signature to an Observer at a circuit boundary. */
+    /** Supplies a transient adjacent-module state signature to an Observer at a circuit boundary.
+     *
+     * @param slotIndex circuit grid slot containing the Observer
+     * @param signature current adjacent-module state signature
+     */
     public void setModuleObserverInputSignature(int slotIndex, long signature) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return;
         RedstoneSlotData data = slots[slotIndex];
@@ -386,7 +443,11 @@ public class RedstoneCircuit {
 
 
 
-    /** Sets the detector's selected grid edge, or leaves it unselected with {@link #BLOCK_DETECTOR_SIDE_UNSELECTED}. */
+    /** Sets a detector's selected grid edge, or clears it when the side value is outside the four edge indices.
+     *
+     * @param slotIndex circuit grid slot containing a detector
+     * @param side persisted edge index: north, east, south, or west; invalid values clear the selection
+     */
     public void setBlockDetectorSensingSide(int slotIndex, int side) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return;
         RedstoneSlotData data = slots[slotIndex];
@@ -395,7 +456,11 @@ public class RedstoneCircuit {
                 ? side : BLOCK_DETECTOR_SIDE_UNSELECTED;
     }
 
-    /** Returns the detector's selected side index, or an automatic/unselected sentinel. */
+    /** Returns a detector's selected side index, or an automatic/unselected sentinel.
+     *
+     * @param slotIndex circuit grid slot containing a detector
+     * @return selected edge index or a detector-side sentinel when the slot is invalid or not a detector
+     */
     public int getBlockDetectorSensingSide(int slotIndex) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return BLOCK_DETECTOR_SIDE_UNSELECTED;
         RedstoneSlotData data = slots[slotIndex];
@@ -403,7 +468,10 @@ public class RedstoneCircuit {
                 ? BLOCK_DETECTOR_SIDE_UNSELECTED : data.blockDetectorSensingSide;
     }
 
-    /** Cycles the selected sensing edge through the boundary edges touched by this detector. */
+    /** Cycles the selected sensing edge through the boundary edges touched by this detector.
+     *
+     * @param slotIndex circuit grid slot containing a boundary detector
+     */
     public void cycleBlockDetectorSensingSide(int slotIndex) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return;
         RedstoneSlotData data = slots[slotIndex];
@@ -435,7 +503,11 @@ public class RedstoneCircuit {
         return sides;
     }
 
-    /** Maps a circuit edge direction to the detector's persisted 0=N, 1=E, 2=S, 3=W index. */
+    /** Maps a horizontal circuit edge direction to its persisted detector-side index.
+     *
+     * @param direction circuit edge direction
+     * @return north/east/south/west index, or {@link #BLOCK_DETECTOR_SIDE_UNSELECTED} for other directions
+     */
     public static int getBlockDetectorSideIndex(Direction direction) {
         return switch (direction) {
             case NORTH -> 0;
@@ -446,7 +518,11 @@ public class RedstoneCircuit {
         };
     }
 
-    /** Maps a persisted detector side index to its circuit edge direction. */
+    /** Maps a persisted detector-side index to its circuit edge direction.
+     *
+     * @param side persisted side index
+     * @return corresponding horizontal direction, or {@code null} for an unknown index
+     */
     public static Direction getBlockDetectorSideDirection(int side) {
         return switch (side) {
             case 0 -> Direction.NORTH;
@@ -457,7 +533,11 @@ public class RedstoneCircuit {
         };
     }
 
-    /** Updates the transient world-match state for a BLOCK_DETECTOR component. */
+    /** Updates the transient world-match state for a Block Detector component.
+     *
+     * @param slotIndex circuit grid slot containing the detector
+     * @param powered whether the current world target matches
+     */
     public void setBlockDetectorPowered(int slotIndex, boolean powered) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return;
         RedstoneSlotData data = slots[slotIndex];
@@ -465,7 +545,11 @@ public class RedstoneCircuit {
         data.blockDetectorPowered = powered;
     }
 
-    /** Updates the transient inventory-match state for an ITEM_DETECTOR component. */
+    /** Updates the transient inventory-match state for an Item Detector component.
+     *
+     * @param slotIndex circuit grid slot containing the detector
+     * @param powered whether the current inventory target matches
+     */
     public void setItemDetectorPowered(int slotIndex, boolean powered) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return;
         RedstoneSlotData data = slots[slotIndex];
@@ -473,7 +557,11 @@ public class RedstoneCircuit {
         data.itemDetectorPowered = powered;
     }
 
-    /** Updates the transient entity-match state for an ENTITY_DETECTOR component. */
+    /** Updates the transient entity-match state for an Entity Detector component.
+     *
+     * @param slotIndex circuit grid slot containing the detector
+     * @param powered whether the current entity target matches
+     */
     public void setEntityDetectorPowered(int slotIndex, boolean powered) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return;
         RedstoneSlotData data = slots[slotIndex];
@@ -481,26 +569,44 @@ public class RedstoneCircuit {
         data.entityDetectorPowered = powered;
     }
 
-    /** Returns the configured entity-type registry ID for an ENTITY_DETECTOR component. */
+    /** Returns the configured entity-type registry ID for an Entity Detector component.
+     *
+     * @param slotIndex circuit grid slot containing the detector
+     * @return target registry ID, or an empty string when the slot is invalid or not an Entity Detector
+     */
     public String getEntityDetectorTarget(int slotIndex) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return "";
         RedstoneSlotData data = slots[slotIndex];
         return data == null || data.type != RedstoneComponent.ENTITY_DETECTOR ? "" : data.entityDetectorTarget;
     }
 
-    /** Returns whether the entity detector currently matches an entity. */
+    /** Checks whether the Entity Detector currently matches an entity.
+     *
+     * @param slotIndex circuit grid slot containing the detector
+     * @return whether the valid detector slot is currently powered
+     */
     public boolean isEntityDetectorPowered(int slotIndex) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return false;
         RedstoneSlotData data = slots[slotIndex];
         return data != null && data.type == RedstoneComponent.ENTITY_DETECTOR && data.entityDetectorPowered;
     }
 
+    /** Identifies detector components that persist sensing-side configuration.
+     *
+     * @param component component type to inspect
+     * @return whether the component is a block, item, or entity detector
+     */
     private static boolean isDetector(RedstoneComponent component) {
         return component == RedstoneComponent.BLOCK_DETECTOR || component == RedstoneComponent.ITEM_DETECTOR ||
                 component == RedstoneComponent.ENTITY_DETECTOR;
     }
 
-    /** Activates a button immediately if it is currently released. */
+    /** Activates a button immediately if it is currently released.
+     *
+     * @param slotIndex circuit grid slot containing the button
+     * @param gameTime current world game time used to schedule release
+     * @return whether the button transitioned from released to pressed
+     */
     public boolean pressButton(int slotIndex, long gameTime) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return false;
         RedstoneSlotData data = slots[slotIndex];
@@ -538,11 +644,19 @@ public class RedstoneCircuit {
         cycleAttachment(slotIndex, RedstoneComponent.LEVER);
     }
 
-    /** Cycles the button attachment through adjacent walls/borders and its floor-perched state. */
+    /** Cycles a Button attachment through adjacent walls/borders and its floor-perched state.
+     *
+     * @param slotIndex circuit grid slot containing the Button
+     */
     public void cycleButtonAttachment(int slotIndex) {
         cycleAttachment(slotIndex, RedstoneComponent.BUTTON);
     }
 
+    /** Advances a lever or button to its next valid wall, border, or floor attachment.
+     *
+     * @param slotIndex circuit grid slot containing the attachment component
+     * @param component expected lever or button type
+     */
     private void cycleAttachment(int slotIndex, RedstoneComponent component) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return;
         RedstoneSlotData data = slots[slotIndex];
@@ -591,6 +705,12 @@ public class RedstoneCircuit {
         }
     }
 
+    /** Stores a selected attachment rotation in the component-specific field.
+     *
+     * @param data component state to update
+     * @param component lever or button whose attachment is changing
+     * @param rotation attachment direction, or {@code 4} for the floor-perched state
+     */
     private static void setAttachmentRotation(RedstoneSlotData data, RedstoneComponent component, int rotation) {
         if (component == RedstoneComponent.BUTTON) {
             data.buttonRotation = rotation;
@@ -780,14 +900,23 @@ public class RedstoneCircuit {
         return boundaryWallOutputs[side][edgePosition];
     }
 
-    /** Returns the strong-power portion of a signal sent into a neighboring module's shared wall. */
+    /** Returns the strong-power portion of a signal sent into a neighboring module's shared wall.
+     *
+     * @param direction circuit boundary side being queried
+     * @param edgePosition column or row along that side
+     * @return strong output strength, or zero for an invalid side or position
+     */
     public int getBoundaryStrongWallOutput(Direction direction, int edgePosition) {
         int side = getBoundarySideIndex(direction);
         if (side < 0 || edgePosition < 0 || edgePosition >= boundaryStrongWallOutputs[side].length) return 0;
         return boundaryStrongWallOutputs[side][edgePosition];
     }
 
-    /** Returns the [top, bottom, left, right] index used by per-position boundary signal arrays. */
+    /** Returns the per-position boundary-array index for a world direction.
+     *
+     * @param direction circuit boundary direction
+     * @return north, south, west, or east array index, or {@code -1} for a vertical direction
+     */
     public static int getBoundarySideIndex(Direction direction) {
         return switch (direction) {
             case NORTH -> 0;
@@ -798,7 +927,11 @@ public class RedstoneCircuit {
         };
     }
 
-    /** Returns the number of aligned positions on the given edge. */
+    /** Returns the number of aligned positions on the given circuit edge.
+     *
+     * @param direction circuit boundary direction
+     * @return grid width for north/south, grid height for east/west, or zero for a vertical direction
+     */
     public static int getBoundaryEdgeLength(Direction direction) {
         return switch (direction) {
             case NORTH, SOUTH -> GRID_WIDTH;
@@ -970,14 +1103,29 @@ public class RedstoneCircuit {
         return propagateSignals(inputSignals, boundaryInputSignals, null, processLockTransitions);
     }
 
-    /** Runs signal propagation with direct world input and weak/strong shared-wall inputs. */
+    /** Runs signal propagation with direct world input and weak/strong shared-wall inputs.
+     *
+     * @param inputSignals direct world input strengths by circuit edge, or {@code null} for none
+     * @param boundaryInputSignals weak per-position shared-wall inputs, or {@code null} for none
+     * @param boundaryStrongInputSignals strong per-position shared-wall inputs, or {@code null} for none
+     * @param processLockTransitions whether repeater lock state is recalculated during propagation
+     * @return aggregate output strengths in top, bottom, left, right order
+     */
     public int[] propagateSignals(int[] inputSignals, int[][] boundaryInputSignals,
                                   int[][] boundaryStrongInputSignals, boolean processLockTransitions) {
         return propagateSignals(inputSignals, inputSignals, boundaryInputSignals,
                 boundaryStrongInputSignals, processLockTransitions);
     }
 
-    /** Runs propagation with direct world input and weak/strong shared-wall inputs. */
+    /** Runs propagation with separate weak and strong world inputs and shared-wall inputs.
+     *
+     * @param inputSignals weak direct world input strengths by circuit edge
+     * @param strongInputSignals direct strong-power strengths by circuit edge, or {@code null} to reuse {@code inputSignals}
+     * @param boundaryInputSignals weak per-position shared-wall inputs, or {@code null} for none
+     * @param boundaryStrongInputSignals strong per-position shared-wall inputs, or {@code null} for none
+     * @param processLockTransitions whether repeater lock state is recalculated during propagation
+     * @return aggregate output strengths in top, bottom, left, right order
+     */
     public int[] propagateSignals(int[] inputSignals, int[] strongInputSignals,
                                   int[][] boundaryInputSignals, int[][] boundaryStrongInputSignals,
                                   boolean processLockTransitions) {
@@ -1031,6 +1179,8 @@ public class RedstoneCircuit {
 
     /**
      * Returns the due time of this circuit's earliest pending repeater tick, or -1 when none is pending.
+     *
+     * @return earliest scheduled repeater tick time, or {@code -1} when none is pending
      */
     public long getNextRepeaterTickTime() {
         long nextTick = Long.MAX_VALUE;
@@ -1042,7 +1192,10 @@ public class RedstoneCircuit {
         return nextTick == Long.MAX_VALUE ? -1L : nextTick;
     }
 
-    /** Returns the due time of this circuit's earliest pending comparator tick, or -1 when none is pending. */
+    /** Returns the due time of this circuit's earliest pending comparator tick.
+     *
+     * @return earliest scheduled comparator tick time, or {@code -1} when none is pending
+     */
     public long getNextComparatorTickTime() {
         long nextTick = Long.MAX_VALUE;
         for (RedstoneSlotData data : slots) {
@@ -1053,7 +1206,10 @@ public class RedstoneCircuit {
         return nextTick == Long.MAX_VALUE ? -1L : nextTick;
     }
 
-    /** Returns the due time of the earliest torch transition or burnout retry, or -1. */
+    /** Returns the due time of the earliest torch transition or burnout retry.
+     *
+     * @return earliest scheduled torch tick time, or {@code -1} when none is pending
+     */
     public long getNextTorchTickTime() {
         long nextTick = Long.MAX_VALUE;
         for (RedstoneSlotData data : slots) {
@@ -1065,7 +1221,10 @@ public class RedstoneCircuit {
         return nextTick == Long.MAX_VALUE ? -1L : nextTick;
     }
 
-    /** Returns the due time of the earliest button release, or -1 when none is pending. */
+    /** Returns the due time of the earliest button release.
+     *
+     * @return earliest scheduled button tick time, or {@code -1} when none is pending
+     */
     public long getNextButtonTickTime() {
         long nextTick = Long.MAX_VALUE;
         for (RedstoneSlotData data : slots) {
@@ -1076,7 +1235,10 @@ public class RedstoneCircuit {
         return nextTick == Long.MAX_VALUE ? -1L : nextTick;
     }
 
-    /** Returns the due time of the earliest observer pulse transition, or -1 when none is pending. */
+    /** Returns the due time of the earliest Observer pulse transition.
+     *
+     * @return earliest scheduled Observer tick time, or {@code -1} when none is pending
+     */
     public long getNextObserverTickTime() {
         long nextTick = Long.MAX_VALUE;
         for (RedstoneSlotData data : slots) {
@@ -1094,6 +1256,7 @@ public class RedstoneCircuit {
      * Re-settling between simultaneous events can let one repeater cancel another's due transition
      * solely because of slot ordering, preventing repeater-loop clocks from alternating.
      *
+     * @param scheduledGameTime game time of the repeater ticks to process
      * @return whether any repeater's latched output changed
      */
     public boolean processRepeaterTicksAt(long scheduledGameTime) {
@@ -1119,6 +1282,8 @@ public class RedstoneCircuit {
     /**
      * Schedules a repeater transition for each unlocked repeater whose stable input differs from its output.
      * Existing pending ticks are preserved, matching vanilla's one-scheduled-tick-at-a-time behavior.
+     *
+     * @param gameTime current world game time used to schedule due transitions
      */
     public void scheduleRepeaterTransitions(long gameTime) {
         for (RedstoneSlotData data : slots) {
@@ -1135,6 +1300,7 @@ public class RedstoneCircuit {
      * Applies comparator updates due at the given game time. Each due comparator samples the
      * latest output calculated from its settled inputs, so a pulse that ends before this tick is missed.
      *
+     * @param scheduledGameTime game time of the comparator ticks to process
      * @return whether any comparator output changed
      */
     public boolean processComparatorTicksAt(long scheduledGameTime) {
@@ -1152,7 +1318,10 @@ public class RedstoneCircuit {
         return anyOutputChanged;
     }
 
-    /** Schedules an update when a comparator's desired output differs, and it has no pending tick. */
+    /** Schedules an update when a comparator's desired output differs and it has no pending tick.
+     *
+     * @param gameTime current world game time used to schedule due updates
+     */
     public void scheduleComparatorTransitions(long gameTime) {
         for (RedstoneSlotData data : slots) {
             if (data == null || data.type != RedstoneComponent.COMPARATOR) continue;
@@ -1162,7 +1331,11 @@ public class RedstoneCircuit {
         }
     }
 
-    /** Releases buttons whose scheduled press duration has elapsed. */
+    /** Releases buttons whose scheduled press duration has elapsed.
+     *
+     * @param scheduledGameTime game time of the button releases to process
+     * @return whether any button output changed
+     */
     public boolean processButtonTicksAt(long scheduledGameTime) {
         boolean anyOutputChanged = false;
         for (RedstoneSlotData data : slots) {
@@ -1178,7 +1351,11 @@ public class RedstoneCircuit {
         return anyOutputChanged;
     }
 
-    /** Processes observer pulse starts and ends scheduled for the same world game time. */
+    /** Processes Observer pulse starts and ends scheduled for the same world game time.
+     *
+     * @param scheduledGameTime game time of the Observer transitions to process
+     * @return whether any Observer output changed
+     */
     public boolean processObserverTicksAt(long scheduledGameTime) {
         boolean anyOutputChanged = false;
         for (RedstoneSlotData data : slots) {
@@ -1200,6 +1377,8 @@ public class RedstoneCircuit {
     /**
      * Compares observers' watched slots after circuit and shared-module signals have settled.
      * Repeater lock-only changes are excluded because Java observers do not receive a shape update for them.
+     *
+     * @param gameTime current world game time used to schedule newly detected pulses
      */
     public void updateObserverInputs(long gameTime) {
         for (int slotIndex = 0; slotIndex < GRID_SIZE; slotIndex++) {
@@ -1223,6 +1402,12 @@ public class RedstoneCircuit {
         }
     }
 
+    /** Creates the observer comparison value for the adjacent circuit component or module input.
+     *
+     * @param observerSlot grid slot occupied by the observer
+     * @param rotation observer facing rotation
+     * @return signature of the observed state, or the boundary module signature when facing outside the grid
+     */
     private long getObservedBlockStateSignature(int observerSlot, int rotation) {
         Direction observedDirection = getFacingDirection(rotation);
         int observedSlot = getNeighborSlot(getX(observerSlot), getY(observerSlot), observedDirection);
@@ -1253,7 +1438,11 @@ public class RedstoneCircuit {
         return ((long) observed.type.getId() + 1L) << 32 | state;
     }
 
-    /** Processes torches scheduled for the same world time using the latest settled support inputs. */
+    /** Processes torches scheduled for the same world time using the latest settled support inputs.
+     *
+     * @param scheduledGameTime game time of the torch transitions to process
+     * @return whether any torch output changed
+     */
     public boolean processTorchTicksAt(long scheduledGameTime) {
         boolean anyOutputChanged = false;
         for (RedstoneSlotData data : slots) {
@@ -1291,7 +1480,10 @@ public class RedstoneCircuit {
         return anyOutputChanged;
     }
 
-    /** Schedules torch state changes after the vanilla two-game-tick delay. */
+    /** Schedules torch state changes after the configured game-tick delay.
+     *
+     * @param gameTime current world game time used to schedule state changes
+     */
     public void scheduleTorchTransitions(long gameTime) {
         for (RedstoneSlotData data : slots) {
             if (data == null || data.type != RedstoneComponent.TORCH || data.torchRotation == 4) continue;
@@ -1317,6 +1509,12 @@ public class RedstoneCircuit {
         }
     }
 
+    /** Adds a torch-off transition after discarding timestamps outside the burnout window.
+     *
+     * @param recentOffTimes prior torch-off timestamps
+     * @param gameTime game time of the new transition
+     * @return timestamps in the active burnout window, including {@code gameTime}
+     */
     private static long[] addRecentTorchOff(long[] recentOffTimes, long gameTime) {
         long[] recent = pruneRecentTorchOffs(recentOffTimes, gameTime);
         long[] updated = java.util.Arrays.copyOf(recent, recent.length + 1);
@@ -1324,6 +1522,12 @@ public class RedstoneCircuit {
         return updated;
     }
 
+    /** Removes torch-off timestamps older than the configured burnout window.
+     *
+     * @param recentOffTimes timestamps to filter
+     * @param gameTime current world game time
+     * @return the original array when all entries are recent, otherwise a trimmed copy
+     */
     private static long[] pruneRecentTorchOffs(long[] recentOffTimes, long gameTime) {
         if (recentOffTimes.length == 0) return recentOffTimes;
         int firstRecent = 0;
@@ -1741,6 +1945,12 @@ public class RedstoneCircuit {
                 : 0;
     }
 
+    /** Reads the strong shared-wall input at one circuit edge slot.
+     *
+     * @param slotIndex circuit grid slot on the boundary
+     * @param direction boundary side to inspect
+     * @return strong wall input for the matching edge position, or zero when absent
+     */
     private int getBoundaryStrongWallInputSignal(int slotIndex, Direction direction) {
         int side = getBoundarySideIndex(direction);
         if (side < 0) return 0;
@@ -1755,6 +1965,11 @@ public class RedstoneCircuit {
                 : 0;
     }
 
+    /** Gets the maximum boundary input visible to a component at the given slot.
+     *
+     * @param slotIndex circuit grid slot to inspect
+     * @return strongest eligible input from any boundary the slot touches
+     */
     private int getBoundaryInputSignalForSlot(int slotIndex) {
         int x = getX(slotIndex);
         int y = getY(slotIndex);
@@ -1772,6 +1987,13 @@ public class RedstoneCircuit {
         return signal;
     }
 
+    /** Combines direct world input and shared-wall input for one boundary-facing slot.
+     *
+     * @param slotIndex circuit grid slot to inspect
+     * @param direction boundary side being evaluated
+     * @param isWire whether the component is wire, which uses strong shared-wall input
+     * @return strongest eligible direct or shared-wall input for this side
+     */
     private int getBoundaryInputSignalForSlot(int slotIndex, Direction direction, boolean isWire) {
         int side = getBoundarySideIndex(direction);
         // Strong/direct input through an I/O port follows the same wall rule as strong power
@@ -1784,6 +2006,11 @@ public class RedstoneCircuit {
         return Math.max(worldSignal, sharedWallSignal);
     }
 
+    /** Gets the maximum strong shared-wall input visible to a boundary slot.
+     *
+     * @param slotIndex circuit grid slot to inspect
+     * @return strongest strong wall input from any boundary the slot touches
+     */
     private int getBoundaryStrongInputSignalForSlot(int slotIndex) {
         int x = getX(slotIndex);
         int y = getY(slotIndex);
@@ -1799,6 +2026,11 @@ public class RedstoneCircuit {
         return signal;
     }
 
+    /** Rebuilds weak and strong output arrays for all four shared boundary walls.
+     *
+     * <p>Wire output is recorded as weak power only; other eligible edge components also provide
+     * strong wall power. Detector components and components not facing the wall provide no output.
+     */
     private void calculateBoundaryWallOutputs() {
         boundaryWallOutputs = createBoundarySignalMatrix();
         boundaryStrongWallOutputs = createBoundarySignalMatrix();
@@ -1834,6 +2066,12 @@ public class RedstoneCircuit {
         }
     }
 
+    /** Maps a boundary side and edge position to its circuit grid slot.
+     *
+     * @param direction boundary side to map
+     * @param edgePosition index along that side
+     * @return matching edge slot, or {@code -1} for an unsupported direction
+     */
     private static int getBoundarySlot(Direction direction, int edgePosition) {
         return switch (direction) {
             case NORTH -> slotIndex(edgePosition, 0);
@@ -1844,6 +2082,10 @@ public class RedstoneCircuit {
         };
     }
 
+    /** Creates zero-filled signal arrays sized for the four circuit boundaries.
+     *
+     * @return arrays ordered north, south, west, east
+     */
     private static int[][] createBoundarySignalMatrix() {
         return new int[][]{
                 new int[GRID_WIDTH],
@@ -1853,6 +2095,11 @@ public class RedstoneCircuit {
         };
     }
 
+    /** Copies boundary signals into correctly sized arrays, padding or truncating malformed data.
+     *
+     * @param source saved or computed boundary signal arrays, possibly {@code null}
+     * @return independent, correctly sized arrays with signal values clamped to 0 through 15
+     */
     private static int[][] copyBoundarySignalMatrix(int[][] source) {
         int[][] copy = createBoundarySignalMatrix();
         if (source == null) return copy;
@@ -1896,6 +2143,12 @@ public class RedstoneCircuit {
         return outputs;
     }
 
+    /** Returns the signal strength a circuit edge component contributes toward a boundary wall.
+     *
+     * @param slotIndex edge circuit grid slot
+     * @param edgeDirection boundary direction being evaluated
+     * @return component output strength toward that boundary, or zero for detectors and empty slots
+     */
     private int getEdgeOutputStrength(int slotIndex, Direction edgeDirection) {
         RedstoneSlotData data = slots[slotIndex];
         if (data == null) return 0;
@@ -2097,6 +2350,13 @@ public class RedstoneCircuit {
         return circuit;
     }
 
+    /** Reads an integer tag value only when the key is stored with the integer tag type.
+     *
+     * @param tag tag to read
+     * @param key integer field name
+     * @param defaultValue fallback for a missing or differently typed field
+     * @return stored integer or {@code defaultValue}
+     */
     private static int getIntOrDefault(CompoundTag tag, String key, int defaultValue) {
         return tag.contains(key, Tag.TAG_INT) ? tag.getInt(key) : defaultValue;
     }

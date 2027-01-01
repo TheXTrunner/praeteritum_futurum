@@ -30,12 +30,18 @@ import java.util.concurrent.CompletableFuture;
 @EventBusSubscriber(modid = PraeteritumFuturumMod.MODID)
 public class DataGenerators {
 
+    /** Creates the data-generation event subscriber. */
+    public DataGenerators() {
+    }
+
     /**
      * Called by NeoForge when runData is executed. Registers all data providers.
      * <p>
      * The lookupProvider gives access to registry data (block/item holders) needed
      * for tag providers. The existingFileHelper prevents model providers from
      * referencing assets that don't exist.
+     *
+     * @param event data-generation event providing the generator, output, and registry lookups
      */
     @SubscribeEvent
     public static void gatherData(GatherDataEvent event) {
@@ -52,6 +58,8 @@ public class DataGenerators {
         // Server providers — generate JSON files used by both client and server
         ModBlockTagProvider blockTagsProvider = new ModBlockTagProvider(packOutput, lookupProvider, existingFileHelper);
         generator.addProvider(event.includeServer(), blockTagsProvider);
+        generator.addProvider(event.includeServer(),
+                new ModFluidTagProvider(packOutput, lookupProvider, existingFileHelper));
         // Item tag provider depends on block tag provider for inherited tags
         generator.addProvider(event.includeServer(), new ModItemTagProvider(packOutput, lookupProvider, blockTagsProvider.contentsGetter(), existingFileHelper));
         generator.addProvider(event.includeServer(), new ModRecipeProvider(packOutput, lookupProvider));

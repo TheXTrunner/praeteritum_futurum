@@ -1,6 +1,8 @@
 package com.thextrunner.praeteritum_futurum.item.custom;
 
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
+import com.thextrunner.praeteritum_futurum.block.MachineGridLayout;
+import com.thextrunner.praeteritum_futurum.client.tooltip.BlueprintTooltipHelper;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -52,9 +54,14 @@ import java.util.Set;
  * The normal tooltip shows compact counts; holding Shift lists only missing materials.
  */
 public class BlueprintItem extends Item {
-    private static final int MODULE_SLOT_COUNT = MachineFrameworkBlockEntity.GRID_SIZE;
+    private static final int MAX_MODULE_SLOT_COUNT = MachineGridLayout.ADVANCED_FRAMEWORK.slotCount();
     private static final String BLUEPRINT_LAYOUT_KEY = "BlueprintLayout";
 
+    /** Materials required to install a blueprint, separated into clean modules and circuit parts.
+     *
+     * @param modules counts of required module items, which must be clean
+     * @param components counts of embedded components consumed from module configurations
+     */
     public record MaterialRequirements(Map<Item, Integer> modules, Map<Item, Integer> components) {}
 
     /**
@@ -98,11 +105,17 @@ public class BlueprintItem extends Item {
         return InteractionResult.sidedSuccess(level.isClientSide());
     }
 
+    /** Copies occupied module slots and blueprint-safe module data onto the item.
+     *
+     * @param machine configured machine to copy
+     * @param blueprint blueprint stack receiving the layout
+     * @param player player receiving the result message
+     */
     private void copyMachineToBlueprint(MachineFrameworkBlockEntity machine, ItemStack blueprint, Player player) {
         ListTag slotList = new ListTag();
         int moduleCount = 0;
 
-        for (int i = 0; i < MODULE_SLOT_COUNT; i++) {
+        for (int i = 0; i < machine.getGridSize(); i++) {
             ItemStack module = machine.getModuleHandler().getStackInSlot(i);
             if (!module.isEmpty()) {
                 moduleCount++;
@@ -135,6 +148,12 @@ public class BlueprintItem extends Item {
                 .withStyle(ChatFormatting.GREEN), true);
     }
 
+    /** Validates permissions, target state, layout, and materials before installing a saved layout.
+     *
+     * @param machine empty target machine
+     * @param blueprint blueprint stack containing the saved layout
+     * @param player player applying the layout
+     */
     private void pasteBlueprintToMachine(MachineFrameworkBlockEntity machine, ItemStack blueprint, Player player) {
         // Check ownership — only the owner (or ops) can paste blueprints on a private machine
         if (!machine.canModify(player)) {
@@ -151,7 +170,7 @@ public class BlueprintItem extends Item {
         }
 
         boolean hasModulesInstalled = false;
-        for (int i = 0; i < MODULE_SLOT_COUNT; i++) {
+        for (int i = 0; i < machine.getGridSize(); i++) {
             if (!machine.getModuleHandler().getStackInSlot(i).isEmpty()) {
                 hasModulesInstalled = true;
                 break;
@@ -167,7 +186,8 @@ public class BlueprintItem extends Item {
         ListTag slotList = customData.copyTag().getList(BLUEPRINT_LAYOUT_KEY, Tag.TAG_COMPOUND);
         if (slotList.isEmpty()) return;
 
-        MaterialRequirements requirements = getMaterialRequirements(slotList, player.registryAccess());
+        MaterialRequirements requirements = getMaterialRequirements(
+                slotList, player.registryAccess(), machine.getGridSize());
         if (requirements == null) {
             player.displayClientMessage(Component.translatable("message.praeteritum_futurum.blueprint.invalid")
                     .withStyle(ChatFormatting.RED), true);
@@ -225,7 +245,25 @@ public class BlueprintItem extends Item {
                 .withStyle(ChatFormatting.GREEN), true);
     }
 
+    /** Counts modules and embedded Redstone components required by a saved layout.
+     *
+     * @param slotList serialized blueprint slots
+     * @param registries registry access used to decode and inspect modules
+     * @return material counts, or {@code null} if the layout contains invalid slot or item data
+     */
     public static MaterialRequirements getMaterialRequirements(ListTag slotList, HolderLookup.Provider registries) {
+        return getMaterialRequirements(slotList, registries, MAX_MODULE_SLOT_COUNT);
+    }
+
+    /** Counts materials in a blueprint while validating against a specific machine grid size.
+     *
+     * @param slotList serialized blueprint slots
+     * @param registries registry access used to decode and inspect modules
+     * @param moduleSlotCount number of valid slots in the target machine grid
+     * @return material counts, or {@code null} if the layout contains invalid data
+     */
+    public static MaterialRequirements getMaterialRequirements(
+            ListTag slotList, HolderLookup.Provider registries, int moduleSlotCount) {
         Map<Item, Integer> modules = new HashMap<>();
         Map<Item, Integer> components = new HashMap<>();
         Set<Integer> occupiedSlots = new HashSet<>();
@@ -236,7 +274,7 @@ public class BlueprintItem extends Item {
 
             int slotIndex = slotTag.getInt("Slot");
             ResourceLocation itemId = ResourceLocation.tryParse(slotTag.getString("Item"));
-            if (slotIndex < 0 || slotIndex >= MODULE_SLOT_COUNT || !occupiedSlots.add(slotIndex)
+            if (slotIndex < 0 || slotIndex >= moduleSlotCount || !occupiedSlots.add(slotIndex)
                     || itemId == null || !BuiltInRegistries.ITEM.containsKey(itemId)) {
                 return null;
             }
@@ -261,6 +299,13 @@ public class BlueprintItem extends Item {
         return new MaterialRequirements(modules, components);
     }
 
+    /** Calculates material shortages, requiring modules to be clean before installation.
+     *
+     * @param requirements materials required by the blueprint
+     * @param availableItems counts of ordinary available items
+     * @param availableCleanModules counts of available clean module items
+     * @return positive shortage count for each unavailable or insufficient material
+     */
     public static Map<Item, Integer> getMissingMaterials(MaterialRequirements requirements,
                                                           Map<Item, Integer> availableItems,
                                                           Map<Item, Integer> availableCleanModules) {
@@ -279,6 +324,11 @@ public class BlueprintItem extends Item {
         return missing;
     }
 
+    /** Counts all item stacks in the player's inventory by item type.
+     *
+     * @param player player whose inventory is inspected
+     * @return total item counts keyed by item
+     */
     static Map<Item, Integer> countItemsInInventory(Player player) {
         Map<Item, Integer> itemCounts = new HashMap<>();
         for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
@@ -288,6 +338,11 @@ public class BlueprintItem extends Item {
         return itemCounts;
     }
 
+    /** Counts only unconfigured module stacks in the player's inventory.
+     *
+     * @param player player whose inventory is inspected
+     * @return clean module counts keyed by item
+     */
     static Map<Item, Integer> countCleanModulesInInventory(Player player) {
         Map<Item, Integer> cleanCounts = new HashMap<>();
         for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
@@ -299,6 +354,11 @@ public class BlueprintItem extends Item {
         return cleanCounts;
     }
 
+    /** Removes the required clean modules and embedded components from a player's inventory.
+     *
+     * @param player player paying the material cost
+     * @param requirements validated blueprint material requirements
+     */
     private void consumeMaterials(Player player, MaterialRequirements requirements) {
         requirements.modules().forEach((item, count) -> consumeItems(player, item, count, true));
         requirements.components().forEach((item, count) ->
@@ -306,6 +366,13 @@ public class BlueprintItem extends Item {
         player.getInventory().setChanged();
     }
 
+    /** Consumes up to the requested count of an item, optionally requiring clean module stacks.
+     *
+     * @param player player whose inventory supplies the items
+     * @param targetItem required item type
+     * @param count number of items to consume
+     * @param cleanModulesOnly whether stacks with CustomData are excluded
+     */
     private void consumeItems(Player player, Item targetItem, int count, boolean cleanModulesOnly) {
         for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
             ItemStack stack = player.getInventory().getItem(i);
@@ -318,11 +385,21 @@ public class BlueprintItem extends Item {
         }
     }
 
+    /** Checks whether a module stack has no CustomData configuration.
+     *
+     * @param stack module stack to inspect
+     * @return whether the stack is clean
+     */
     static boolean isCleanModule(ItemStack stack) {
         CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
         return customData == null || customData.copyTag().isEmpty();
     }
 
+    /** Formats a sorted list of item counts for a missing-materials message.
+     *
+     * @param materials item counts to display
+     * @return localized component listing each item and count
+     */
     private static Component formatMaterials(Map<Item, Integer> materials) {
         var formatted = Component.empty();
         boolean first = true;
@@ -337,6 +414,13 @@ public class BlueprintItem extends Item {
         return formatted;
     }
 
+    /** Adds the blueprint layout summary and context-sensitive missing-material hints.
+     *
+     * @param stack blueprint item stack being described
+     * @param context tooltip registry and item context
+     * @param tooltipComponents lines to append to
+     * @param tooltipFlag tooltip display flags
+     */
     @Override
     public void appendHoverText(@NotNull ItemStack stack, Item.@NotNull TooltipContext context, @NotNull List<Component> tooltipComponents, @NotNull TooltipFlag tooltipFlag) {
         CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
@@ -358,8 +442,9 @@ public class BlueprintItem extends Item {
                 tooltipComponents.add(Component.translatable("tooltip.praeteritum_futurum.blueprint.right_click_apply")
                         .withStyle(ChatFormatting.DARK_GRAY));
             }
-            if (FMLEnvironment.dist == Dist.CLIENT) {
-                BlueprintTooltipHelper.appendMissingMaterials(requirements, tooltipComponents);
+            if (requirements != null && FMLEnvironment.dist == Dist.CLIENT) {
+                BlueprintTooltipHelper.appendMissingMaterials(tooltipComponents, player -> getMissingMaterials(
+                        requirements, countItemsInInventory(player), countCleanModulesInInventory(player)));
             }
             tooltipComponents.add(Component.translatable("tooltip.praeteritum_futurum.blueprint.reset_recipe")
                     .withStyle(ChatFormatting.DARK_GRAY));

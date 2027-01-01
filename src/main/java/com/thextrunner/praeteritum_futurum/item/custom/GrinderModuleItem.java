@@ -72,19 +72,29 @@ public class GrinderModuleItem extends LogisticsModuleItem
     private static final String ATTRACTION_RANGE_KEY = "GrinderAttractionRange";
     private static final String ADULT_KEEP_COUNT_KEY = "GrinderAdultsToKeep";
     private static final String OUTPUT_BUFFER_KEY = "GrinderOutputBuffer";
+    /** Number of persistent slots used to queue Grinder drops. */
     public static final int OUTPUT_BUFFER_SIZE = 27;
+    /** Module-data channel that stores the operational-status ordinal. */
     public static final int STATUS_CHANNEL = 4;
+    /** Module-data channel that stores the queued item count. */
     public static final int BACKLOG_CHANNEL = 5;
+    /** Setting ID for the enabled livestock species bit mask. */
     public static final ResourceLocation SPECIES_MASK_SETTING_ID =
             ResourceLocation.fromNamespaceAndPath(PraeteritumFuturumMod.MODID, "grinder_species_mask");
+    /** Setting ID for the attraction radius. */
     public static final ResourceLocation ATTRACTION_RANGE_SETTING_ID =
             ResourceLocation.fromNamespaceAndPath(PraeteritumFuturumMod.MODID, "grinder_attraction_range");
+    /** Setting ID for the enabled hostile-target bit mask. */
     public static final ResourceLocation HOSTILE_TARGET_MASK_SETTING_ID =
             ResourceLocation.fromNamespaceAndPath(PraeteritumFuturumMod.MODID, "grinder_hostile_target_mask");
+    /** Setting ID for the number of adults to leave per livestock species. */
     public static final ResourceLocation ADULT_KEEP_COUNT_SETTING_ID =
             ResourceLocation.fromNamespaceAndPath(PraeteritumFuturumMod.MODID, "grinder_adults_to_keep");
+    /** Smallest allowed per-module attraction radius. */
     public static final int MIN_ATTRACTION_RANGE = 4;
+    /** Default number of adult animals of each selected species to leave alive. */
     public static final int DEFAULT_ADULT_KEEP_COUNT = 2;
+    /** Largest allowed per-species adult reserve. */
     public static final int MAX_ADULT_KEEP_COUNT = 64;
     private static final double PROCESSING_DISTANCE_SQR = 4.0D;
     private static final double PATH_SPEED = 1.0D;
@@ -92,33 +102,54 @@ public class GrinderModuleItem extends LogisticsModuleItem
 
     /** Livestock species that the Grinder can attract and process. */
     public enum Species {
+        /** Selectable cow species. */
         COW("cow", Cow.class),
+        /** Selectable pig species. */
         PIG("pig", Pig.class),
+        /** Selectable sheep species. */
         SHEEP("sheep", Sheep.class),
+        /** Selectable chicken species. */
         CHICKEN("chicken", Chicken.class),
+        /** Selectable goat species. */
         GOAT("goat", Goat.class),
+        /** Selectable rabbit species. */
         RABBIT("rabbit", Rabbit.class);
 
         private final String id;
         private final Class<? extends Animal> animalClass;
 
+        /** Associates a stored/display ID with the animal class used for species matching.
+         *
+         * @param id translation-key suffix for the selectable species
+         * @param animalClass animal class recognized as this species
+         */
         Species(String id, Class<? extends Animal> animalClass) {
             this.id = id;
             this.animalClass = animalClass;
         }
 
-        /** @return this species' bit in the per-Grinder selection mask */
+        /** Returns this species' bit in the per-Grinder selection mask.
+         *
+         * @return one-hot mask for this species
+         */
         public int getMask() {
             return 1 << ordinal();
         }
 
-        /** @return the localized display name for this supported animal type */
+        /** Returns the localized display name for this supported animal type.
+         *
+         * @return translated species name
+         */
         public MutableComponent getDisplayName() {
             return Component.translatable("module." + PraeteritumFuturumMod.MODID
                     + ".grinder_module.species." + id);
         }
 
-        /** @return whether the animal is an instance of this species' supported class */
+        /** Checks whether the animal is an instance of this species' supported class.
+         *
+         * @param animal animal to classify
+         * @return whether the animal matches this species
+         */
         public boolean matches(Animal animal) {
             return animalClass.isInstance(animal);
         }
@@ -126,101 +157,170 @@ public class GrinderModuleItem extends LogisticsModuleItem
 
     /** Explicitly selectable hostile mob types; selections are disabled by default. */
     public enum HostileTarget {
+        /** Zombie processing target. */
         ZOMBIE("zombie", EntityType.ZOMBIE),
+        /** Husk processing target. */
         HUSK("husk", EntityType.HUSK),
+        /** Drowned processing target. */
         DROWNED("drowned", EntityType.DROWNED),
+        /** Zombie villager processing target. */
         ZOMBIE_VILLAGER("zombie_villager", EntityType.ZOMBIE_VILLAGER),
+        /** Skeleton processing target. */
         SKELETON("skeleton", EntityType.SKELETON),
+        /** Stray processing target. */
         STRAY("stray", EntityType.STRAY),
+        /** Wither skeleton processing target. */
         WITHER_SKELETON("wither_skeleton", EntityType.WITHER_SKELETON),
+        /** Creeper processing target. */
         CREEPER("creeper", EntityType.CREEPER),
+        /** Spider processing target. */
         SPIDER("spider", EntityType.SPIDER),
+        /** Cave spider processing target. */
         CAVE_SPIDER("cave_spider", EntityType.CAVE_SPIDER),
+        /** Enderman processing target. */
         ENDERMAN("enderman", EntityType.ENDERMAN),
+        /** Witch processing target. */
         WITCH("witch", EntityType.WITCH),
+        /** Slime processing target. */
         SLIME("slime", EntityType.SLIME),
+        /** Magma cube processing target. */
         MAGMA_CUBE("magma_cube", EntityType.MAGMA_CUBE),
+        /** Blaze processing target. */
         BLAZE("blaze", EntityType.BLAZE),
+        /** Pillager processing target. */
         PILLAGER("pillager", EntityType.PILLAGER),
+        /** Piglin brute processing target. */
         PIGLIN_BRUTE("piglin_brute", EntityType.PIGLIN_BRUTE),
+        /** Vindicator processing target. */
         VINDICATOR("vindicator", EntityType.VINDICATOR),
+        /** Evoker processing target. */
         EVOKER("evoker", EntityType.EVOKER),
+        /** Vex processing target. */
         VEX("vex", EntityType.VEX),
+        /** Ravager processing target. */
         RAVAGER("ravager", EntityType.RAVAGER),
+        /** Phantom processing target. */
         PHANTOM("phantom", EntityType.PHANTOM),
+        /** Silverfish processing target. */
         SILVERFISH("silverfish", EntityType.SILVERFISH),
+        /** Endermite processing target. */
         ENDERMITE("endermite", EntityType.ENDERMITE),
+        /** Shulker processing target. */
         SHULKER("shulker", EntityType.SHULKER),
+        /** Ghast processing target. */
         GHAST("ghast", EntityType.GHAST),
+        /** Guardian processing target. */
         GUARDIAN("guardian", EntityType.GUARDIAN),
+        /** Elder guardian processing target. */
         ELDER_GUARDIAN("elder_guardian", EntityType.ELDER_GUARDIAN),
+        /** Hoglin processing target. */
         HOGLIN("hoglin", EntityType.HOGLIN),
+        /** Zoglin processing target. */
         ZOGLIN("zoglin", EntityType.ZOGLIN),
+        /** Bogged processing target. */
         BOGGED("bogged", EntityType.BOGGED),
+        /** Breeze processing target. */
         BREEZE("breeze", EntityType.BREEZE),
+        /** Warden processing target. */
         WARDEN("warden", EntityType.WARDEN);
 
         private final String id;
         private final EntityType<? extends Mob> entityType;
 
+        /** Associates a stable display ID with the exact entity type used for hostile selection.
+         *
+         * @param id translation-key suffix for the selectable target
+         * @param entityType entity type recognized as this target
+         */
         HostileTarget(String id, EntityType<? extends Mob> entityType) {
             this.id = id;
             this.entityType = entityType;
         }
 
-        /** @return this target's bit in the per-Grinder hostile-target mask */
+        /** Returns this target's bit in the per-Grinder hostile-target mask.
+         *
+         * @return one-hot mask for this hostile target
+         */
         public long getMask() {
             return 1L << ordinal();
         }
 
-        /** @return the localized display name for this hostile mob type */
+        /** Returns the localized display name for this hostile mob type.
+         *
+         * @return translated hostile-target name
+         */
         public MutableComponent getDisplayName() {
             return Component.translatable("screen." + PraeteritumFuturumMod.MODID
                     + ".grinder.hostile." + id);
         }
 
-        /** @return whether the mob has the entity type represented by this target */
+        /** Checks whether the mob has the entity type represented by this target.
+         *
+         * @param mob mob to classify
+         * @return whether the mob matches this target type
+         */
         public boolean matches(Mob mob) {
             return mob.getType() == entityType;
         }
     }
 
+    /** Bit mask containing every supported livestock species. */
     public static final int ALL_SPECIES_MASK = (1 << Species.values().length) - 1;
+    /** Bit mask containing every supported hostile target. */
     public static final long ALL_HOSTILE_TARGET_MASK = (1L << HostileTarget.values().length) - 1L;
 
     /** Selects whether an adjacent Inventory Module is the Grinder's catch destination. */
     public enum InventoryMode implements CyclingMode<InventoryMode> {
+        /** Leave the adjacent inventory unused for Grinder drops. */
         DISABLED("D", 0xFF555555),
+        /** Send queued Grinder drops to the adjacent inventory. */
         CATCH("C", 0xFFCC9933);
 
         private final String labelChar;
         private final int color;
 
+        /** Creates the inventory-link display data for one mode.
+         *
+         * @param labelChar compact label shown on the link control
+         * @param color ARGB color used for the mode
+         */
         InventoryMode(String labelChar, int color) {
             this.labelChar = labelChar;
             this.color = color;
         }
 
-        /** @return the compact label drawn on the adjacent-module control */
+        /** Returns the compact label drawn on the adjacent-module control.
+         *
+         * @return one-character mode label
+         */
         public String getLabelChar() {
             return labelChar;
         }
 
-        /** @return the ARGB color used to draw this mode */
+        /** Returns the ARGB color used to draw this mode.
+         *
+         * @return mode display color
+         */
         public int getColor() {
             return color;
         }
 
-        /** Resolves a stored ordinal, treating invalid values as disabled. */
+        /** Resolves a stored ordinal, treating invalid values as disabled.
+         *
+         * @param id saved enum ordinal
+         * @return matching mode, or {@link #DISABLED} when the ordinal is invalid
+         */
         public static InventoryMode fromId(int id) {
             return id >= 0 && id < values().length ? values()[id] : DISABLED;
         }
 
+        /** {@inheritDoc} */
         @Override
         public InventoryMode next() {
             return values()[(ordinal() + 1) % values().length];
         }
 
+        /** {@inheritDoc} */
         @Override
         public InventoryMode previous() {
             return values()[(ordinal() - 1 + values().length) % values().length];
@@ -229,37 +329,56 @@ public class GrinderModuleItem extends LogisticsModuleItem
 
     /** Selects whether an adjacent I/O Module contributes open processing faces. */
     public enum IoMode implements CyclingMode<IoMode> {
+        /** Ignore open faces on the adjacent I/O Module. */
         DISABLED("D", 0xFF555555),
+        /** Use open faces on the adjacent I/O Module as processing points. */
         ENABLED("E", 0xFF3366CC);
 
         private final String labelChar;
         private final int color;
 
+        /** Creates the I/O-link display data for one mode.
+         *
+         * @param labelChar compact label shown on the link control
+         * @param color ARGB color used for the mode
+         */
         IoMode(String labelChar, int color) {
             this.labelChar = labelChar;
             this.color = color;
         }
 
-        /** @return the compact label drawn on the adjacent-module control */
+        /** Returns the compact label drawn on the adjacent-module control.
+         *
+         * @return one-character mode label
+         */
         public String getLabelChar() {
             return labelChar;
         }
 
-        /** @return the ARGB color used to draw this mode */
+        /** Returns the ARGB color used to draw this mode.
+         *
+         * @return mode display color
+         */
         public int getColor() {
             return color;
         }
 
-        /** Resolves a stored ordinal, treating invalid values as disabled. */
+        /** Resolves a stored ordinal, treating invalid values as disabled.
+         *
+         * @param id saved enum ordinal
+         * @return matching mode, or {@link #DISABLED} when the ordinal is invalid
+         */
         public static IoMode fromId(int id) {
             return id >= 0 && id < values().length ? values()[id] : DISABLED;
         }
 
+        /** {@inheritDoc} */
         @Override
         public IoMode next() {
             return values()[(ordinal() + 1) % values().length];
         }
 
+        /** {@inheritDoc} */
         @Override
         public IoMode previous() {
             return values()[(ordinal() - 1 + values().length) % values().length];
@@ -268,40 +387,66 @@ public class GrinderModuleItem extends LogisticsModuleItem
 
     /** Operational states displayed in the Grinder module overlay. */
     public enum OperationalStatus {
+        /** No processing action is currently active. */
         READY(0, "ready", 0xFF55CC55),
+        /** A selected target is being processed. */
         PROCESSING(1, "processing", 0xFF55AAFF),
+        /** Output delivery is waiting for catch storage to become available. */
         WAITING_FOR_CATCH(2, "waiting_for_catch", 0xFFFFAA33),
+        /** The internal output buffer cannot accept more produced drops. */
         OUTPUT_BLOCKED(3, "output_blocked", 0xFFFF5555),
+        /** No valid open processing face is available. */
         NO_OPEN_FACE(4, "no_open_face", 0xFF999999),
+        /** Redstone control is preventing new processing. */
         REDSTONE_PAUSED(5, "redstone_paused", 0xFFAA66FF),
+        /** No livestock or hostile target type is selected. */
         NO_TARGETS(6, "no_targets", 0xFF999999);
 
         private final int id;
         private final String translationKey;
         private final int color;
 
+        /** Defines the persisted status ID and its screen presentation.
+         *
+         * @param id stable value written to the machine's synchronized status channel
+         * @param translationKey translation suffix for the status label
+         * @param color ARGB color for the status marker
+         */
         OperationalStatus(int id, String translationKey, int color) {
             this.id = id;
             this.translationKey = translationKey;
             this.color = color;
         }
 
-        /** @return the stable numeric ID stored in the Grinder's status channel */
+        /** Returns the stable numeric ID stored in the Grinder's status channel.
+         *
+         * @return status ID
+         */
         public int getId() {
             return id;
         }
 
-        /** @return the translation suffix used to display this operating status */
+        /** Returns the translation suffix used to display this operating status.
+         *
+         * @return translation-key suffix
+         */
         public String getTranslationKey() {
             return translationKey;
         }
 
-        /** @return the tint used for this status indicator */
+        /** Returns the tint used for this status indicator.
+         *
+         * @return ARGB display color
+         */
         public int getColor() {
             return color;
         }
 
-        /** Resolves a stored status ID, defaulting unknown values to {@link #READY}. */
+        /** Resolves a stored status ID, defaulting unknown values to {@link #READY}.
+         *
+         * @param id stored status ID
+         * @return matching status or {@link #READY} for an unknown ID
+         */
         public static OperationalStatus fromId(int id) {
             for (OperationalStatus status : values()) {
                 if (status.id == id) return status;
@@ -332,15 +477,28 @@ public class GrinderModuleItem extends LogisticsModuleItem
             (stack, count, context) -> count >= 0 && count <= MAX_ADULT_KEEP_COUNT,
             (stack, count, context) -> setAdultsToKeep(stack, count));
 
+    /** Creates the Grinder Module item.
+     *
+     * @param properties item properties supplied by registration
+     */
     public GrinderModuleItem(Properties properties) {
         super(properties);
     }
 
+    /** Returns the Grinder's inline configuration panel descriptor.
+     *
+     * @return the shared Grinder panel descriptor
+     */
     @Override
     public ModulePanel getModulePanel() {
         return GrinderModulePanel.INSTANCE;
     }
 
+    /** Resolves a setting ID to the validated setting owned by this module.
+     *
+     * @param id setting identifier to resolve
+     * @return this module's matching setting, or the superclass result for an unknown ID
+     */
     @Override
     public ModuleSetting<?> getModuleSetting(ResourceLocation id) {
         if (SPECIES_MASK_SETTING_ID.equals(id)) return speciesMaskSetting;
@@ -350,68 +508,116 @@ public class GrinderModuleItem extends LogisticsModuleItem
         return super.getModuleSetting(id);
     }
 
-    /** @return the validated setting used to synchronize this Grinder's livestock selection */
+    /** Returns the validated setting used to synchronize this Grinder's livestock selection.
+     *
+     * @return livestock-selection setting
+     */
     public ModuleSetting<Integer> getSpeciesMaskSetting() {
         return speciesMaskSetting;
     }
 
-    /** @return the validated setting used to synchronize this Grinder's livestock attraction range */
+    /** Returns the validated setting used to synchronize this Grinder's livestock attraction range.
+     *
+     * @return attraction-range setting
+     */
     public ModuleSetting<Integer> getAttractionRangeSetting() {
         return attractionRangeSetting;
     }
 
-    /** @return the validated setting used to synchronize this Grinder's hostile-mob selection */
+    /** Returns the validated setting used to synchronize this Grinder's hostile-mob selection.
+     *
+     * @return hostile-target setting
+     */
     public ModuleSetting<Long> getHostileTargetMaskSetting() {
         return hostileTargetMaskSetting;
     }
 
-    /** @return the validated setting used to synchronize the per-species adult reserve */
+    /** Returns the validated setting used to synchronize the per-species adult reserve.
+     *
+     * @return adult-reserve setting
+     */
     public ModuleSetting<Integer> getAdultsToKeepSetting() {
         return adultKeepCountSetting;
     }
 
-    /** Reads the enabled livestock bit mask; an unconfigured stack has no selected species. */
+    /** Reads the enabled livestock bit mask; an unconfigured stack has no selected species.
+     *
+     * @param stack Grinder Module stack to inspect
+     * @return mask of selected livestock species, restricted to supported species bits
+     */
     public int getSpeciesMask(ItemStack stack) {
         CompoundTag tag = getCustomTag(stack, SPECIES_MASK_KEY);
         return tag.contains("Mask") ? tag.getInt("Mask") & ALL_SPECIES_MASK : 0;
     }
 
-    /** Stores only supported livestock bits and updates the stack's configured appearance. */
+    /** Stores only supported livestock bits and updates the stack's configured appearance.
+     *
+     * @param stack Grinder Module stack to update
+     * @param mask requested livestock selection bits
+     */
     public void setSpeciesMask(ItemStack stack, int mask) {
         modifyCustomData(stack, SPECIES_MASK_KEY, tag -> tag.putInt("Mask", mask & ALL_SPECIES_MASK));
         updateStackSize(stack, hasAnyConfig(stack));
     }
 
-    /** @return whether this livestock species is selected for attraction and processing */
+    /** Checks whether a livestock species is selected for attraction and processing.
+     *
+     * @param stack Grinder Module stack to inspect
+     * @param species livestock species to check
+     * @return whether the species is selected
+     */
     public boolean isSpeciesEnabled(ItemStack stack, Species species) {
         return (getSpeciesMask(stack) & species.getMask()) != 0;
     }
 
-    /** Changes one livestock selection while preserving the other selected species. */
+    /** Changes one livestock selection while preserving the other selected species.
+     *
+     * @param stack Grinder Module stack to update
+     * @param species livestock species to change
+     * @param enabled whether to select the species
+     */
     public void setSpeciesEnabled(ItemStack stack, Species species, boolean enabled) {
         int mask = getSpeciesMask(stack);
         setSpeciesMask(stack, enabled ? mask | species.getMask() : mask & ~species.getMask());
     }
 
-    /** Reads the hostile-target bit mask; hostile types are opt-in and default to none. */
+    /** Reads the hostile-target bit mask; hostile types are opt-in and default to none.
+     *
+     * @param stack Grinder Module stack to inspect
+     * @return mask of selected hostile targets, restricted to supported target bits
+     */
     public long getHostileTargetMask(ItemStack stack) {
         CompoundTag tag = getCustomTag(stack, HOSTILE_TARGET_MASK_KEY);
         return tag.contains("Mask") ? tag.getLong("Mask") & ALL_HOSTILE_TARGET_MASK : 0L;
     }
 
-    /** Stores only recognized hostile-target bits and updates the stack's configured appearance. */
+    /** Stores only recognized hostile-target bits and updates the stack's configured appearance.
+     *
+     * @param stack Grinder Module stack to update
+     * @param mask requested hostile-target selection bits
+     */
     public void setHostileTargetMask(ItemStack stack, long mask) {
         modifyCustomData(stack, HOSTILE_TARGET_MASK_KEY,
                 tag -> tag.putLong("Mask", mask & ALL_HOSTILE_TARGET_MASK));
         updateStackSize(stack, hasAnyConfig(stack));
     }
 
-    /** @return whether this hostile mob type is selected for processing */
+    /** Checks whether a hostile mob type is selected for processing.
+     *
+     * @param stack Grinder Module stack to inspect
+     * @param target hostile target type to check
+     * @return whether the target is selected
+     */
     public boolean isHostileTargetEnabled(ItemStack stack, HostileTarget target) {
         return (getHostileTargetMask(stack) & target.getMask()) != 0L;
     }
 
-    /** Changes one hostile-target selection while preserving the other selected targets. */
+    /** Changes one hostile-target selection while preserving the other selected targets.
+     *
+     * @param stack Grinder Module stack to update
+     * @param target hostile target type to change
+     * @param enabled whether to select the target
+     */
     public void setHostileTargetEnabled(ItemStack stack, HostileTarget target, boolean enabled) {
         long mask = getHostileTargetMask(stack);
         setHostileTargetMask(stack, enabled ? mask | target.getMask() : mask & ~target.getMask());
@@ -420,6 +626,9 @@ public class GrinderModuleItem extends LogisticsModuleItem
     /**
      * Reads this module's attraction radius, bounded by the current server maximum.
      * An unset range follows the maximum so existing stacks inherit later config changes.
+     *
+     * @param stack Grinder Module stack to inspect
+     * @return configured radius clamped to the supported minimum and server maximum
      */
     public int getAttractionRange(ItemStack stack) {
         int maximumRange = Math.max(MIN_ATTRACTION_RANGE, Config.Machine.GRINDER_MAX_ATTRACTION_RANGE.get());
@@ -428,7 +637,11 @@ public class GrinderModuleItem extends LogisticsModuleItem
         return Math.clamp(range, MIN_ATTRACTION_RANGE, maximumRange);
     }
 
-    /** Stores a per-module radius clamped to the minimum and current server maximum. */
+    /** Stores a per-module radius clamped to the minimum and current server maximum.
+     *
+     * @param stack Grinder Module stack to update
+     * @param range requested radius
+     */
     public void setAttractionRange(ItemStack stack, int range) {
         int maximumRange = Math.max(MIN_ATTRACTION_RANGE, Config.Machine.GRINDER_MAX_ATTRACTION_RANGE.get());
         modifyCustomData(stack, ATTRACTION_RANGE_KEY,
@@ -436,41 +649,69 @@ public class GrinderModuleItem extends LogisticsModuleItem
         updateStackSize(stack, hasAnyConfig(stack));
     }
 
-    /** Returns the minimum number of adult animals of each selected species to leave in range. */
+    /** Returns the minimum number of adult animals of each selected species to leave in range.
+     *
+     * @param stack Grinder Module stack to inspect
+     * @return configured adult reserve, clamped to supported bounds
+     */
     public int getAdultsToKeep(ItemStack stack) {
         CompoundTag tag = getCustomTag(stack, ADULT_KEEP_COUNT_KEY);
         return Math.clamp(tag.contains("Count") ? tag.getInt("Count") : DEFAULT_ADULT_KEEP_COUNT,
                 0, MAX_ADULT_KEEP_COUNT);
     }
 
-    /** Stores the per-species adult reserve, bounded to the supported settings range. */
+    /** Stores the per-species adult reserve, bounded to the supported settings range.
+     *
+     * @param stack Grinder Module stack to update
+     * @param count requested number of adults to leave
+     */
     public void setAdultsToKeep(ItemStack stack, int count) {
         modifyCustomData(stack, ADULT_KEEP_COUNT_KEY,
                 tag -> tag.putInt("Count", Math.clamp(count, 0, MAX_ADULT_KEEP_COUNT)));
         updateStackSize(stack, hasAnyConfig(stack));
     }
 
-    /** Returns the adjacent inventory mode, treating missing or invalid values as disabled. */
+    /** Returns the adjacent inventory mode, treating missing or invalid values as disabled.
+     *
+     * @param stack Grinder Module stack to inspect
+     * @param direction direction of the adjacent module
+     * @return configured mode for the link
+     */
     public InventoryMode getInventoryMode(ItemStack stack, GridDirection direction) {
         CompoundTag modes = getCustomTag(stack, INVENTORY_MODES_KEY);
         return modes.contains(direction.nbtKey())
                 ? InventoryMode.fromId(modes.getInt(direction.nbtKey())) : InventoryMode.DISABLED;
     }
 
-    /** Stores the catch/disabled mode for the inventory module in the given grid direction. */
+    /** Stores the catch/disabled mode for the inventory module in the given grid direction.
+     *
+     * @param stack Grinder Module stack to update
+     * @param direction direction of the adjacent module
+     * @param mode mode to store
+     */
     public void setInventoryMode(ItemStack stack, GridDirection direction, InventoryMode mode) {
         modifyCustomData(stack, INVENTORY_MODES_KEY, tag -> tag.putInt(direction.nbtKey(), mode.ordinal()));
         updateStackSize(stack, hasAnyConfig(stack));
     }
 
-    /** Returns the adjacent I/O-link mode, treating missing or invalid values as disabled. */
+    /** Returns the adjacent I/O-link mode, treating missing or invalid values as disabled.
+     *
+     * @param stack Grinder Module stack to inspect
+     * @param direction direction of the adjacent I/O Module
+     * @return configured mode for the link
+     */
     public IoMode getIoMode(ItemStack stack, GridDirection direction) {
         CompoundTag modes = getCustomTag(stack, IO_MODES_KEY);
         return modes.contains(direction.nbtKey())
                 ? IoMode.fromId(modes.getInt(direction.nbtKey())) : IoMode.DISABLED;
     }
 
-    /** Stores whether the I/O module in the given grid direction supplies processing faces. */
+    /** Stores whether the I/O module in the given grid direction supplies processing faces.
+     *
+     * @param stack Grinder Module stack to update
+     * @param direction direction of the adjacent I/O Module
+     * @param mode mode to store
+     */
     public void setIoMode(ItemStack stack, GridDirection direction, IoMode mode) {
         modifyCustomData(stack, IO_MODES_KEY, tag -> tag.putInt(direction.nbtKey(), mode.ordinal()));
         updateStackSize(stack, hasAnyConfig(stack));
@@ -508,7 +749,12 @@ public class GrinderModuleItem extends LogisticsModuleItem
         updateStackSize(stack, true);
     }
 
-    /** Returns the number of items waiting in the Grinder's persistent output queue. */
+    /** Returns the number of items waiting in the Grinder's persistent output queue.
+     *
+     * @param stack Grinder Module stack to inspect
+     * @param registries registry lookup used to deserialize the queued item stacks
+     * @return total item count across all output-buffer slots
+     */
     public static int getQueuedOutputItemCount(ItemStack stack, HolderLookup.Provider registries) {
         ItemStackHandler handler = loadOutputBuffer(stack, registries);
         int count = 0;
@@ -534,6 +780,17 @@ public class GrinderModuleItem extends LogisticsModuleItem
         return IModuleAnalogOutput.getItemHandlerSignal(loadOutputBuffer(moduleStack, level.registryAccess()));
     }
 
+    /** Uses a binary Observer signature for whether the output queue is occupied.
+     *
+     * <p>Changes to the queued count while it remains nonzero do not create a new state signature.
+     *
+     * @param level world containing the machine
+     * @param pos machine position
+     * @param blockEntity machine containing this module
+     * @param slotIndex installed module slot
+     * @param moduleStack Grinder stack whose queued output is observed
+     * @return {@code 1} while queued items remain, otherwise {@code 0}
+     */
     @Override
     public long getObserverStateSignature(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity,
                                           int slotIndex, ItemStack moduleStack) {
@@ -567,7 +824,14 @@ public class GrinderModuleItem extends LogisticsModuleItem
         }
     }
 
-    /** Lazily loads or creates the Grinder's persistent internal output buffer. */
+    /** Lazily loads or creates the Grinder's persistent internal output buffer.
+     *
+     * @param blockEntity machine containing the module
+     * @param slotIndex module slot in the machine grid
+     * @param stack installed Grinder Module stack
+     * @param registries registry lookup used to load and save queued item stacks
+     * @return the machine-cached output buffer
+     */
     public ItemStackHandler getOrCreateOutputBuffer(MachineFrameworkBlockEntity blockEntity, int slotIndex,
                                                      ItemStack stack, HolderLookup.Provider registries) {
         return blockEntity.getOrCreateModuleInventoryHandler(slotIndex, stack, OUTPUT_BUFFER_SIZE, registries,
@@ -718,6 +982,13 @@ public class GrinderModuleItem extends LogisticsModuleItem
         event.setCanceled(true);
     }
 
+    /** Draws the Grinder-specific module-slot texture behind its configuration controls.
+     *
+     * @param graphics screen graphics
+     * @param slot displayed module slot
+     * @param stack Grinder Module stack
+     * @param blockEntity machine containing the module
+     */
     @Override
     public void renderModuleOverlay(GuiGraphics graphics, Slot slot, ItemStack stack,
                                     MachineFrameworkBlockEntity blockEntity) {
@@ -726,22 +997,43 @@ public class GrinderModuleItem extends LogisticsModuleItem
                 slot.x, slot.y, 0.0F, 0.0F, 16, 16, 16, 16);
     }
 
+    /** Indicates that this module uses an inline panel instead of a separate configuration screen.
+     *
+     * @return always {@code true}
+     */
     @Override
     public boolean opensInlineOverlay() {
         return true;
     }
 
+    /** Lists the neighboring module families supported by Grinder links.
+     *
+     * @return Inventory and I/O module families
+     */
     @Override
     public List<AdjacentModuleType> getAllowedAdjacentModuleTypes() {
         return List.of(AdjacentModuleType.INVENTORY, AdjacentModuleType.IO);
     }
 
+    /** Checks whether either inventory routing or I/O processing-face routing is enabled in a direction.
+     *
+     * @param stack Grinder Module stack
+     * @param direction neighboring grid direction
+     * @return whether that direction stores a non-disabled link mode
+     */
     @Override
     public boolean isDirectionConfigured(ItemStack stack, GridDirection direction) {
         return getInventoryMode(stack, direction) != InventoryMode.DISABLED
                 || getIoMode(stack, direction) != IoMode.DISABLED;
     }
 
+    /** Disables both supported link modes for the selected direction.
+     *
+     * @param stack Grinder Module stack to update
+     * @param direction neighboring grid direction to clear
+     * @param blockEntity machine containing the module
+     * @param slotIndex installed module slot
+     */
     @Override
     public void resetDirection(ItemStack stack, GridDirection direction,
                                MachineFrameworkBlockEntity blockEntity, int slotIndex) {
@@ -749,12 +1041,29 @@ public class GrinderModuleItem extends LogisticsModuleItem
         setIoMode(stack, direction, IoMode.DISABLED);
     }
 
+    /** Resets the direction using the same operation as {@link #resetDirection}.
+     *
+     * @param stack Grinder Module stack to update
+     * @param direction neighboring grid direction to clear
+     * @param blockEntity machine containing the module
+     * @param slotIndex installed module slot
+     */
     @Override
     public void resetDirectionMode(ItemStack stack, GridDirection direction,
                                    MachineFrameworkBlockEntity blockEntity, int slotIndex) {
         resetDirection(stack, direction, blockEntity, slotIndex);
     }
 
+    /** Cycles the link mode for the module family currently adjacent in this direction.
+     *
+     * <p>Shift reverses the cycle; directions without an adjacent Inventory or I/O Module are unchanged.
+     *
+     * @param stack Grinder Module stack to update
+     * @param direction neighboring grid direction
+     * @param blockEntity machine containing the module
+     * @param slotIndex installed module slot
+     * @param shiftHeld whether to cycle backward
+     */
     @Override
     public void toggleDirectionMode(ItemStack stack, GridDirection direction,
                                     MachineFrameworkBlockEntity blockEntity, int slotIndex, boolean shiftHeld) {
@@ -768,12 +1077,24 @@ public class GrinderModuleItem extends LogisticsModuleItem
         }
     }
 
+    /** Handles clicks on adjacent-link controls and sends the selected direction change to the server.
+     *
+     * @param mouseX pointer X coordinate
+     * @param mouseY pointer Y coordinate
+     * @param slotX module slot screen X coordinate
+     * @param slotY module slot screen Y coordinate
+     * @param stack Grinder Module stack
+     * @param blockEntity machine containing the module
+     * @param slotIndex installed module slot
+     * @param minecraft client instance used for input and click feedback
+     */
     @Override
     public void handleCustomClick(double mouseX, double mouseY, int slotX, int slotY, ItemStack stack,
                                   MachineFrameworkBlockEntity blockEntity, int slotIndex, Minecraft minecraft) {
         if (isWithinBounds(mouseX, mouseY, slotX, slotY, 16, 16)) return;
         validateAndSyncDirectionConfig(stack, blockEntity, slotIndex);
-        GridDirection direction = getClickedDirection(slotX, slotY, mouseX, mouseY, slotIndex);
+        GridDirection direction = getClickedDirection(
+                slotX, slotY, mouseX, mouseY, slotIndex, blockEntity.getGridRows());
         if (direction == null) return;
         AdjacentModuleType adjacentType = getAdjacentModuleType(blockEntity, slotIndex, direction);
         if (adjacentType != AdjacentModuleType.INVENTORY && adjacentType != AdjacentModuleType.IO) return;
@@ -787,6 +1108,14 @@ public class GrinderModuleItem extends LogisticsModuleItem
                 slotIndex, direction, blockEntity.getBlockPos(), shiftHeld));
     }
 
+    /** Checks the module slot, four link controls, and close control for overlay hit testing.
+     *
+     * @param mouseX pointer X coordinate
+     * @param mouseY pointer Y coordinate
+     * @param slotX module slot screen X coordinate
+     * @param slotY module slot screen Y coordinate
+     * @return whether the pointer is over an interactive part of the overlay
+     */
     @Override
     public boolean isInsideOverlay(double mouseX, double mouseY, int slotX, int slotY) {
         return isWithinBounds(mouseX, mouseY, slotX, slotY, 16, 16)
@@ -794,6 +1123,15 @@ public class GrinderModuleItem extends LogisticsModuleItem
                 || isCloseButton(mouseX, mouseY, slotX, slotY);
     }
 
+    /** Shows link-mode controls for adjacent Inventory and I/O Modules, plus the center settings control.
+     *
+     * @param graphics screen graphics
+     * @param slotX module slot screen X coordinate
+     * @param slotY module slot screen Y coordinate
+     * @param stack Grinder Module stack whose modes are displayed
+     * @param blockEntity machine containing the module
+     * @param font font used for labels
+     */
     @Override
     public void renderCustomOverlay(GuiGraphics graphics, int slotX, int slotY, ItemStack stack,
                                     MachineFrameworkBlockEntity blockEntity, Font font) {
@@ -822,6 +1160,11 @@ public class GrinderModuleItem extends LogisticsModuleItem
         drawCloseButton(graphics, font, slotX, slotY);
     }
 
+    /** Builds the machine overview summary from configured links and target selections.
+     *
+     * @param stack Grinder Module stack to summarize
+     * @return localized summary lines for links and enabled livestock/hostile targets
+     */
     @Override
     public List<Component> getMachineOverviewTooltip(ItemStack stack) {
         List<Component> tooltip = new ArrayList<>(getConfiguredDirectionSummary(stack));
@@ -834,6 +1177,13 @@ public class GrinderModuleItem extends LogisticsModuleItem
         return tooltip;
     }
 
+    /** Adds the current queued-item count to the static Grinder overview when machine context is available.
+     *
+     * @param stack Grinder Module stack to summarize
+     * @param blockEntity machine containing the module, if available
+     * @param slotIndex installed module slot
+     * @return overview lines, including queued items when registry access is available
+     */
     @Override
     public List<Component> getMachineOverviewTooltip(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
                                                      int slotIndex) {
@@ -846,6 +1196,17 @@ public class GrinderModuleItem extends LogisticsModuleItem
         return tooltip;
     }
 
+    /** Describes the clicked module slot or the adjacent link mode under the pointer.
+     *
+     * @param mouseX pointer X coordinate
+     * @param mouseY pointer Y coordinate
+     * @param slotX module slot screen X coordinate
+     * @param slotY module slot screen Y coordinate
+     * @param stack Grinder Module stack
+     * @param blockEntity machine containing the module
+     * @param slotIndex installed module slot
+     * @return tooltip lines for the target under the pointer, or an empty list when none applies
+     */
     @Override
     public List<Component> getCustomOverlayTooltip(double mouseX, double mouseY, int slotX, int slotY,
                                                    ItemStack stack, MachineFrameworkBlockEntity blockEntity,
@@ -858,7 +1219,8 @@ public class GrinderModuleItem extends LogisticsModuleItem
         List<Component> baseTooltip = super.getCustomOverlayTooltip(mouseX, mouseY, slotX, slotY,
                 stack, blockEntity, slotIndex);
         if (!baseTooltip.isEmpty()) return baseTooltip;
-        GridDirection direction = getClickedDirection(slotX, slotY, mouseX, mouseY, slotIndex);
+        GridDirection direction = getClickedDirection(
+                slotX, slotY, mouseX, mouseY, slotIndex, blockEntity.getGridRows());
         if (direction == null) return List.of();
         AdjacentModuleType adjacentType = getAdjacentModuleType(blockEntity, slotIndex, direction);
         if (adjacentType == AdjacentModuleType.IO) {
@@ -894,14 +1256,21 @@ public class GrinderModuleItem extends LogisticsModuleItem
                 tooltipHint("tooltip.praeteritum_futurum.cycle_hint"));
     }
 
+    /** Shows catch-output links and enabled I/O processing-face links in the machine overview.
+     *
+     * @param stack Grinder Module stack
+     * @param blockEntity machine containing the module
+     * @param slotIndex installed module slot
+     * @return directional indicators for configured adjacent links
+     */
     @Override
     public List<ModuleFlowIndicator> getModuleFlowIndicators(ItemStack stack,
                                                               MachineFrameworkBlockEntity blockEntity,
                                                               int slotIndex) {
-        if (slotIndex < 0 || slotIndex >= MachineFrameworkBlockEntity.GRID_SIZE) return List.of();
+        if (blockEntity == null || slotIndex < 0 || slotIndex >= blockEntity.getGridSize()) return List.of();
         List<ModuleFlowIndicator> indicators = new ArrayList<>();
         for (GridDirection direction : GridDirection.VALUES) {
-            int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex);
+            int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex, blockEntity.getGridRows());
             if (adjacentSlot < 0) continue;
             ItemStack adjacent = blockEntity.getModuleHandler().getStackInSlot(adjacentSlot);
             if (adjacent.is(ModItems.INVENTORY_MODULE.get())
@@ -917,7 +1286,10 @@ public class GrinderModuleItem extends LogisticsModuleItem
         return indicators;
     }
 
-    /** @return the maximum number of linked catch inventories this Grinder drains into */
+    /** Returns the maximum number of linked catch inventories this Grinder drains into.
+     *
+     * @return currently supported linked catch-inventory limit
+     */
     public int getMaxCatchSlots() {
         return 1;
     }
@@ -926,7 +1298,7 @@ public class GrinderModuleItem extends LogisticsModuleItem
     private List<Integer> findCatchSlots(MachineFrameworkBlockEntity blockEntity, int slotIndex, ItemStack stack) {
         List<Integer> slots = new ArrayList<>();
         for (GridDirection direction : GridDirection.VALUES) {
-            int adjacent = direction.getAdjacentSlotIndex(slotIndex);
+            int adjacent = direction.getAdjacentSlotIndex(slotIndex, blockEntity.getGridRows());
             if (adjacent >= 0 && getInventoryMode(stack, direction) == InventoryMode.CATCH
                     && blockEntity.getModuleHandler().getStackInSlot(adjacent).is(ModItems.INVENTORY_MODULE.get())) {
                 slots.add(adjacent);
@@ -945,7 +1317,7 @@ public class GrinderModuleItem extends LogisticsModuleItem
         Set<BlockPos> positions = new HashSet<>();
         for (GridDirection direction : GridDirection.VALUES) {
             if (getIoMode(stack, direction) != IoMode.ENABLED) continue;
-            int adjacent = direction.getAdjacentSlotIndex(slotIndex);
+            int adjacent = direction.getAdjacentSlotIndex(slotIndex, blockEntity.getGridRows());
             if (adjacent < 0) continue;
             ItemStack ioStack = modules.getStackInSlot(adjacent);
             if (!(ioStack.getItem() instanceof IoModuleItem ioModule)) continue;
@@ -1023,6 +1395,12 @@ public class GrinderModuleItem extends LogisticsModuleItem
                 .orElse(null);
     }
 
+    /** Tests whether a supported animal type is selected on this Grinder.
+     *
+     * @param stack Grinder Module stack
+     * @param animal animal to classify
+     * @return whether the matching supported species is enabled; false for unsupported animals
+     */
     private boolean isSpeciesEnabled(ItemStack stack, Animal animal) {
         for (Species species : Species.values()) {
             if (species.matches(animal)) return isSpeciesEnabled(stack, species);
@@ -1030,6 +1408,13 @@ public class GrinderModuleItem extends LogisticsModuleItem
         return false;
     }
 
+    /** Checks whether the nearby adult count for the candidate's species strictly exceeds its reserve.
+     *
+     * @param candidate animal whose species reserve is checked
+     * @param nearbyAnimals animals in the current attraction-radius scan
+     * @param stack Grinder Module stack containing the reserve setting
+     * @return whether that species has more adults nearby than the configured keep count
+     */
     private boolean hasAdultsAboveReserve(Animal candidate, List<Animal> nearbyAnimals, ItemStack stack) {
         Species candidateSpecies = findSpecies(candidate);
         if (candidateSpecies == null) return false;
@@ -1039,6 +1424,11 @@ public class GrinderModuleItem extends LogisticsModuleItem
         return adultCount > getAdultsToKeep(stack);
     }
 
+    /** Resolves an animal to the supported livestock species used by Grinder settings.
+     *
+     * @param animal animal to classify
+     * @return matching species, or {@code null} when the animal is unsupported
+     */
     private Species findSpecies(Animal animal) {
         for (Species species : Species.values()) {
             if (species.matches(animal)) return species;
@@ -1046,6 +1436,12 @@ public class GrinderModuleItem extends LogisticsModuleItem
         return null;
     }
 
+    /** Tests whether a mob's exact entity type is a selected supported hostile target.
+     *
+     * @param stack Grinder Module stack
+     * @param mob mob to classify
+     * @return whether its supported target is enabled; false for unlisted types
+     */
     private boolean isHostileTargetEnabled(ItemStack stack, Mob mob) {
         for (HostileTarget target : HostileTarget.values()) {
             if (target.matches(mob)) return isHostileTargetEnabled(stack, target);
@@ -1064,6 +1460,11 @@ public class GrinderModuleItem extends LogisticsModuleItem
                 .toList();
     }
 
+    /** Checks whether an animal belongs to one of the selectable livestock species.
+     *
+     * @param animal animal to classify
+     * @return whether a supported species matches
+     */
     private boolean isSupportedSpecies(Animal animal) {
         for (Species species : Species.values()) {
             if (species.matches(animal)) return true;
@@ -1071,6 +1472,12 @@ public class GrinderModuleItem extends LogisticsModuleItem
         return false;
     }
 
+    /** Stops supported adults of unselected species whose active path ends at a Grinder point.
+     *
+     * @param animals nearby animals considered during this tick
+     * @param grindPoints valid processing points
+     * @param stack Grinder Module stack containing species selection
+     */
     private void stopUnselectedAnimalsEnRoute(List<Animal> animals, List<GrindPoint> grindPoints, ItemStack stack) {
         for (Animal animal : animals) {
             if (animal.isBaby() || !isSupportedSpecies(animal) || isSpeciesEnabled(stack, animal)) continue;
@@ -1082,6 +1489,12 @@ public class GrinderModuleItem extends LogisticsModuleItem
         }
     }
 
+    /** Stops selected adult livestock already navigating to one of the supplied processing points.
+     *
+     * @param animals nearby animals considered during this tick
+     * @param grindPoints valid processing points
+     * @param stack Grinder Module stack containing species selection
+     */
     private void stopAnimalsEnRoute(List<Animal> animals, List<GrindPoint> grindPoints, ItemStack stack) {
         for (Animal animal : animals) {
             if (animal.isBaby() || !isSpeciesEnabled(stack, animal)) continue;
@@ -1093,6 +1506,12 @@ public class GrinderModuleItem extends LogisticsModuleItem
         }
     }
 
+    /** Stops selected adults en route when their species has reached its configured keep count.
+     *
+     * @param animals nearby animals used to count adults by species
+     * @param grindPoints valid processing points
+     * @param stack Grinder Module stack containing species and reserve settings
+     */
     private void stopAnimalsAtReserve(List<Animal> animals, List<GrindPoint> grindPoints, ItemStack stack) {
         for (Animal animal : animals) {
             if (animal.isBaby() || !isSpeciesEnabled(stack, animal)
@@ -1121,6 +1540,11 @@ public class GrinderModuleItem extends LogisticsModuleItem
         return itemCount;
     }
 
+    /** Checks whether any target, range, reserve, or adjacent-link setting has been stored.
+     *
+     * @param stack Grinder Module stack to inspect
+     * @return whether the module should be represented as configured
+     */
     private boolean hasAnyConfig(ItemStack stack) {
         if (getSpeciesMask(stack) != 0 || getHostileTargetMask(stack) != 0
                 || getCustomTag(stack, ATTRACTION_RANGE_KEY).contains("Range")
@@ -1134,12 +1558,31 @@ public class GrinderModuleItem extends LogisticsModuleItem
         return false;
     }
 
+    /** Draws a bordered directional link control with its mode color and one-character label.
+     *
+     * @param graphics screen graphics
+     * @param font font used for the label
+     * @param x control center X coordinate
+     * @param y control center Y coordinate
+     * @param color mode fill color
+     * @param label compact link-mode label
+     */
     private void drawGrinderButton(GuiGraphics graphics, Font font, int x, int y, int color, String label) {
         graphics.fill(x - 8, y - 8, x + 8, y + 8, 0xFF888888);
         graphics.fill(x - 7, y - 7, x + 7, y + 7, color);
         graphics.drawCenteredString(font, label, x, y - 4, 0xFFFFFFFF);
     }
 
+    /** Draws the center configuration control, highlighting selected targets and target-related settings.
+     *
+     * <p>Directional link modes do not affect this highlight.
+     *
+     * @param graphics screen graphics
+     * @param font font used for the center label
+     * @param slotX module slot screen X coordinate
+     * @param slotY module slot screen Y coordinate
+     * @param stack Grinder Module stack supplying the target configuration
+     */
     private void drawGrinderCenterButton(GuiGraphics graphics, Font font, int slotX, int slotY, ItemStack stack) {
         boolean configured = getSpeciesMask(stack) != 0
                 || getHostileTargetMask(stack) != 0
@@ -1156,6 +1599,11 @@ public class GrinderModuleItem extends LogisticsModuleItem
     }
 
     private record GrindPoint(BlockPos position) {
+        /** Measures squared distance to the center of this processing-point block.
+         *
+         * @param location world-space position to measure
+         * @return squared Euclidean distance to the block center
+         */
         private double distanceToSqr(Vec3 location) {
             return location.distanceToSqr(position.getX() + 0.5D, position.getY() + 0.5D,
                     position.getZ() + 0.5D);
@@ -1166,6 +1614,11 @@ public class GrinderModuleItem extends LogisticsModuleItem
         private final Mob target;
         private final ItemStackHandler outputBuffer;
 
+        /** Creates the event-scoped destination used to capture one mob's drops.
+         *
+         * @param target mob whose drops are being redirected
+         * @param outputBuffer Grinder queue receiving those drops
+         */
         private DropCaptureContext(Mob target, ItemStackHandler outputBuffer) {
             this.target = target;
             this.outputBuffer = outputBuffer;

@@ -30,6 +30,10 @@ public class OverlayModelLoader {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(OverlayModelLoader.class);
 
+    /** Creates the client model loader event subscriber. */
+    public OverlayModelLoader() {
+    }
+
     /** Baked model for INPUT mode overlay (blue port) */
     private static BakedModel inputModel = null;
 
@@ -46,6 +50,8 @@ public class OverlayModelLoader {
      * Registers the three IO overlay models so Minecraft bakes them.
      * Since these models are not referenced by any blockstate, they must be
      * registered as standalone models so the model baker knows to load them.
+     *
+     * @param event model registration event receiving the standalone model locations
      */
     @SubscribeEvent
     public static void registerAdditionalModels(ModelEvent.RegisterAdditional event) {
@@ -61,6 +67,8 @@ public class OverlayModelLoader {
      * Called during model baking to load the three IO overlay models from the
      * Minecraft model registry. The models are JSON files exported from Blockbench
      * and placed in assets/praeteritum_futurum/models/block/.
+     *
+     * @param event model baking result containing the registered standalone models
      */
     @SubscribeEvent
     public static void onModelBake(ModelEvent.ModifyBakingResult event) {
@@ -85,7 +93,11 @@ public class OverlayModelLoader {
         modelsLoaded = true;
     }
 
-    /** Returns the baked model for a given IO face mode */
+    /** Returns the baked model for a given I/O face mode.
+     *
+     * @param mode configured face mode
+     * @return baked overlay model, or {@code null} for disabled mode or before model loading
+     */
     public static BakedModel getModelForMode(IoModuleItem.FaceMode mode) {
         return switch (mode) {
             case INPUT -> inputModel;
@@ -103,6 +115,16 @@ public class OverlayModelLoader {
      * The poseStack is expected to already be transformed to block-local coordinates
      * (0,0,0 to 1,1,1). The overlay is positioned flush against the specified face
      * and rotated to face outward.
+     *
+     * @param poseStack block-local transform stack
+     * @param bufferSource render buffer source
+     * @param packedLight packed light value passed to quad vertices
+     * @param packedOverlay packed overlay value passed to quad vertices
+     * @param overlayModel baked overlay model to render; {@code null} is ignored
+     * @param face block face on which the overlay is placed
+     * @param red red tint component
+     * @param green green tint component
+     * @param blue blue tint component
      */
     public static void renderOverlayOnFace(PoseStack poseStack, MultiBufferSource bufferSource,
                                            int packedLight, int packedOverlay,

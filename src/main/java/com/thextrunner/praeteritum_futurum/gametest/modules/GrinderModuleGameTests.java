@@ -30,12 +30,21 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.items.ItemStackHandler;
 
+/** GameTests for Grinder targeting, livestock reserves, redstone behavior, and queued drops. */
 @PrefixGameTestTemplate(false)
 public class GrinderModuleGameTests {
     private static final String TEST_TEMPLATE = "ruined_outpost";
     private static final String TEST_NAMESPACE = "praeteritum_futurum";
     private static final int GRINDER_SLOT = 13;
 
+    /** Creates the Grinder Module GameTest suite. */
+    public GrinderModuleGameTests() {
+    }
+
+    /** Checks target and routing settings default correctly and persist on separate module stacks.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void grinderSettingsDefaultAndPersistPerModule(GameTestHelper helper) {
         ItemStack firstStack = new ItemStack(ModItems.GRINDER_MODULE.get());
@@ -74,6 +83,10 @@ public class GrinderModuleGameTests {
         helper.succeed();
     }
 
+    /** Checks an unconfigured Grinder leaves livestock and hostile mobs alone.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void doesNotProcessAnyMobUntilTargetsAreSelected(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper, false);
@@ -103,6 +116,10 @@ public class GrinderModuleGameTests {
         });
     }
 
+    /** Checks selecting all livestock preserves previously selected hostile targets.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void bulkLivestockSelectionPreservesHostileTargets(GameTestHelper helper) {
         GrinderModuleItem grinder = ModItems.GRINDER_MODULE.get();
@@ -125,6 +142,10 @@ public class GrinderModuleGameTests {
         helper.succeed();
     }
 
+    /** Checks adult-reserve settings are clamped to supported bounds.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void validatesAdultReserveSettingBounds(GameTestHelper helper) {
         GrinderModuleItem grinder = ModItems.GRINDER_MODULE.get();
@@ -144,6 +165,10 @@ public class GrinderModuleGameTests {
         helper.succeed();
     }
 
+    /** Checks a full catch destination leaves produced drops queued and reports backlog state.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void reportsBlockedOutputBacklog(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -164,6 +189,10 @@ public class GrinderModuleGameTests {
         });
     }
 
+    /** Checks redstone pauses processing while queued drops continue to drain.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void grinderRedstonePausesProcessingButStillDrainsBacklog(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -200,6 +229,10 @@ public class GrinderModuleGameTests {
         });
     }
 
+    /** Checks a selected zombie is processed at the configured face and its XP remains in the world.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void processesSelectedZombieAtConfiguredFaceAndLeavesExperienceInWorld(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -230,6 +263,10 @@ public class GrinderModuleGameTests {
         });
     }
 
+    /** Checks mobs positioned at an output face are not processed as targets.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void doesNotProcessMobAtOutputFace(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -263,6 +300,10 @@ public class GrinderModuleGameTests {
         });
     }
 
+    /** Checks hostile mobs not selected in the module configuration are not processed.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void doesNotProcessUnselectedHostileMob(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -287,6 +328,10 @@ public class GrinderModuleGameTests {
         });
     }
 
+    /** Checks livestock attraction does not pull selected hostile targets toward processing faces.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void doesNotAttractSelectedHostileMobs(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -317,6 +362,10 @@ public class GrinderModuleGameTests {
         });
     }
 
+    /** Checks deselecting cows stops the Grinder from luring them to a processing point.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, batch = "grinderCowDeselection")
     public static void stopsLuringCowWhenSpeciesIsDeselected(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -372,6 +421,10 @@ public class GrinderModuleGameTests {
         });
     }
 
+    /** Checks the default adult reserve is applied separately to each livestock species.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void preservesDefaultAdultReservePerSpecies(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -398,6 +451,10 @@ public class GrinderModuleGameTests {
         });
     }
 
+    /** Checks livestock processing begins only above the configured adult reserve.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void processesLivestockOnlyAbovePerSpeciesAdultReserve(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -424,6 +481,10 @@ public class GrinderModuleGameTests {
         });
     }
 
+    /** Checks an adult cow's item drops are queued while the catch slot is full, then delivered when space opens.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void capturesAdultCowDropsAndWaitsForCatchSpace(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -472,6 +533,10 @@ public class GrinderModuleGameTests {
         });
     }
 
+    /** Checks livestock remains alive when no catch inventory is connected for its drops.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void doesNotProcessAnimalsWithoutCatchInventory(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -501,6 +566,10 @@ public class GrinderModuleGameTests {
         });
     }
 
+    /** Checks queued drop types wait for the catch slot to clear before switching item types.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void queuesDifferentDropTypesUntilCatchSlotIsCleared(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -540,6 +609,10 @@ public class GrinderModuleGameTests {
         });
     }
 
+    /** Checks queued drops survive machine save and reload, then resume delivery in order.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void preservesQueuedDropsAcrossMachineSaveAndReload(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -600,6 +673,10 @@ public class GrinderModuleGameTests {
         });
     }
 
+    /** Checks baby animals remain alive during Grinder livestock processing.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void leavesBabyAnimalsAlive(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -625,10 +702,21 @@ public class GrinderModuleGameTests {
         });
     }
 
+    /** Creates a Grinder fixture configured to attract every supported livestock species.
+     *
+     * @param helper active GameTest helper
+     * @return configured machine, or {@code null} after recording a placement failure
+     */
     private static MachineFrameworkBlockEntity createMachine(GameTestHelper helper) {
         return createMachine(helper, true);
     }
 
+    /** Places a Grinder machine with an open front-side I/O route and a linked catch inventory.
+     *
+     * @param helper active GameTest helper
+     * @param selectAllLivestock whether the Grinder should target every supported livestock species
+     * @return configured machine, or {@code null} after recording a placement failure
+     */
     private static MachineFrameworkBlockEntity createMachine(GameTestHelper helper, boolean selectAllLivestock) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
         helper.getLevel().setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
@@ -654,6 +742,12 @@ public class GrinderModuleGameTests {
         return machine;
     }
 
+    /** Clears and returns the block directly in front of the machine for an animal-processing test.
+     *
+     * @param helper active GameTest helper
+     * @param machine configured Grinder machine
+     * @return cleared front-side processing position
+     */
     private static BlockPos setClearProcessPosition(GameTestHelper helper, MachineFrameworkBlockEntity machine) {
         Direction facing = machine.getBlockState().getValue(MachineFrameworkBlock.FACING);
         BlockPos processPosition = machine.getBlockPos().relative(facing);
@@ -661,6 +755,12 @@ public class GrinderModuleGameTests {
         return processPosition;
     }
 
+    /** Clears a supported spawn position and adds a stationary cow entity there.
+     *
+     * @param helper active GameTest helper
+     * @param position cow spawn position
+     * @return created cow, or {@code null} if the entity type could not be instantiated
+     */
     private static Cow createCow(GameTestHelper helper, BlockPos position) {
         setClearAnimalPosition(helper, position);
         Cow cow = EntityType.COW.create(helper.getLevel());
@@ -671,12 +771,25 @@ public class GrinderModuleGameTests {
         return cow;
     }
 
+    /** Clears two blocks of headroom and places a solid floor at the animal test position.
+     *
+     * @param helper active GameTest helper
+     * @param position position where the test animal will stand
+     */
     private static void setClearAnimalPosition(GameTestHelper helper, BlockPos position) {
         helper.getLevel().setBlock(position, Blocks.AIR.defaultBlockState(), 3);
         helper.getLevel().setBlock(position.above(), Blocks.AIR.defaultBlockState(), 3);
         helper.getLevel().setBlock(position.below(), Blocks.STONE.defaultBlockState(), 3);
     }
 
+    /** Formats target and nearby-cow navigation state for diagnosing lure-path failures.
+     *
+     * @param helper active GameTest helper for nearby-entity lookup
+     * @param machine Grinder machine whose range and settings are reported
+     * @param targetCow cow whose current path is under test
+     * @param processPosition expected destination in front of the machine
+     * @return diagnostic text containing positions, navigation state, range, and species mask
+     */
     private static String describeLureState(GameTestHelper helper, MachineFrameworkBlockEntity machine,
                                              Cow targetCow, BlockPos processPosition) {
         ItemStack grinderStack = machine.getModuleHandler().getStackInSlot(GRINDER_SLOT);
@@ -698,6 +811,12 @@ public class GrinderModuleGameTests {
                 + ", nearbyCows=" + nearbyCows;
     }
 
+    /** Checks whether any handler slot contains the requested item type.
+     *
+     * @param handler inventory to inspect
+     * @param item item type to find
+     * @return whether at least one slot contains the item
+     */
     private static boolean hasItem(ItemStackHandler handler, net.minecraft.world.item.Item item) {
         for (int i = 0; i < handler.getSlots(); i++) {
             if (handler.getStackInSlot(i).is(item)) return true;
@@ -705,6 +824,11 @@ public class GrinderModuleGameTests {
         return false;
     }
 
+    /** Checks whether any handler slot is occupied.
+     *
+     * @param handler inventory to inspect
+     * @return whether at least one slot contains an item
+     */
     private static boolean hasAnyItem(ItemStackHandler handler) {
         for (int i = 0; i < handler.getSlots(); i++) {
             if (!handler.getStackInSlot(i).isEmpty()) return true;
@@ -712,6 +836,12 @@ public class GrinderModuleGameTests {
         return false;
     }
 
+    /** Runs the module input and processing callbacks at the next configured Grinder tick, then asserts state.
+     *
+     * @param helper active GameTest helper for game time and delayed execution
+     * @param machine configured machine whose Grinder is ticked
+     * @param assertion assertion to run immediately after that module tick
+     */
     private static void runAtNextModuleTick(GameTestHelper helper, MachineFrameworkBlockEntity machine,
                                             Runnable assertion) {
         int tickRate = Config.Machine.GRINDER_TICK_RATE.get();
@@ -728,6 +858,11 @@ public class GrinderModuleGameTests {
         });
     }
 
+    /** Delays an assertion until the next configured Grinder tick boundary without ticking the module itself.
+     *
+     * @param helper active GameTest helper for game time and delayed execution
+     * @param assertion callback to run at the next tick boundary
+     */
     private static void runAfterNextModuleTick(GameTestHelper helper, Runnable assertion) {
         int tickRate = Config.Machine.GRINDER_TICK_RATE.get();
         long remainder = Math.floorMod(helper.getLevel().getGameTime(), tickRate);

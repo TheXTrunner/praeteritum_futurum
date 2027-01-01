@@ -21,13 +21,25 @@ import net.minecraft.world.level.levelgen.structure.Structure;
  */
 public class ModTags {
 
+    /** Creates the central tag-key holder. */
+    public ModTags() {
+    }
+
     /**
      * Block tags — used in block tag providers, recipes, and block entity logic.
      */
     public static class Blocks {
+        /** Creates the block tag-key holder. */
+        public Blocks() {
+        }
         /** Blocks that can be salvaged for materials (Salvage Framing, Advanced Salvage). */
         public static final TagKey<Block> SALVAGE_BLOCKS = tag("salvage_blocks");
 
+        /** Creates a block tag in this mod's namespace.
+         *
+         * @param name tag path within the mod namespace
+         * @return tag key for the block registry
+         */
         private static TagKey<Block> tag(String name) {
             return BlockTags.create(ResourceLocation.fromNamespaceAndPath(PraeteritumFuturumMod.MODID, name));
         }
@@ -46,6 +58,9 @@ public class ModTags {
      * - music_discs: the Common Tags c:music_discs tag for jukebox-playable items
      */
     public static class Items {
+        /** Creates the item tag-key holder. */
+        public Items() {
+        }
         /** All machine modules — parent tag containing all module sub-tags. */
         public static final TagKey<Item> MACHINE_MODULES = TagKey.create(
                 Registries.ITEM,
@@ -93,6 +108,9 @@ public class ModTags {
      * Structure tags — used for world generation and structure-related features.
      */
     public static class Structures {
+        /** Creates the structure tag-key holder. */
+        public Structures() {
+        }
         /** The Ruined Outpost structure — the mod's primary structure. */
         public static final TagKey<Structure> RUINED_OUTPOST = TagKey.create(
                 Registries.STRUCTURE,

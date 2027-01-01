@@ -4,6 +4,7 @@ import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleAnalogOutput;
 import com.thextrunner.praeteritum_futurum.api.module.IModulePanelProvider;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleRedstoneControl;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleObserverOutput;
 import com.thextrunner.praeteritum_futurum.api.module.ModulePanel;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleSoundHelper;
 import com.thextrunner.praeteritum_futurum.api.module.ProcessingMode;
@@ -29,13 +30,26 @@ import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import java.util.*;
 
+/** Processing module that collects configured ingredients and crafts matching recipes into a result buffer. */
 public class CrafterModuleItem extends ProcessingModuleItem
-        implements IModulePanelProvider, IModuleRedstoneControl {
+        implements IModulePanelProvider, IModuleRedstoneControl, IModuleObserverOutput {
+    /** Returns the module's configured directional-link summary for the machine overview.
+     *
+     * @param stack installed Crafter Module stack
+     * @return configured direction lines, or an empty list when no direction is configured
+     */
     @Override
     public List<Component> getMachineOverviewTooltip(ItemStack stack) {
         return getConfiguredDirectionSummary(stack);
     }
 
+    /** Includes configured recipe cells when determining the overview's configured marker.
+     *
+     * @param stack installed Crafter Module stack
+     * @param blockEntity machine containing the module, when available
+     * @param slotIndex module-grid slot containing this module
+     * @return whether a link, face, config item, or recipe filter is configured
+     */
     @Override
     public boolean isMachineOverviewConfigured(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
                                                int slotIndex) {
@@ -48,6 +62,13 @@ public class CrafterModuleItem extends ProcessingModuleItem
         return false;
     }
 
+    /** Adds the current recipe output or a missing-output status to the inherited overview lines.
+     *
+     * @param stack installed Crafter Module stack
+     * @param blockEntity machine containing the module
+     * @param slotIndex module-grid slot containing this module
+     * @return inherited status lines plus recipe-output status when filters are configured
+     */
     @Override
     protected List<Component> getMachineOverviewStatus(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
                                                        int slotIndex) {
@@ -72,8 +93,11 @@ public class CrafterModuleItem extends ProcessingModuleItem
         return status;
     }
 
+    /** Number of recipe cells in the module's 3×3 crafting grid. */
     public static final int GRID_SIZE = 9;
+    /** Index of the result buffer after the nine ingredient cells. */
     public static final int RESULT_SLOT = GRID_SIZE;
+    /** Total number of ingredient and result slots stored on the module. */
     public static final int INVENTORY_SIZE = GRID_SIZE + 1;
 
     private static final String MODE_KEY = "CrafterModes";
@@ -81,9 +105,13 @@ public class CrafterModuleItem extends ProcessingModuleItem
     private static final String INVENTORY_KEY = "CrafterInventory";
     private static final int REDSTONE_SIGNAL_STATE_CHANNEL = 5;
 
+    /** Assigns an input, output, or disabled role to an adjacent module link. */
     public enum SlotMode implements ProcessingMode {
+        /** Ignore the adjacent module. */
         DISABLED("D", 0xFF555555, "This slot is ignored", Role.DISABLED),
+        /** Pull matching ingredients from the adjacent inventory. */
         INPUT("I", 0xFF3366CC, "Pull matching recipe items from this inventory", Role.INPUT),
+        /** Send completed recipe results to the adjacent inventory. */
         OUTPUT("O", 0xFFCC3333, "Send crafted items to this inventory", Role.OUTPUT);
 
         private final String labelChar;
@@ -91,6 +119,13 @@ public class CrafterModuleItem extends ProcessingModuleItem
         private final String description;
         private final Role role;
 
+        /** Defines one module-link role and its compact panel presentation.
+         *
+         * @param labelChar one-character mode label
+         * @param color packed color used by the panel
+         * @param description user-facing mode description
+         * @param role processing role assigned to the link
+         */
         SlotMode(String labelChar, int color, String description, Role role) {
             this.labelChar = labelChar;
             this.color = color;
@@ -98,41 +133,101 @@ public class CrafterModuleItem extends ProcessingModuleItem
             this.role = role;
         }
 
+        /** Returns the mode's compact panel label.
+         * @return one-character label
+         */
         @Override public String getLabelChar() { return labelChar; }
+        /** Returns the mode's panel color.
+         * @return packed color value
+         */
         @Override public int getColor() { return color; }
+        /** Returns the mode's user-facing description.
+         * @return mode description
+         */
         @Override public String getDescription() { return description; }
+        /** Returns the processing role assigned to this mode.
+         * @return input, output, or disabled role
+         */
         @Override public Role getRole() { return role; }
     }
 
+    /** Creates the Crafter Module item.
+     *
+     * @param properties item properties supplied by registration
+     */
     public CrafterModuleItem(Properties properties) {
         super(properties);
     }
 
+    /** Signals whether the Crafter's result buffer is occupied for boundary Observer checks.
+     *
+     * @param level level containing the machine
+     * @param pos machine position
+     * @param blockEntity machine containing the Crafter
+     * @param slotIndex module-grid slot containing this module
+     * @param moduleStack installed Crafter Module stack
+     * @return zero for an empty result buffer, otherwise one
+     */
+    @Override
+    public long getObserverStateSignature(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity,
+                                          int slotIndex, ItemStack moduleStack) {
+        if (level == null || moduleStack.isEmpty()) return 0L;
+        ItemStackHandler moduleInventory = loadInventory(moduleStack, level.registryAccess());
+        return moduleInventory.getStackInSlot(RESULT_SLOT).isEmpty() ? 0L : 1L;
+    }
+
+    /** Returns the shared panel definition used to display recipe and contents views.
+     *
+     * @return Crafter panel descriptor
+     */
     @Override
     public ModulePanel getModulePanel() {
         return CrafterModulePanel.INSTANCE;
     }
 
+    /** Returns the saved key used for the module's directional processing modes.
+     *
+     * @return Crafter mode data key
+     */
     @Override
     public String getModuleConfigKey() {
         return MODE_KEY;
     }
 
+    /** Declares the Crafter's module-specific configuration slot.
+     *
+     * @return always {@code true}
+     */
     @Override
     public boolean hasConfigSlot() {
         return true;
     }
 
+    /** Declares that the Crafter uses its center slot as a configuration control.
+     *
+     * @return always {@code true}
+     */
     @Override
     public boolean usesCenterSlot() {
         return true;
     }
 
+    /** Leaves center-slot interaction to the Crafter's custom panel instead of the default handler.
+     *
+     * @return always {@code false}
+     */
     @Override
     public boolean useDefaultConfigSlotClick() {
         return false;
     }
 
+    /** Draws the Crafter background overlay before the shared module indicators.
+     *
+     * @param graphics machine configuration graphics
+     * @param slot module-grid slot view
+     * @param stack installed Crafter Module stack
+     * @param blockEntity machine containing the module
+     */
     @Override
     public void renderModuleOverlay(GuiGraphics graphics, Slot slot, ItemStack stack,
                                     MachineFrameworkBlockEntity blockEntity) {
@@ -142,6 +237,15 @@ public class CrafterModuleItem extends ProcessingModuleItem
         super.renderModuleOverlay(graphics, slot, stack, blockEntity);
     }
 
+    /** Adds the crafting-grid marker after rendering the shared configuration controls.
+     *
+     * @param graphics machine configuration graphics
+     * @param slotX module slot x coordinate
+     * @param slotY module slot y coordinate
+     * @param stack installed Crafter Module stack
+     * @param blockEntity machine containing the module
+     * @param font GUI font
+     */
     @Override
     public void renderCustomOverlay(GuiGraphics graphics, int slotX, int slotY, ItemStack stack,
                                     MachineFrameworkBlockEntity blockEntity, Font font) {
@@ -149,6 +253,17 @@ public class CrafterModuleItem extends ProcessingModuleItem
         graphics.drawCenteredString(font, "#", slotX + 8, slotY + 4, 0xFFFFFFFF);
     }
 
+    /** Returns a configuration hint when the pointer is over the Crafter's center slot.
+     *
+     * @param mouseX pointer x coordinate
+     * @param mouseY pointer y coordinate
+     * @param slotX module slot x coordinate
+     * @param slotY module slot y coordinate
+     * @param stack installed Crafter Module stack
+     * @param blockEntity machine containing the module
+     * @param slotIndex module-grid slot containing this module
+     * @return configuration hint lines or the shared overlay tooltip
+     */
     @Override
     public List<Component> getCustomOverlayTooltip(double mouseX, double mouseY, int slotX, int slotY,
                                                    ItemStack stack, MachineFrameworkBlockEntity blockEntity,
@@ -164,21 +279,36 @@ public class CrafterModuleItem extends ProcessingModuleItem
         return super.getCustomOverlayTooltip(mouseX, mouseY, slotX, slotY, stack, blockEntity, slotIndex);
     }
 
+    /** Returns the link modes accepted by the Crafter.
+     *
+     * @return disabled, input, and output modes
+     */
     @Override
     public SlotMode[] getSupportedModes() {
         return new SlotMode[]{SlotMode.DISABLED, SlotMode.INPUT, SlotMode.OUTPUT};
     }
 
+    /** Returns the redstone policies supported by the Crafter.
+     *
+     * @return ignore, high, low, and rising-pulse policies
+     */
     @Override
     public RedstoneControlMode[] getRedstoneControlModes() {
         return new RedstoneControlMode[]{RedstoneControlMode.IGNORE, RedstoneControlMode.HIGH,
                 RedstoneControlMode.LOW, RedstoneControlMode.PULSE};
     }
 
+    /** Applies the Crafter's redstone policy, detecting rising edges for pulse mode.
+     *
+     * @param stack installed module stack
+     * @param blockEntity machine containing the module
+     * @param slotIndex module-grid slot containing this module
+     * @return whether the current signal permits a processing tick
+     */
     @Override
     public boolean isRedstoneControlSatisfied(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
                                               int slotIndex) {
-        if (blockEntity == null || slotIndex < 0 || slotIndex >= MachineFrameworkBlockEntity.GRID_SIZE) {
+        if (blockEntity == null || slotIndex < 0 || slotIndex >= blockEntity.getGridSize()) {
             return super.isRedstoneControlSatisfied(stack, blockEntity, slotIndex);
         }
 
@@ -192,6 +322,12 @@ public class CrafterModuleItem extends ProcessingModuleItem
         return super.isRedstoneControlSatisfied(stack, blockEntity, slotIndex);
     }
 
+    /** Loads the configured ingredient type for each recipe cell from the module stack.
+     *
+     * @param moduleStack Crafter Module stack
+     * @param registries registry access used to deserialize item data
+     * @return a handler containing one filter slot for each crafting cell
+     */
     public static ItemStackHandler getRecipeFilters(ItemStack moduleStack, HolderLookup.Provider registries) {
         ItemStackHandler filters = new ItemStackHandler(GRID_SIZE);
         CompoundTag stored = getCustomTag(moduleStack, RECIPE_KEY);
@@ -201,6 +337,13 @@ public class CrafterModuleItem extends ProcessingModuleItem
         return filters;
     }
 
+    /** Saves an ingredient filter for a recipe cell, storing at most one sample item.
+     *
+     * @param moduleStack Crafter Module stack to update
+     * @param cell zero-based crafting-grid cell
+     * @param filter item type and components accepted in that cell, or empty to clear it
+     * @param registries registry access used to serialize item data
+     */
     public static void setRecipeFilter(ItemStack moduleStack, int cell, ItemStack filter,
                                        HolderLookup.Provider registries) {
         if (cell < 0 || cell >= GRID_SIZE) return;
@@ -215,6 +358,12 @@ public class CrafterModuleItem extends ProcessingModuleItem
         updateStackSize(moduleStack, true);
     }
 
+    /** Loads the Crafter's ingredient grid and result buffer from its module stack.
+     *
+     * @param moduleStack Crafter Module stack
+     * @param registries registry access used to deserialize item data
+     * @return the restored module inventory
+     */
     public static ItemStackHandler loadInventory(ItemStack moduleStack, HolderLookup.Provider registries) {
         ItemStackHandler inventory = new ItemStackHandler(INVENTORY_SIZE);
         CompoundTag stored = getCustomTag(moduleStack, INVENTORY_KEY);
@@ -224,6 +373,12 @@ public class CrafterModuleItem extends ProcessingModuleItem
         return inventory;
     }
 
+    /** Persists the ingredient grid and result buffer on the module stack.
+     *
+     * @param moduleStack Crafter Module stack to update
+     * @param inventory inventory contents to serialize
+     * @param registries registry access used to serialize item data
+     */
     public static void saveInventory(ItemStack moduleStack, ItemStackHandler inventory,
                                      HolderLookup.Provider registries) {
         CompoundTag serialized = inventory.serializeNBT(registries);
@@ -235,6 +390,15 @@ public class CrafterModuleItem extends ProcessingModuleItem
         updateStackSize(moduleStack, true);
     }
 
+    /** Reports fullness of the persisted Crafter inventory to adjacent comparator consumers.
+     *
+     * @param level level containing the machine
+     * @param pos machine position
+     * @param blockEntity machine containing the Crafter
+     * @param slotIndex module-grid slot containing this module
+     * @param moduleStack installed Crafter Module stack
+     * @return inventory fullness signal, or zero when no level is available
+     */
     @Override
     public int getComparatorOutputSignal(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity,
                                          int slotIndex, ItemStack moduleStack) {
@@ -242,6 +406,14 @@ public class CrafterModuleItem extends ProcessingModuleItem
                 : IModuleAnalogOutput.getItemHandlerSignal(loadInventory(moduleStack, level.registryAccess()));
     }
 
+    /** Gets the machine-cached handler for this module's persisted inventory.
+     *
+     * @param blockEntity machine containing the module
+     * @param slotIndex module slot in the machine grid
+     * @param moduleStack Crafter Module stack
+     * @param registries registry access for loading and saving its contents
+     * @return the live module inventory handler
+     */
     public ItemStackHandler getOrCreateInventoryHandler(MachineFrameworkBlockEntity blockEntity, int slotIndex,
                                                          ItemStack moduleStack, HolderLookup.Provider registries) {
         return blockEntity.getOrCreateModuleInventoryHandler(slotIndex, moduleStack, INVENTORY_SIZE, registries,
@@ -249,6 +421,13 @@ public class CrafterModuleItem extends ProcessingModuleItem
                 (stack, handler) -> saveInventory(stack, handler, registries));
     }
 
+    /** Gets the panel-menu-cached handler for this module's persisted inventory.
+     *
+     * @param context active menu context that owns the module
+     * @param slotIndex module slot in the machine grid
+     * @param moduleStack Crafter Module stack
+     * @return the live module inventory handler
+     */
     public ItemStackHandler getOrCreateInventoryHandler(ModulePanel.MenuContext context, int slotIndex,
                                                          ItemStack moduleStack) {
         return context.getOrCreateModuleInventoryHandler(slotIndex, moduleStack, INVENTORY_SIZE,
@@ -256,6 +435,14 @@ public class CrafterModuleItem extends ProcessingModuleItem
                 (stack, handler) -> saveInventory(stack, handler, context.registries()));
     }
 
+    /** Checks whether an ingredient matches the configured sample for one crafting cell.
+     *
+     * @param moduleStack Crafter Module stack containing the recipe filters
+     * @param cell zero-based crafting-grid cell
+     * @param ingredient candidate ingredient stack
+     * @param registries registry access used to load the filters
+     * @return whether the cell has a matching filter and the candidate is non-empty
+     */
     public static boolean acceptsIngredient(ItemStack moduleStack, int cell, ItemStack ingredient,
                                             HolderLookup.Provider registries) {
         if (cell < 0 || cell >= GRID_SIZE || ingredient.isEmpty()) return false;
@@ -263,6 +450,12 @@ public class CrafterModuleItem extends ProcessingModuleItem
         return !filter.isEmpty() && ItemStack.isSameItemSameComponents(filter, ingredient);
     }
 
+    /** Resolves the recipe output represented by the configured 3×3 ingredient filters.
+     *
+     * @param moduleStack Crafter Module stack containing the recipe filters
+     * @param level level whose recipe manager and registries are used
+     * @return assembled recipe output, or an empty stack if no recipe matches
+     */
     public static ItemStack getRecipePreview(ItemStack moduleStack, Level level) {
         ItemStackHandler filters = getRecipeFilters(moduleStack, level.registryAccess());
         List<ItemStack> gridItems = new ArrayList<>(GRID_SIZE);
@@ -280,6 +473,14 @@ public class CrafterModuleItem extends ProcessingModuleItem
                 .orElse(ItemStack.EMPTY);
     }
 
+    /** Pulls matching ingredients from linked input slots into the Crafter grid on the server.
+     *
+     * @param level level containing the machine
+     * @param pos machine position
+     * @param blockEntity machine containing the Crafter
+     * @param slotIndex module-grid slot containing this module
+     * @param moduleStack installed Crafter Module stack
+     */
     @Override
     public void tickModuleInput(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity,
                                 int slotIndex, ItemStack moduleStack) {
@@ -293,6 +494,14 @@ public class CrafterModuleItem extends ProcessingModuleItem
         collectIngredients(moduleInventory, blockEntity.getInventoryHandler(), ioSlots.inputs(), recipeFilters);
     }
 
+    /** Moves buffered results to linked outputs, crafts at most one recipe, then retries output routing.
+     *
+     * @param level level containing the machine
+     * @param pos machine position
+     * @param blockEntity machine containing the Crafter
+     * @param slotIndex module-grid slot containing this module
+     * @param moduleStack installed Crafter Module stack
+     */
     @Override
     protected void processModule(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity,
                                  int slotIndex, ItemStack moduleStack) {
@@ -310,6 +519,13 @@ public class CrafterModuleItem extends ProcessingModuleItem
         pushResultToOutputs(moduleInventory, machineInventory, ioSlots.outputs());
     }
 
+    /** Distributes matching input stacks across eligible recipe cells, filling the least-full first.
+     *
+     * @param moduleInventory Crafter inventory whose ingredient grid is updated
+     * @param machineInventory machine inventory providing input stacks
+     * @param inputSlots linked machine slots configured as inputs
+     * @param recipeFilters configured ingredient samples for each grid cell
+     */
     private static void collectIngredients(ItemStackHandler moduleInventory, ItemStackHandler machineInventory,
                                            List<Integer> inputSlots, ItemStackHandler recipeFilters) {
         for (int inputSlot : inputSlots) {
@@ -366,6 +582,15 @@ public class CrafterModuleItem extends ProcessingModuleItem
         }
     }
 
+    /** Commits one matching recipe only when its result and every recipe remainder can be stored.
+     *
+     * @param level level providing the crafting recipe manager and registries
+     * @param moduleInventory Crafter grid and result buffer
+     * @param machineInventory machine inventory used for unplaced recipe remainders
+     * @param outputSlots linked machine slots configured as outputs
+     * @param recipeFilters configured ingredient samples for each grid cell
+     * @return whether one recipe was committed
+     */
     private static boolean craftOne(Level level, ItemStackHandler moduleInventory, ItemStackHandler machineInventory,
                                     List<Integer> outputSlots, ItemStackHandler recipeFilters) {
         List<ItemStack> gridItems = new ArrayList<>(GRID_SIZE);
@@ -422,6 +647,13 @@ public class CrafterModuleItem extends ProcessingModuleItem
         return true;
     }
 
+    /** Checks whether a result can merge with or fit in the result buffer.
+     *
+     * @param current current result-buffer contents
+     * @param result proposed recipe result
+     * @param slotLimit result-buffer slot limit
+     * @return whether the full result can be stored without exceeding stack limits
+     */
     private static boolean canStoreResult(ItemStack current, ItemStack result, int slotLimit) {
         if (current.isEmpty()) {
             return result.getCount() <= Math.min(result.getMaxStackSize(), slotLimit);
@@ -431,6 +663,14 @@ public class CrafterModuleItem extends ProcessingModuleItem
         return current.getCount() + result.getCount() <= maxCount;
     }
 
+    /** Inserts as much of a remainder as possible into one planned ingredient cell.
+     *
+     * @param plannedGrid grid state being prepared for a recipe commit
+     * @param cell destination ingredient cell
+     * @param incoming remainder stack to place
+     * @param slotLimit destination slot limit
+     * @return uninserted remainder, or empty when the full stack fit
+     */
     private static ItemStack insertIntoGrid(ItemStack[] plannedGrid, int cell, ItemStack incoming, int slotLimit) {
         ItemStack current = plannedGrid[cell];
         if (!current.isEmpty() && !ItemStack.isSameItemSameComponents(current, incoming)) {
@@ -453,6 +693,12 @@ public class CrafterModuleItem extends ProcessingModuleItem
         return remainder;
     }
 
+    /** Moves buffered results into linked output slots and removes only the amount accepted.
+     *
+     * @param moduleInventory Crafter inventory containing the result buffer
+     * @param machineInventory machine inventory receiving output
+     * @param outputSlots linked machine slots configured as outputs
+     */
     private static void pushResultToOutputs(ItemStackHandler moduleInventory, ItemStackHandler machineInventory,
                                             List<Integer> outputSlots) {
         for (int outputSlot : outputSlots) {
@@ -472,11 +718,21 @@ public class CrafterModuleItem extends ProcessingModuleItem
         private final List<Integer> outputSlots;
         private final Map<Integer, ItemStack> plannedContents = new LinkedHashMap<>();
 
+        /** Creates a staged output insertion view without changing the machine inventory.
+         *
+         * @param machineInventory machine inventory to receive remainder items
+         * @param outputSlots candidate destination slots in routing order
+         */
         private OutputInsertionPlan(ItemStackHandler machineInventory, List<Integer> outputSlots) {
             this.machineInventory = machineInventory;
             this.outputSlots = outputSlots;
         }
 
+        /** Stages insertion across valid output slots without committing any staged changes.
+         *
+         * @param stack remainder stack to stage
+         * @return whether the complete stack fits in the staged output slots
+         */
         private boolean insert(ItemStack stack) {
             ItemStack remainder = stack.copy();
             for (int slot : outputSlots) {
@@ -501,6 +757,7 @@ public class CrafterModuleItem extends ProcessingModuleItem
             return false;
         }
 
+        /** Applies all staged slot contents after the recipe transaction is ready to commit. */
         private void commit() {
             plannedContents.forEach(machineInventory::setStackInSlot);
         }

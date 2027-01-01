@@ -48,13 +48,24 @@ public final class ModulePacketHandler {
      */
     @FunctionalInterface
     public interface SettingUpdateFactory {
+        /** Creates the encoded update for the installed module.
+         *
+         * @param moduleStack validated installed module stack
+         * @param registries registry access used to encode the setting value
+         * @return encoded setting update, or {@code null} to reject the request
+         */
         @Nullable SettingUpdate create(ItemStack moduleStack, HolderLookup.Provider registries);
     }
 
-    /** Encoded module setting update prepared by a {@link SettingUpdateFactory}. */
+    /** Encoded module setting update prepared by a {@link SettingUpdateFactory}.
+     *
+     * @param settingId stable ID of the setting to update
+     * @param value encoded value supplied to the setting writer
+     */
     public record SettingUpdate(ResourceLocation settingId, CompoundTag value) {
     }
 
+    /** Prevents construction of this static packet-validation utility. */
     private ModulePacketHandler() {
         // Utility class, no instantiation
     }
@@ -92,7 +103,11 @@ public final class ModulePacketHandler {
         return null;
     }
 
-    /** The matching open machine menu and its current world block entity. */
+    /** The matching open machine menu and its current world block entity.
+     *
+     * @param menu active menu for the target machine
+     * @param blockEntity live block entity backing that menu
+     */
     public record MachineMenuContext(MachineInfoMenu menu, MachineFrameworkBlockEntity blockEntity) {
     }
 
@@ -312,6 +327,14 @@ public final class ModulePacketHandler {
         player.containerMenu.broadcastChanges();
     }
 
+    /** Checks whether the active menu authorizes setting updates for this exact installed module.
+     *
+     * @param player player whose active menu is checked
+     * @param blockPos target machine position
+     * @param slotIndex target module-grid slot
+     * @param moduleItem item currently installed in that slot
+     * @return whether the menu matches the requested machine, slot, and module item
+     */
     private static boolean ownsSettingMenu(Player player, BlockPos blockPos, int slotIndex, Item moduleItem) {
         return player.containerMenu instanceof IModuleSettingMenu menu
                 && menu.matchesModuleSettingTarget(blockPos, slotIndex, moduleItem);

@@ -2,6 +2,7 @@ package com.thextrunner.praeteritum_futurum.datagen;
 
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
+import com.thextrunner.praeteritum_futurum.recipe.AdvancedFrameworkRecipe;
 import com.thextrunner.praeteritum_futurum.recipe.DataCleaningRecipe;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.data.PackOutput;
@@ -23,10 +24,19 @@ import java.util.concurrent.CompletableFuture;
  * their corresponding vanilla block with refined scrap, while tools use salvage scrap.
  */
 public class ModRecipeProvider extends RecipeProvider implements IConditionBuilder {
+    /** Creates the recipe provider with access to registries needed by recipe generation.
+     *
+     * @param output generated-resource output location
+     * @param registries asynchronous registry lookup for recipe conditions and values
+     */
     public ModRecipeProvider(PackOutput output, CompletableFuture<HolderLookup.Provider> registries) {
         super(output, registries);
     }
 
+    /** Emits the mod's shaped, shapeless, and special crafting recipes.
+     *
+     * @param recipeOutput destination for generated recipes
+     */
     @Override
     protected void buildRecipes(@NotNull RecipeOutput recipeOutput) {
         // Anomaly Compass: Resonates with ancient tech signals.
@@ -50,6 +60,17 @@ public class ModRecipeProvider extends RecipeProvider implements IConditionBuild
                 .unlockedBy("has_salvage_scrap", has(ModItems.SALVAGE_SCRAP.get()))
                 .save(recipeOutput);
 
+        // Experience Siphon: diamond focus framed by lapis and refined scrap
+        ShapedRecipeBuilder.shaped(RecipeCategory.TOOLS, ModItems.EXPERIENCE_SIPHON.get())
+                .define('D', Items.DIAMOND)
+                .define('L', Items.LAPIS_LAZULI)
+                .define('R', ModItems.REFINED_SCRAP.get())
+                .pattern("DRD")
+                .pattern("RLR")
+                .pattern("DRD")
+                .unlockedBy("has_diamond", has(Items.DIAMOND))
+                .save(recipeOutput);
+
         // Machine Framework: Strange artifact center, salvage scrap corners, refined scrap sides
         ShapedRecipeBuilder.shaped(RecipeCategory.MISC, ModItems.MACHINE_FRAMEWORK_ITEM.get())
                 .define('A', ModItems.STRANGE_ARTIFACT.get())
@@ -61,6 +82,10 @@ public class ModRecipeProvider extends RecipeProvider implements IConditionBuild
                 .unlockedBy("has_strange_artifact", has(ModItems.STRANGE_ARTIFACT.get()))
                 .save(recipeOutput);
 
+        SpecialRecipeBuilder.special(AdvancedFrameworkRecipe::new)
+                .save(recipeOutput, ResourceLocation.fromNamespaceAndPath(
+                        PraeteritumFuturumMod.MODID, "advanced_framework"));
+
         // Inventory Module: Chest surrounded by salvage scrap (outputs 27)
         ShapedRecipeBuilder.shaped(RecipeCategory.MISC, ModItems.INVENTORY_MODULE.get(), 27)
                 .define('S', ModItems.SALVAGE_SCRAP.get())
@@ -69,6 +94,26 @@ public class ModRecipeProvider extends RecipeProvider implements IConditionBuild
                 .pattern("SCS")
                 .pattern("SSS")
                 .unlockedBy("has_salvage_scrap", has(ModItems.SALVAGE_SCRAP.get()))
+                .save(recipeOutput);
+
+        // Tank Module: Cauldron surrounded by salvage scrap
+        ShapedRecipeBuilder.shaped(RecipeCategory.MISC, ModItems.TANK_MODULE.get())
+                .define('S', ModItems.SALVAGE_SCRAP.get())
+                .define('C', Items.CAULDRON)
+                .pattern("SSS")
+                .pattern("SCS")
+                .pattern("SSS")
+                .unlockedBy("has_salvage_scrap", has(ModItems.SALVAGE_SCRAP.get()))
+                .save(recipeOutput);
+
+        // Catcher Module: Hopper with refined scrap
+        ShapedRecipeBuilder.shaped(RecipeCategory.MISC, ModItems.CATCHER_MODULE.get(),5)
+                .define('R', ModItems.REFINED_SCRAP.get())
+                .define('H', Items.HOPPER)
+                .pattern(" R ")
+                .pattern("RHR")
+                .pattern(" R ")
+                .unlockedBy("has_refined_scrap", has(ModItems.REFINED_SCRAP.get()))
                 .save(recipeOutput);
 
         // IO Module: Hopper with salvage scrap
@@ -239,6 +284,15 @@ public class ModRecipeProvider extends RecipeProvider implements IConditionBuild
                 .pattern("RSR")
                 .pattern(" R ")
                 .unlockedBy("has_refined_scrap", has(ModItems.REFINED_SCRAP.get()))
+                .save(recipeOutput);
+
+        ShapedRecipeBuilder.shaped(RecipeCategory.MISC, ModItems.FISHING_MODULE.get())
+                .define('R', ModItems.REFINED_SCRAP.get())
+                .define('B', Items.BARREL)
+                .pattern(" R ")
+                .pattern("RBR")
+                .pattern(" R ")
+                .unlockedBy("has_barrel", has(Items.BARREL))
                 .save(recipeOutput);
 
         // Jukebox Module: Jukebox and refined scrap

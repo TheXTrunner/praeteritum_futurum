@@ -1,5 +1,7 @@
 # Apiary
 
+![bee.png](images/bee.png)
+
 The Apiary lets nearby bees use a Machine Framework as their home. It stores up to three bees and automatically gathers honey as nectar-bearing bees leave. Its recipe uses one Beehive and four Refined Scrap.
 
 ## Set Up the Apiary
@@ -9,6 +11,8 @@ The Apiary lets nearby bees use a Machine Framework as their home. It stores up 
 3. Keep bees without an existing hive within the Apiary's nearby search area. They will target the machine and enter through an available opening. Bees leave only when their hive behavior allows it, such as during clear daytime conditions.
 4. Install neighboring Inventory Modules and configure the Apiary's links as `INPUT` for harvesting tools and `OUTPUT` for products.
 5. Put glass bottles or shears in an enabled input inventory and make sure an output inventory can accept the resulting product.
+
+![apiary.png](images/apiary.png)
 
 The machine overview's connection marker shows a configured I/O link, while its flow indicators show configured inventory routes. Hover over the Apiary module in the normal machine overview to see its current bee count and honey level; the connection and flow indicators themselves do not show this state.
 

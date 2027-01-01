@@ -7,8 +7,10 @@ import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.api.module.CyclingMode;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleAnalogOutput;
 import com.thextrunner.praeteritum_futurum.api.module.IModulePanelProvider;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleObserverActionEvents;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleRedstoneControl;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleFlowIndicator;
+import com.thextrunner.praeteritum_futurum.api.module.ModuleObserverEvents;
 import com.thextrunner.praeteritum_futurum.api.module.ModulePanel;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleSetting;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
@@ -40,9 +42,11 @@ import net.minecraft.world.entity.animal.Cow;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.animal.Rabbit;
 import net.minecraft.world.entity.animal.Sheep;
+import net.minecraft.world.entity.animal.axolotl.Axolotl;
 import net.minecraft.world.entity.animal.goat.Goat;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
@@ -64,92 +68,144 @@ import java.util.UUID;
  * Attracts nearby common livestock to an enabled output face and feeds them compatible food.
  */
 public class FeederModuleItem extends LogisticsModuleItem
-        implements IModulePanelProvider, IModuleAnalogOutput, IModuleRedstoneControl {
+        implements IModulePanelProvider, IModuleAnalogOutput, IModuleRedstoneControl, IModuleObserverActionEvents {
     private static final String MODES_KEY = "FeederModes";
     private static final String IO_MODES_KEY = "FeederIoModes";
     private static final String SPECIES_MASK_KEY = "FeederSpeciesMask";
     private static final String ATTRACTION_RANGE_KEY = "FeederAttractionRange";
+    /** Setting ID used to synchronize the enabled-species bit mask. */
     public static final ResourceLocation SPECIES_MASK_SETTING_ID =
             ResourceLocation.fromNamespaceAndPath(PraeteritumFuturumMod.MODID, "species_mask");
+    /** Setting ID used to synchronize the per-Feeder attraction radius. */
     public static final ResourceLocation ATTRACTION_RANGE_SETTING_ID =
             ResourceLocation.fromNamespaceAndPath(PraeteritumFuturumMod.MODID, "attraction_range");
+    /** Smallest attraction radius allowed for one Feeder Module. */
     public static final int MIN_ATTRACTION_RANGE = 4;
 
+    /** Supported animal types that can be selected in a Feeder configuration. */
     public enum Species {
+        /** Cow entities. */
         COW("cow", Cow.class, EntityType.COW),
+        /** Pig entities. */
         PIG("pig", Pig.class, EntityType.PIG),
+        /** Sheep entities. */
         SHEEP("sheep", Sheep.class, EntityType.SHEEP),
+        /** Chicken entities. */
         CHICKEN("chicken", Chicken.class, EntityType.CHICKEN),
+        /** Goat entities. */
         GOAT("goat", Goat.class, EntityType.GOAT),
-        RABBIT("rabbit", Rabbit.class, EntityType.RABBIT);
+        /** Rabbit entities. */
+        RABBIT("rabbit", Rabbit.class, EntityType.RABBIT),
+        /** Axolotl entities. */
+        AXOLOTL("axolotl", Axolotl.class, EntityType.AXOLOTL);
 
         private final String id;
         private final Class<? extends Animal> animalClass;
         private final EntityType<? extends Animal> entityType;
 
+        /** Associates a setting ID with the supported animal class and entity type.
+         *
+         * @param id stable species identifier used for localization
+         * @param animalClass animal class matched by this species
+         * @param entityType entity type used to create its configuration preview
+         */
         Species(String id, Class<? extends Animal> animalClass, EntityType<? extends Animal> entityType) {
             this.id = id;
             this.animalClass = animalClass;
             this.entityType = entityType;
         }
 
-        /** @return this species' bit in the per-Feeder selection mask */
+        /** Returns this species' bit in the per-Feeder selection mask.
+         *
+         * @return the species selection bit
+         */
         public int getMask() {
             return 1 << ordinal();
         }
 
-        /** @return the localized display name for this supported animal type */
+        /** Returns the localized display name for this supported animal type.
+         *
+         * @return translated species name
+         */
         public MutableComponent getDisplayName() {
             return Component.translatable("module." + PraeteritumFuturumMod.MODID
                     + ".feeder_module.species." + id);
         }
 
-        /** @return whether the entity is an instance of this species' supported animal class */
+        /** Checks whether an animal is an instance of this species' supported animal class.
+         *
+         * @param animal animal to check
+         * @return whether the animal matches this species
+         */
         public boolean matches(Animal animal) {
             return animalClass.isInstance(animal);
         }
 
-        /** Creates a client-side entity instance used to preview this species in configuration UI. */
+        /** Creates an entity instance used to preview this species in the configuration UI.
+         *
+         * @param level world used to create the preview entity
+         * @return created animal, or {@code null} if the entity type cannot create one
+         */
         public Animal createPreview(Level level) {
             return entityType.create(level);
         }
     }
 
+    /** Bit mask containing every species supported by this module version. */
     public static final int ALL_SPECIES_MASK = (1 << Species.values().length) - 1;
 
     /** Describes whether an adjacent Inventory Module supplies food to the Feeder. */
     public enum InventoryMode implements CyclingMode<InventoryMode> {
+        /** Do not use the adjacent inventory as a food source. */
         DISABLED("D", 0xFF555555),
+        /** Pull compatible food from the adjacent inventory. */
         FOOD("F", 0xFF33CC33);
 
         private final String labelChar;
         private final int color;
 
+        /** Creates an inventory-link mode.
+         *
+         * @param labelChar compact label shown on the module control
+         * @param color ARGB color used for the control
+         */
         InventoryMode(String labelChar, int color) {
             this.labelChar = labelChar;
             this.color = color;
         }
 
-        /** @return the compact label drawn on the adjacent-module control */
+        /** Returns the compact label drawn on the adjacent-module control.
+         *
+         * @return the mode label
+         */
         public String getLabelChar() {
             return labelChar;
         }
 
-        /** @return the ARGB color used to draw this mode */
+        /** Returns the ARGB color used to draw this mode.
+         *
+         * @return mode color
+         */
         public int getColor() {
             return color;
         }
 
-        /** Resolves a stored ordinal, treating invalid values as disabled. */
+        /** Resolves a stored ordinal, treating invalid values as disabled.
+         *
+         * @param id saved mode ordinal
+         * @return the matching mode or {@link #DISABLED}
+         */
         public static InventoryMode fromId(int id) {
             return id >= 0 && id < values().length ? values()[id] : DISABLED;
         }
 
+        /** {@inheritDoc} */
         @Override
         public InventoryMode next() {
             return values()[(ordinal() + 1) % values().length];
         }
 
+        /** {@inheritDoc} */
         @Override
         public InventoryMode previous() {
             return values()[(ordinal() - 1 + values().length) % values().length];
@@ -158,37 +214,56 @@ public class FeederModuleItem extends LogisticsModuleItem
 
     /** Describes whether an adjacent I/O Module contributes feeding faces. */
     public enum IoMode implements CyclingMode<IoMode> {
+        /** Do not use open or output faces from the adjacent I/O Module. */
         DISABLED("D", 0xFF555555),
+        /** Use open or output faces from the adjacent I/O Module as feeding points. */
         ENABLED("E", 0xFF3366CC);
 
         private final String labelChar;
         private final int color;
 
+        /** Creates an I/O-link mode.
+         *
+         * @param labelChar compact label shown on the module control
+         * @param color ARGB color used for the control
+         */
         IoMode(String labelChar, int color) {
             this.labelChar = labelChar;
             this.color = color;
         }
 
-        /** @return the compact label drawn on the adjacent-module control */
+        /** Returns the compact label drawn on the adjacent-module control.
+         *
+         * @return the mode label
+         */
         public String getLabelChar() {
             return labelChar;
         }
 
-        /** @return the ARGB color used to draw this mode */
+        /** Returns the ARGB color used to draw this mode.
+         *
+         * @return mode color
+         */
         public int getColor() {
             return color;
         }
 
-        /** Resolves a stored ordinal, treating invalid values as disabled. */
+        /** Resolves a stored ordinal, treating invalid values as disabled.
+         *
+         * @param id saved mode ordinal
+         * @return the matching mode or {@link #DISABLED}
+         */
         public static IoMode fromId(int id) {
             return id >= 0 && id < values().length ? values()[id] : DISABLED;
         }
 
+        /** {@inheritDoc} */
         @Override
         public IoMode next() {
             return values()[(ordinal() + 1) % values().length];
         }
 
+        /** {@inheritDoc} */
         @Override
         public IoMode previous() {
             return values()[(ordinal() - 1 + values().length) % values().length];
@@ -213,23 +288,45 @@ public class FeederModuleItem extends LogisticsModuleItem
                     && range <= Config.Machine.FEEDER_MAX_ATTRACTION_RANGE.get(),
             (stack, range, context) -> setAttractionRange(stack, range));
 
+    /** Creates the Feeder Module item.
+     *
+     * @param properties item properties supplied by registration
+     */
     public FeederModuleItem(Properties properties) {
         super(properties);
     }
 
+    /** Reports fullness of the linked food-source inventories, not the number of animals nearby.
+     *
+     * @param level world containing the machine
+     * @param pos machine position
+     * @param blockEntity machine containing the module
+     * @param slotIndex installed module slot
+     * @param moduleStack Feeder stack whose FOOD links are read
+     * @return comparator fullness signal, or zero for an invalid machine slot
+     */
     @Override
     public int getComparatorOutputSignal(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity,
                                          int slotIndex, ItemStack moduleStack) {
-        if (blockEntity == null || slotIndex < 0 || slotIndex >= MachineFrameworkBlockEntity.GRID_SIZE) return 0;
+        if (blockEntity == null || slotIndex < 0 || slotIndex >= blockEntity.getGridSize()) return 0;
         return IModuleAnalogOutput.getItemHandlerSignal(blockEntity.getInventoryHandler(),
                 findAdjacentInventorySlots(blockEntity, slotIndex, moduleStack));
     }
 
+    /** Returns the shared inline configuration panel for Feeder settings.
+     *
+     * @return Feeder panel descriptor
+     */
     @Override
     public ModulePanel getModulePanel() {
         return FeederModulePanel.INSTANCE;
     }
 
+    /** Resolves this module's species and attraction-range setting descriptors by ID.
+     *
+     * @param id setting identifier to resolve
+     * @return matching Feeder setting, or the superclass result for an unknown ID
+     */
     @Override
     public ModuleSetting<?> getModuleSetting(ResourceLocation id) {
         if (SPECIES_MASK_SETTING_ID.equals(id)) return speciesMaskSetting;
@@ -238,24 +335,42 @@ public class FeederModuleItem extends LogisticsModuleItem
     }
 
 
+    /** Checks whether the configured redstone mode allows the current input signal.
+     *
+     * @param stack Feeder Module stack
+     * @param blockEntity machine containing the module
+     * @param slotIndex installed module slot
+     * @return whether the current input permits Feeder operation
+     */
     @Override
     public boolean isRedstoneControlIndicatorActive(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
                                                     int slotIndex) {
         return getRedstoneControlMode(stack).allowsSignal(getRedstoneControlSignal(stack, blockEntity, slotIndex));
     }
 
-    /** Reads the enabled-species bit mask; an unconfigured stack has no selected species. */
+    /** Reads the enabled-species bit mask; an unconfigured stack has no selected species.
+     *
+     * @param stack Feeder stack to inspect
+     * @return bit mask containing the selected supported species
+     */
     public int getSpeciesMask(ItemStack stack) {
         CompoundTag tag = getCustomTag(stack, SPECIES_MASK_KEY);
         return tag.contains("Mask") ? tag.getInt("Mask") & ALL_SPECIES_MASK : 0;
     }
 
-    /** @return the validated setting used to synchronize this Feeder's enabled-species mask */
+    /** Returns the validated setting descriptor for the enabled-species mask.
+     *
+     * @return species-mask setting
+     */
     public ModuleSetting<Integer> getSpeciesMaskSetting() {
         return speciesMaskSetting;
     }
 
-    /** Reads the per-Feeder radius and clamps saved values to the current server-configured maximum. */
+    /** Reads the per-Feeder radius and clamps saved values to the current server-configured maximum.
+     *
+     * @param stack Feeder stack to inspect
+     * @return effective attraction radius in blocks
+     */
     public int getAttractionRange(ItemStack stack) {
         int maximumRange = Config.Machine.FEEDER_MAX_ATTRACTION_RANGE.get();
         CompoundTag tag = getCustomTag(stack, ATTRACTION_RANGE_KEY);
@@ -263,7 +378,10 @@ public class FeederModuleItem extends LogisticsModuleItem
         return Math.clamp(configuredRange, MIN_ATTRACTION_RANGE, maximumRange);
     }
 
-    /** @return the validated setting used to synchronize this Feeder's attraction range */
+    /** Returns the validated setting descriptor for the attraction radius.
+     *
+     * @return attraction-range setting
+     */
     public ModuleSetting<Integer> getAttractionRangeSetting() {
         return attractionRangeSetting;
     }
@@ -281,19 +399,33 @@ public class FeederModuleItem extends LogisticsModuleItem
         updateStackSize(stack, hasAnyConfig(stack));
     }
 
-    /** Stores only supported species bits and updates the stack's configured appearance. */
+    /** Stores only supported species bits and updates the stack's configured appearance.
+     *
+     * @param stack Feeder stack whose setting is changed
+     * @param mask requested species bit mask
+     */
     public void setSpeciesMask(ItemStack stack, int mask) {
         int normalizedMask = mask & ALL_SPECIES_MASK;
         modifyCustomData(stack, SPECIES_MASK_KEY, tag -> tag.putInt("Mask", normalizedMask));
         updateStackSize(stack, hasAnyConfig(stack));
     }
 
-    /** @return whether the given species is enabled on this Feeder stack */
+    /** Checks whether a species is selected on this Feeder stack.
+     *
+     * @param stack Feeder stack to inspect
+     * @param species species to check
+     * @return whether the species is enabled
+     */
     public boolean isSpeciesEnabled(ItemStack stack, Species species) {
         return (getSpeciesMask(stack) & species.getMask()) != 0;
     }
 
-    /** Changes one species bit without changing the selections for other species. */
+    /** Changes one species bit without changing the selections for other species.
+     *
+     * @param stack Feeder stack whose setting is changed
+     * @param species species to toggle
+     * @param enabled whether the species should be selected
+     */
     public void setSpeciesEnabled(ItemStack stack, Species species, boolean enabled) {
         int mask = getSpeciesMask(stack);
         setSpeciesMask(stack, enabled ? mask | species.getMask() : mask & ~species.getMask());
@@ -370,13 +502,15 @@ public class FeederModuleItem extends LogisticsModuleItem
                             feedPoint.position().getZ() + 0.5D) <= FEEDING_DISTANCE_SQR)
                     .filter(animal -> animal.isBaby()
                             || countSameSpecies(livestock, animal) < populationLimit)
-                    .filter(animal -> findFoodSlot(animal, inventory, inventorySlots) >= 0)
+                    .filter(animal -> findFoodSlot(blockEntity, slotIndex, animal, inventory, inventorySlots) >= 0)
                     .min(Comparator.comparingDouble(animal -> animal.distanceToSqr(
                             feedPoint.position().getX() + 0.5D,
                             feedPoint.position().getY() + 0.5D,
                             feedPoint.position().getZ() + 0.5D)))
                     .orElse(null);
-            if (readyAnimal != null && feedAnimal(serverLevel, readyAnimal, inventory, inventorySlots)) {
+            if (readyAnimal != null && feedAnimal(serverLevel, readyAnimal, inventory, inventorySlots,
+                    blockEntity, slotIndex)) {
+                ModuleObserverEvents.recordSuccessfulEvent(blockEntity, slotIndex);
                 return;
             }
         }
@@ -387,7 +521,7 @@ public class FeederModuleItem extends LogisticsModuleItem
                 .filter(animal -> animal.isBaby() || animal.canFallInLove())
                 .filter(animal -> animal.isBaby()
                         || countSameSpecies(livestock, animal) < populationLimit)
-                .filter(animal -> findFoodSlot(animal, inventory, inventorySlots) >= 0)
+                .filter(animal -> findFoodSlot(blockEntity, slotIndex, animal, inventory, inventorySlots) >= 0)
                 .filter(animal -> !isAtAnyFeedPoint(animal, feedPoints))
                 .min(Comparator.comparingDouble(animal -> closestFeedPoint(animal, feedPoints)
                         .distanceToSqr(animal.position())))
@@ -410,6 +544,14 @@ public class FeederModuleItem extends LogisticsModuleItem
                 slot.x, slot.y, 0.0f, 0.0f, 16, 16, 16, 16);
     }
 
+    /** Checks the module slot, four directional controls, and close control for overlay hit testing.
+     *
+     * @param mouseX pointer X coordinate
+     * @param mouseY pointer Y coordinate
+     * @param slotX module slot screen X coordinate
+     * @param slotY module slot screen Y coordinate
+     * @return whether the pointer is over an interactive overlay region
+     */
     @Override
     public boolean isInsideOverlay(double mouseX, double mouseY, int slotX, int slotY) {
         return isWithinBounds(mouseX, mouseY, slotX, slotY, 16, 16)
@@ -417,22 +559,43 @@ public class FeederModuleItem extends LogisticsModuleItem
                 || isCloseButton(mouseX, mouseY, slotX, slotY);
     }
 
+    /** Indicates that this module's settings are edited in the machine overview overlay.
+     *
+     * @return always {@code true}
+     */
     @Override
     public boolean opensInlineOverlay() {
         return true;
     }
 
+    /** Lists module families that can provide food or configured feeding faces.
+     *
+     * @return Inventory and I/O module families
+     */
     @Override
     public List<AdjacentModuleType> getAllowedAdjacentModuleTypes() {
         return List.of(AdjacentModuleType.INVENTORY, AdjacentModuleType.IO);
     }
 
+    /** Checks whether either the FOOD inventory mode or I/O feeding-face mode is enabled in a direction.
+     *
+     * @param stack Feeder Module stack
+     * @param direction adjacent grid direction
+     * @return whether the direction has a non-disabled link mode
+     */
     @Override
     public boolean isDirectionConfigured(ItemStack stack, GridDirection direction) {
         return getInventoryMode(stack, direction) != InventoryMode.DISABLED
                 || getIoMode(stack, direction) != IoMode.DISABLED;
     }
 
+    /** Disables both inventory and I/O link modes for the selected direction.
+     *
+     * @param stack Feeder Module stack to update
+     * @param direction adjacent grid direction to clear
+     * @param blockEntity machine containing the module
+     * @param slotIndex installed module slot
+     */
     @Override
     public void resetDirection(ItemStack stack, GridDirection direction,
                                MachineFrameworkBlockEntity blockEntity, int slotIndex) {
@@ -440,12 +603,27 @@ public class FeederModuleItem extends LogisticsModuleItem
         setIoMode(stack, direction, IoMode.DISABLED);
     }
 
+    /** Resets both link modes through {@link #resetDirection}.
+     *
+     * @param stack Feeder Module stack to update
+     * @param direction adjacent grid direction to clear
+     * @param blockEntity machine containing the module
+     * @param slotIndex installed module slot
+     */
     @Override
     public void resetDirectionMode(ItemStack stack, GridDirection direction,
                                    MachineFrameworkBlockEntity blockEntity, int slotIndex) {
         resetDirection(stack, direction, blockEntity, slotIndex);
     }
 
+    /** Cycles the mode for the adjacent module family, with Shift cycling in reverse.
+     *
+     * @param stack Feeder Module stack to update
+     * @param direction adjacent grid direction
+     * @param blockEntity machine containing the module
+     * @param slotIndex installed module slot
+     * @param shiftHeld whether to cycle backward
+     */
     @Override
     public void toggleDirectionMode(ItemStack stack, GridDirection direction,
                                     MachineFrameworkBlockEntity blockEntity, int slotIndex, boolean shiftHeld) {
@@ -459,6 +637,17 @@ public class FeederModuleItem extends LogisticsModuleItem
         }
     }
 
+    /** Validates links, toggles the selected neighboring mode, and sends the change to the server.
+     *
+     * @param mouseX pointer X coordinate
+     * @param mouseY pointer Y coordinate
+     * @param slotX module slot screen X coordinate
+     * @param slotY module slot screen Y coordinate
+     * @param stack Feeder Module stack
+     * @param blockEntity machine containing the module
+     * @param slotIndex installed module slot
+     * @param minecraft client instance used for input and click feedback
+     */
     @Override
     public void handleCustomClick(double mouseX, double mouseY, int slotX, int slotY, ItemStack stack,
                                   MachineFrameworkBlockEntity blockEntity, int slotIndex, Minecraft minecraft) {
@@ -467,7 +656,8 @@ public class FeederModuleItem extends LogisticsModuleItem
         }
 
         validateAndSyncDirectionConfig(stack, blockEntity, slotIndex);
-        GridDirection clickedDirection = getClickedDirection(slotX, slotY, mouseX, mouseY, slotIndex);
+        GridDirection clickedDirection = getClickedDirection(
+                slotX, slotY, mouseX, mouseY, slotIndex, blockEntity.getGridRows());
         if (clickedDirection == null) return;
 
         AdjacentModuleType adjacentType = getAdjacentModuleType(blockEntity, slotIndex, clickedDirection);
@@ -515,6 +705,11 @@ public class FeederModuleItem extends LogisticsModuleItem
         drawCloseButton(graphics, font, slotX, slotY);
     }
 
+    /** Summarizes configured links and the number of selected livestock species.
+     *
+     * @param stack Feeder Module stack to summarize
+     * @return localized overview lines
+     */
     @Override
     public List<Component> getMachineOverviewTooltip(ItemStack stack) {
         List<Component> tooltip = new ArrayList<>(getConfiguredDirectionSummary(stack));
@@ -523,6 +718,17 @@ public class FeederModuleItem extends LogisticsModuleItem
         return tooltip;
     }
 
+    /** Describes the center species control or the link mode under the pointer.
+     *
+     * @param mouseX pointer X coordinate
+     * @param mouseY pointer Y coordinate
+     * @param slotX module slot screen X coordinate
+     * @param slotY module slot screen Y coordinate
+     * @param stack Feeder Module stack
+     * @param blockEntity machine containing the module
+     * @param slotIndex installed module slot
+     * @return tooltip lines for the target under the pointer, or empty when no target applies
+     */
     @Override
     public List<Component> getCustomOverlayTooltip(double mouseX, double mouseY, int slotX, int slotY,
                                                    ItemStack stack, MachineFrameworkBlockEntity blockEntity,
@@ -536,7 +742,8 @@ public class FeederModuleItem extends LogisticsModuleItem
                 stack, blockEntity, slotIndex);
         if (!baseTooltip.isEmpty()) return baseTooltip;
 
-        GridDirection direction = getClickedDirection(slotX, slotY, mouseX, mouseY, slotIndex);
+        GridDirection direction = getClickedDirection(
+                slotX, slotY, mouseX, mouseY, slotIndex, blockEntity.getGridRows());
         if (direction == null) return List.of();
 
         AdjacentModuleType adjacentType = getAdjacentModuleType(blockEntity, slotIndex, direction);
@@ -577,16 +784,24 @@ public class FeederModuleItem extends LogisticsModuleItem
         );
     }
 
+    /** Shows food-inventory links and enabled I/O links that provide feeding faces.
+     *
+     * @param stack Feeder Module stack
+     * @param blockEntity machine containing the module
+     * @param slotIndex installed module slot
+     * @return directional indicators for active adjacent links
+     */
     @Override
     public List<ModuleFlowIndicator> getModuleFlowIndicators(
             ItemStack stack, MachineFrameworkBlockEntity blockEntity, int slotIndex) {
-        if (blockEntity == null || slotIndex < 0 || slotIndex >= MachineFrameworkBlockEntity.GRID_SIZE) {
+        if (blockEntity == null || slotIndex < 0 || slotIndex >= blockEntity.getGridSize()) {
             return List.of();
         }
 
         List<ModuleFlowIndicator> indicators = new ArrayList<>();
-        for (GridDirection direction : GridDirection.getAdjacentDirectionsInSlotOrder(slotIndex)) {
-            int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex);
+        for (GridDirection direction : GridDirection.getAdjacentDirectionsInSlotOrder(
+                slotIndex, blockEntity.getGridRows())) {
+            int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex, blockEntity.getGridRows());
             if (adjacentSlot < 0) continue;
             ItemStack adjacentStack = blockEntity.getModuleHandler().getStackInSlot(adjacentSlot);
             if (adjacentStack.is(ModItems.INVENTORY_MODULE.get())
@@ -602,7 +817,12 @@ public class FeederModuleItem extends LogisticsModuleItem
         return indicators;
     }
 
-    /** Returns the adjacent inventory mode, treating missing or invalid values as disabled. */
+    /** Returns the adjacent inventory mode, treating missing or invalid values as disabled.
+     *
+     * @param stack Feeder stack to inspect
+     * @param direction adjacent grid direction
+     * @return configured food-source mode
+     */
     public InventoryMode getInventoryMode(ItemStack stack, GridDirection direction) {
         CompoundTag modes = getCustomTag(stack, MODES_KEY);
         return modes.contains(direction.nbtKey())
@@ -610,13 +830,23 @@ public class FeederModuleItem extends LogisticsModuleItem
                 : InventoryMode.DISABLED;
     }
 
-    /** Stores whether the adjacent Inventory Module is an enabled food source. */
+    /** Stores whether the adjacent Inventory Module is an enabled food source.
+     *
+     * @param stack Feeder stack to update
+     * @param direction adjacent grid direction
+     * @param mode food-source mode to save
+     */
     public void setInventoryMode(ItemStack stack, GridDirection direction, InventoryMode mode) {
         modifyCustomData(stack, MODES_KEY, tag -> tag.putInt(direction.nbtKey(), mode.ordinal()));
         updateStackSize(stack, hasAnyConfig(stack));
     }
 
-    /** Returns the adjacent I/O-link mode, treating missing or invalid values as disabled. */
+    /** Returns the adjacent I/O-link mode, treating missing or invalid values as disabled.
+     *
+     * @param stack Feeder stack to inspect
+     * @param direction adjacent grid direction
+     * @return configured I/O-link mode
+     */
     public IoMode getIoMode(ItemStack stack, GridDirection direction) {
         CompoundTag modes = getCustomTag(stack, IO_MODES_KEY);
         return modes.contains(direction.nbtKey())
@@ -624,13 +854,22 @@ public class FeederModuleItem extends LogisticsModuleItem
                 : IoMode.DISABLED;
     }
 
-    /** Stores whether the adjacent I/O Module contributes its open or output faces as feed points. */
+    /** Stores whether the adjacent I/O Module contributes its open or output faces as feed points.
+     *
+     * @param stack Feeder stack to update
+     * @param direction adjacent grid direction
+     * @param mode I/O-link mode to save
+     */
     public void setIoMode(ItemStack stack, GridDirection direction, IoMode mode) {
         modifyCustomData(stack, IO_MODES_KEY, tag -> tag.putInt(direction.nbtKey(), mode.ordinal()));
         updateStackSize(stack, hasAnyConfig(stack));
     }
 
-    /** @return whether the stack stores any species, range, food-source, or I/O-link setting */
+    /** Checks whether the stack stores any species, range, food-source, or I/O-link setting.
+     *
+     * @param stack Feeder stack to inspect
+     * @return whether any non-default setting is stored
+     */
     private boolean hasAnyConfig(ItemStack stack) {
         if (getSpeciesMask(stack) != 0
                 || getCustomTag(stack, ATTRACTION_RANGE_KEY).contains("Range")) return true;
@@ -666,8 +905,9 @@ public class FeederModuleItem extends LogisticsModuleItem
     private List<Integer> findAdjacentInventorySlots(MachineFrameworkBlockEntity blockEntity, int slotIndex,
                                                       ItemStack stack) {
         List<Integer> inventorySlots = new ArrayList<>();
-        for (GridDirection direction : GridDirection.getAdjacentDirectionsInSlotOrder(slotIndex)) {
-            int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex);
+        for (GridDirection direction : GridDirection.getAdjacentDirectionsInSlotOrder(
+                slotIndex, blockEntity.getGridRows())) {
+            int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex, blockEntity.getGridRows());
             if (adjacentSlot >= 0 && getInventoryMode(stack, direction) == InventoryMode.FOOD
                     && blockEntity.getModuleHandler().getStackInSlot(adjacentSlot).is(ModItems.INVENTORY_MODULE.get())) {
                 inventorySlots.add(adjacentSlot);
@@ -688,7 +928,7 @@ public class FeederModuleItem extends LogisticsModuleItem
         ItemStackHandler moduleHandler = blockEntity.getModuleHandler();
         for (GridDirection direction : GridDirection.VALUES) {
             if (getIoMode(stack, direction) != IoMode.ENABLED) continue;
-            int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex);
+            int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex, blockEntity.getGridRows());
             if (adjacentSlot < 0) continue;
             ItemStack ioStack = moduleHandler.getStackInSlot(adjacentSlot);
             if (!(ioStack.getItem() instanceof IoModuleItem ioModule)) continue;
@@ -713,23 +953,33 @@ public class FeederModuleItem extends LogisticsModuleItem
      * Baby growth receives an explicit particle effect to provide feedback for the automated interaction.
      */
     private boolean feedAnimal(ServerLevel level, Animal animal, ItemStackHandler inventory,
-                               List<Integer> inventorySlots) {
+                               List<Integer> inventorySlots, MachineFrameworkBlockEntity blockEntity,
+                               int feederSlot) {
         if (!animal.isAlive() || (!animal.isBaby() && (!animal.canFallInLove() || animal.isInLove()))) {
             return false;
         }
 
-        int foodSlot = findFoodSlot(animal, inventory, inventorySlots);
+        int foodSlot = findFoodSlot(blockEntity, feederSlot, animal, inventory, inventorySlots);
         if (foodSlot < 0) return false;
 
         ItemStack storedFood = inventory.getStackInSlot(foodSlot);
+        ItemStack requiredRemainder = animal instanceof Axolotl && storedFood.is(Items.TROPICAL_FISH_BUCKET)
+                ? new ItemStack(Items.WATER_BUCKET) : ItemStack.EMPTY;
+        int remainderSlot = requiredRemainder.isEmpty() ? -1
+                : findRemainderSlot(blockEntity, feederSlot, foodSlot, storedFood,
+                requiredRemainder, inventory, inventorySlots);
+        if (!requiredRemainder.isEmpty() && remainderSlot < 0) return false;
+
         var fakePlayer = FakePlayerFactory.get(level, FAKE_PLAYER_PROFILE);
         InteractionHand hand = InteractionHand.MAIN_HAND;
         fakePlayer.setItemInHand(hand, storedFood.copyWithCount(1));
         boolean wasBaby = animal.isBaby();
         int ageBeforeFeeding = animal.getAge();
         boolean wasInLove = animal.isInLove();
+        ItemStack interactionRemainder;
         try {
             var result = animal.mobInteract(fakePlayer, hand);
+            interactionRemainder = fakePlayer.getItemInHand(hand).copy();
             boolean interactionSucceeded = wasBaby
                     ? animal.getAge() > ageBeforeFeeding
                     : !wasInLove && animal.isInLove();
@@ -740,6 +990,14 @@ public class FeederModuleItem extends LogisticsModuleItem
 
         storedFood.shrink(1);
         inventory.setStackInSlot(foodSlot, storedFood);
+        if (!requiredRemainder.isEmpty()) {
+            ItemStack remainder = interactionRemainder.isEmpty() ? requiredRemainder : interactionRemainder;
+            ItemStack uninserted = inventory.insertItem(remainderSlot, remainder.copy(), false);
+            if (!uninserted.isEmpty()) {
+                level.addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(level,
+                        animal.getX(), animal.getY(), animal.getZ(), uninserted));
+            }
+        }
         if (wasBaby) {
             level.sendParticles(ParticleTypes.HAPPY_VILLAGER,
                     animal.getX(), animal.getY() + animal.getBbHeight() * 0.65D, animal.getZ(),
@@ -749,10 +1007,41 @@ public class FeederModuleItem extends LogisticsModuleItem
     }
 
     /** @return the first linked inventory slot containing food accepted by this animal, or {@code -1} */
-    private int findFoodSlot(Animal animal, ItemStackHandler inventory, List<Integer> inventorySlots) {
+    private int findFoodSlot(MachineFrameworkBlockEntity blockEntity, int feederSlot, Animal animal,
+                             ItemStackHandler inventory, List<Integer> inventorySlots) {
         for (int slot : inventorySlots) {
             ItemStack food = inventory.getStackInSlot(slot);
-            if (!food.isEmpty() && animal.isFood(food)) return slot;
+            if (!food.isEmpty() && animal.isFood(food)
+                    && !FilterModuleItem.isItemBlockedByFilters(blockEntity, food, feederSlot, slot)) return slot;
+        }
+        return -1;
+    }
+
+    /** Finds one linked slot that can accept the complete required remainder without bypassing filters.
+     *
+     * <p>The consumed input slot may be reused when its last item is the input and it accepts the remainder;
+     * otherwise insertion is simulated in another linked slot.
+     *
+     * @param blockEntity machine containing the Feeder and linked inventories
+     * @param feederSlot Feeder module slot used for filter checks
+     * @param inputSlot inventory slot supplying the food
+     * @param input current input stack
+     * @param remainder complete item remainder that must be preserved
+     * @param inventory machine inventory handler
+     * @param inventorySlots linked inventory slots eligible for remainder storage
+     * @return a linked slot that can hold the full remainder, or {@code -1} when none can
+     */
+    private int findRemainderSlot(MachineFrameworkBlockEntity blockEntity, int feederSlot, int inputSlot,
+                                  ItemStack input, ItemStack remainder, ItemStackHandler inventory,
+                                  List<Integer> inventorySlots) {
+        for (int slot : inventorySlots) {
+            if (FilterModuleItem.isItemBlockedByFilters(blockEntity, remainder, feederSlot, slot)) continue;
+            if (slot == inputSlot && input.getCount() == 1) {
+                int slotCapacity = Math.min(inventory.getSlotLimit(slot), remainder.getMaxStackSize());
+                if (inventory.isItemValid(slot, remainder) && slotCapacity >= remainder.getCount()) return slot;
+            } else if (inventory.insertItem(slot, remainder.copy(), true).isEmpty()) {
+                return slot;
+            }
         }
         return -1;
     }
@@ -834,6 +1123,11 @@ public class FeederModuleItem extends LogisticsModuleItem
     }
 
     private record FeedPoint(BlockPos position) {
+        /** Measures squared distance to the center of this feeding-face block.
+         *
+         * @param location world-space position to measure
+         * @return squared Euclidean distance to the block center
+         */
         private double distanceToSqr(net.minecraft.world.phys.Vec3 location) {
             return location.distanceToSqr(position.getX() + 0.5D, position.getY() + 0.5D,
                     position.getZ() + 0.5D);

@@ -20,7 +20,7 @@ The mod also adds exploration content. Use an **Anomaly Compass** to find **Ruin
 
 ## Machine Framework Basics
 
-- **27-slot grid:** Combine modules to build an automation setup that fits your needs.
+- **Machine grids:** The base Machine Framework has 27 module positions; the Advanced Framework has 54 positions displayed together in one 6×9 grid. See [[Advanced-Framework]] for its layout and recipe.
 - **Blueprints:** Copy a machine's configuration. In Survival, pasting consumes the required clean modules and Redstone Module components; in Creative, it is free.
 - **Public and private access:** Visitors can still use a private machine's storage and processing slots, but only the owner or a server operator can change its configuration. This feature is still in development and is not full world protection; see [[Modules]] for details.
 - **Data Cleaning recipe:** Clear saved data from a module or Blueprint. Components stored in a Redstone Module return to your inventory, and any overflow drops nearby.

@@ -33,13 +33,21 @@ import java.util.Map;
  * {@code blockmanipulator} package.
  */
 public class BlockManipulatorModuleItem extends LogisticsModuleItem
-        implements IModuleAnalogOutput, IModuleRedstoneControl {
+        implements IModuleAnalogOutput, IModuleRedstoneControl, IModuleObserverActionEvents {
 
+    /** Returns configured direction modes for the machine overview. */
     @Override
     public List<Component> getMachineOverviewTooltip(ItemStack stack) {
         return getConfiguredDirectionSummary(stack);
     }
 
+    /** Reports whether the current redstone policy is satisfied for the displayed indicator.
+     *
+     * @param stack installed Block Manipulator module stack
+     * @param blockEntity machine containing the module
+     * @param slotIndex module-grid slot containing this module
+     * @return whether the current signal satisfies the configured policy
+     */
     @Override
     public boolean isRedstoneControlIndicatorActive(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
                                                     int slotIndex) {
@@ -67,49 +75,77 @@ public class BlockManipulatorModuleItem extends LogisticsModuleItem
         private final String labelChar;
         private final int color;
 
+        /** Creates a placement or breaking mode with its button label and color. */
         ManipulatorMode(String labelChar, int color) {
             this.labelChar = labelChar;
             this.color = color;
         }
 
-        /** Returns the one-character label rendered on the direction button. */
+        /** Returns the compact label displayed on the mode button.
+         *
+         * @return localized display label
+         */
         public String getLabelChar() {
             return labelChar;
         }
 
-        /** Returns the ARGB color used to render this mode. */
+        /** Returns the ARGB color used for the mode button.
+         *
+         * @return button color
+         */
         public int getColor() {
             return color;
         }
 
-        /** Returns the next mode in the forward cycle. */
+        /** Returns the next mode in the cycling order.
+         *
+         * @return next manipulator mode
+         */
         public ManipulatorMode next() {
             return values()[(ordinal() + 1) % values().length];
         }
 
-        /** Returns the previous mode in the reverse cycle. */
+        /** Returns the previous mode in the cycling order.
+         *
+         * @return previous manipulator mode
+         */
         public ManipulatorMode previous() {
             return values()[(ordinal() - 1 + values().length) % values().length];
         }
     }
 
+    /** Creates the Block Manipulator Module item.
+     *
+     * @param properties item properties supplied during registration
+     */
     public BlockManipulatorModuleItem(Properties properties) {
         super(properties);
     }
 
+    /** Opens the inline overlay used to configure placement and breaking links. */
     @Override
     public boolean opensInlineOverlay() {
         return true;
     }
 
+    /** Computes comparator output from items in linked Inventory Modules.
+     *
+     * @param level world containing the machine
+     * @param pos machine position
+     * @param blockEntity machine containing the module, or {@code null}
+     * @param slotIndex module-grid slot containing this module
+     * @param moduleStack installed module stack with direction configuration
+     * @return signal strength from zero to fifteen
+     */
     @Override
     public int getComparatorOutputSignal(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity,
                                          int slotIndex, ItemStack moduleStack) {
-        if (blockEntity == null || slotIndex < 0 || slotIndex >= MachineFrameworkBlockEntity.GRID_SIZE) return 0;
+        if (blockEntity == null || slotIndex < 0 || slotIndex >= blockEntity.getGridSize()) return 0;
         List<Integer> linkedInventorySlots = new ArrayList<>();
         Map<Direction, ManipulatorMode> modes = getManipulatorModes(moduleStack, getModuleConfigKey());
-        for (GridDirection direction : GridDirection.getAdjacentDirectionsInSlotOrder(slotIndex)) {
-            int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex);
+        for (GridDirection direction : GridDirection.getAdjacentDirectionsInSlotOrder(
+                slotIndex, blockEntity.getGridRows())) {
+            int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex, blockEntity.getGridRows());
             ManipulatorMode mode = modes.get(toWorldDirection(direction));
             if (adjacentSlot >= 0 && mode != ManipulatorMode.DISABLED
                     && blockEntity.hasInventoryModule(adjacentSlot)) {
@@ -230,9 +266,10 @@ public class BlockManipulatorModuleItem extends LogisticsModuleItem
         stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
     }
 
-    /**
-     * Returns whether the player has explicitly selected an adjacent IO Module.
-     * Older module stacks without this marker retain the first-adjacent-IO fallback.
+    /** Returns whether the stack explicitly stores an adjacent I/O Module selection.
+     *
+     * @param stack Block Manipulator stack to inspect
+     * @return whether selection was explicitly configured, disabling legacy first-adjacent fallback
      */
     public boolean hasExplicitIoModuleSelection(ItemStack stack) {
         CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
@@ -244,6 +281,10 @@ public class BlockManipulatorModuleItem extends LogisticsModuleItem
                 && tag.getCompound(getModuleConfigKey()).getBoolean(IO_SELECTION_CONFIGURED_KEY);
     }
 
+    /** Persists the marker that makes I/O Module selection explicit, including when none is selected.
+     *
+     * @param stack Block Manipulator stack whose configuration is updated
+     */
     private void setExplicitIoModuleSelection(ItemStack stack) {
         CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
         CompoundTag tag = customData != null ? customData.copyTag() : new CompoundTag();
@@ -276,10 +317,17 @@ public class BlockManipulatorModuleItem extends LogisticsModuleItem
                 != ManipulatorMode.DISABLED;
     }
 
+    /** Describes item movement and the selected adjacent I/O Module for the grid overlay.
+     *
+     * @param stack installed Block Manipulator module stack
+     * @param blockEntity machine containing the module
+     * @param slotIndex module-grid slot containing this module
+     * @return configured flow and effect-link indicators
+     */
     @Override
     public List<ModuleFlowIndicator> getModuleFlowIndicators(
             ItemStack stack, MachineFrameworkBlockEntity blockEntity, int slotIndex) {
-        if (slotIndex < 0 || slotIndex >= MachineFrameworkBlockEntity.GRID_SIZE) {
+        if (blockEntity == null || slotIndex < 0 || slotIndex >= blockEntity.getGridSize()) {
             return List.of();
         }
 
@@ -288,7 +336,7 @@ public class BlockManipulatorModuleItem extends LogisticsModuleItem
         int fallbackIoSlot = -1;
         if (!hasExplicitIoSelection) {
             for (GridDirection direction : GridDirection.VALUES) {
-                int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex);
+                int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex, blockEntity.getGridRows());
                 if (adjacentSlot >= 0
                         && blockEntity.getModuleHandler().getStackInSlot(adjacentSlot).is(ModItems.IO_MODULE.get())) {
                     fallbackIoSlot = adjacentSlot;
@@ -299,7 +347,7 @@ public class BlockManipulatorModuleItem extends LogisticsModuleItem
 
         List<ModuleFlowIndicator> indicators = new ArrayList<>();
         for (GridDirection direction : GridDirection.VALUES) {
-            int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex);
+            int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex, blockEntity.getGridRows());
             if (adjacentSlot < 0) {
                 continue;
             }
@@ -394,7 +442,18 @@ public class BlockManipulatorModuleItem extends LogisticsModuleItem
         };
     }
 
-    /** Cycles the selected IO or adjacent Inventory mode and synchronizes the choice to the server. */
+    /** Validates and applies a direction-button click, cycling the selected IO or Inventory mode and
+     * synchronizing the choice to the server.
+     *
+     * @param mouseX cursor x-coordinate
+     * @param mouseY cursor y-coordinate
+     * @param slotX left edge of the module slot
+     * @param slotY top edge of the module slot
+     * @param stack installed module stack
+     * @param blockEntity machine containing the module
+     * @param slotIndex module-grid slot containing this module
+     * @param minecraft active client instance
+     */
     @Override
     public void handleCustomClick(double mouseX, double mouseY, int slotX, int slotY, ItemStack stack,
                                   MachineFrameworkBlockEntity blockEntity, int slotIndex,
@@ -404,7 +463,8 @@ public class BlockManipulatorModuleItem extends LogisticsModuleItem
             return;
         }
 
-        GridDirection clickedDir = getClickedDirection(slotX, slotY, mouseX, mouseY, slotIndex);
+        GridDirection clickedDir = getClickedDirection(
+                slotX, slotY, mouseX, mouseY, slotIndex, blockEntity.getGridRows());
         if (clickedDir == null) {
             return;
         }
@@ -472,7 +532,8 @@ public class BlockManipulatorModuleItem extends LogisticsModuleItem
     public List<Component> getCustomOverlayTooltip(double mouseX, double mouseY, int slotX, int slotY,
                                                    ItemStack stack, MachineFrameworkBlockEntity blockEntity,
                                                    int slotIndex) {
-        GridDirection direction = getClickedDirection(slotX, slotY, mouseX, mouseY, slotIndex);
+        GridDirection direction = getClickedDirection(
+                slotX, slotY, mouseX, mouseY, slotIndex, blockEntity.getGridRows());
         if (direction == null) {
             return super.getCustomOverlayTooltip(mouseX, mouseY, slotX, slotY, stack, blockEntity, slotIndex);
         }
@@ -520,6 +581,15 @@ public class BlockManipulatorModuleItem extends LogisticsModuleItem
         );
     }
 
+    /** Draws one labeled mode button in the Block Manipulator overlay.
+     *
+     * @param graphics GUI graphics context
+     * @param font font used for the button label
+     * @param x button center x-coordinate
+     * @param y button center y-coordinate
+     * @param color button fill color
+     * @param label compact mode label
+     */
     private void drawManipulatorButton(GuiGraphics graphics, net.minecraft.client.gui.Font font,
                                        int x, int y, int color, String label) {
         graphics.fill(x - 8, y - 8, x + 8, y + 8, 0xFF888888);

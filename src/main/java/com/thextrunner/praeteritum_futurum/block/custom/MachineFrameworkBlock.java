@@ -1,10 +1,10 @@
 package com.thextrunner.praeteritum_futurum.block.custom;
 
 import com.mojang.serialization.MapCodec;
+import com.thextrunner.praeteritum_futurum.block.MachineGridLayout;
 import com.thextrunner.praeteritum_futurum.block.entity.ModBlockEntities;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
-import com.thextrunner.praeteritum_futurum.item.custom.RedstoneModuleItem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -59,22 +59,52 @@ public class MachineFrameworkBlock extends BaseEntityBlock {
     /** Horizontal facing direction — determines which way the machine's front faces. */
     public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
 
+    private final MachineGridLayout gridLayout;
+
     /**
      * Constructs the Machine Framework block with the given properties.
      * Sets the default facing to NORTH.
+     *
+     * @param properties block properties supplied during registration
      */
     public MachineFrameworkBlock(Properties properties) {
+        this(properties, MachineGridLayout.MACHINE_FRAMEWORK);
+    }
+
+    /** Constructs a machine block using the supplied module-grid layout.
+     *
+     * @param properties block properties supplied during registration
+     * @param gridLayout module-grid layout used by block entities created for this block
+     */
+    protected MachineFrameworkBlock(Properties properties, MachineGridLayout gridLayout) {
         super(properties);
+        this.gridLayout = gridLayout;
         // Default facing is NORTH when unplaced
         this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH));
     }
 
+    /** Returns the module-grid layout configured for this block tier.
+     *
+     * @return configured machine-grid layout
+     */
+    public MachineGridLayout getGridLayout() {
+        return gridLayout;
+    }
+
+    /** Returns the codec used to deserialize this machine block type.
+     *
+     * @return machine block codec
+     */
     @Override
     @NotNull
     public MapCodec<? extends BaseEntityBlock> codec() {
         return CODEC;
     }
 
+    /** Adds the horizontal facing property to the machine block state.
+     *
+     * @param builder state-definition builder receiving the property
+     */
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(FACING);
@@ -83,6 +113,9 @@ public class MachineFrameworkBlock extends BaseEntityBlock {
     /**
      * Determines the block state when the player places the block.
      * Sets the facing direction away from the player, similar to a furnace or chest.
+     *
+     * @param context placement context containing the player and target orientation
+     * @return default machine state facing away from the placer
      */
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
@@ -93,6 +126,12 @@ public class MachineFrameworkBlock extends BaseEntityBlock {
     /**
      * Called when the block is placed by a player.
      * Records the placing player's UUID for access control and name for display.
+     *
+     * @param level world receiving the placed block
+     * @param pos position where the block was placed
+     * @param state placed machine block state
+     * @param placer entity that placed the block, when available
+     * @param stack item stack used to place the block
      */
     @Override
     public void setPlacedBy(@NotNull Level level, @NotNull BlockPos pos, @NotNull BlockState state, @Nullable net.minecraft.world.entity.LivingEntity placer, @NotNull ItemStack stack) {
@@ -108,12 +147,24 @@ public class MachineFrameworkBlock extends BaseEntityBlock {
         }
     }
 
+    /** Applies a quarter-turn rotation to the machine's horizontal facing.
+     *
+     * @param state state being rotated
+     * @param rotation requested block rotation
+     * @return state with its facing rotated
+     */
     @Override
     @SuppressWarnings("deprecation")
     protected @NotNull BlockState rotate(BlockState state, Rotation rotation) {
         return state.setValue(FACING, rotation.rotate(state.getValue(FACING)));
     }
 
+    /** Applies the mirror's equivalent rotation to the machine's horizontal facing.
+     *
+     * @param state state being mirrored
+     * @param mirror requested block mirror
+     * @return state with its facing mirrored
+     */
     @Override
     @SuppressWarnings("deprecation")
     protected @NotNull BlockState mirror(BlockState state, Mirror mirror) {
@@ -122,6 +173,11 @@ public class MachineFrameworkBlock extends BaseEntityBlock {
         return state.rotate(mirror.getRotation(state.getValue(FACING)));
     }
 
+    /** Uses the standard block model for this machine block.
+     *
+     * @param state state whose render shape is requested
+     * @return model render shape
+     */
     @Override
     protected @NotNull RenderShape getRenderShape(@NotNull BlockState state) {
         return RenderShape.MODEL;
@@ -130,6 +186,10 @@ public class MachineFrameworkBlock extends BaseEntityBlock {
     /**
      * Creates a new MachineFrameworkBlockEntity for this block.
      * Called by Minecraft when the block is first placed.
+     *
+     * @param pos position of the new block entity
+     * @param state state of the block at that position
+     * @return block entity shared by both machine tiers
      */
     @Nullable
     @Override
@@ -137,11 +197,24 @@ public class MachineFrameworkBlock extends BaseEntityBlock {
         return new MachineFrameworkBlockEntity(pos, state);
     }
 
+    /** Returns whether the machine exposes redstone power from its installed modules.
+     *
+     * @param state current machine block state
+     * @return always {@code true} so the block participates in signal queries
+     */
     @Override
     public boolean isSignalSource(@NotNull BlockState state) {
         return true;
     }
 
+    /** Reads the weak redstone output configured for the queried world direction.
+     *
+     * @param state current machine block state
+     * @param level world containing the machine
+     * @param pos machine block position
+     * @param direction side queried for power
+     * @return configured machine output strength from zero to fifteen
+     */
     @Override
     public int getSignal(@NotNull BlockState state, @NotNull BlockGetter level,
                          @NotNull BlockPos pos, @NotNull Direction direction) {
@@ -151,13 +224,22 @@ public class MachineFrameworkBlock extends BaseEntityBlock {
         return 0;
     }
 
+    /** Notifies installed redstone modules when an adjacent block changes.
+     *
+     * @param state current machine block state
+     * @param level world containing the machine
+     * @param pos machine block position
+     * @param neighborBlock changed neighboring block
+     * @param neighborPos position of the changed neighboring block
+     * @param movedByPiston whether the neighbor change was caused by a piston
+     */
     @Override
     public void neighborChanged(@NotNull BlockState state, @NotNull Level level, @NotNull BlockPos pos,
                                 @NotNull Block neighborBlock, @NotNull BlockPos neighborPos,
                                 boolean movedByPiston) {
         super.neighborChanged(state, level, pos, neighborBlock, neighborPos, movedByPiston);
         if (!level.isClientSide() && level.getBlockEntity(pos) instanceof MachineFrameworkBlockEntity machine) {
-            RedstoneModuleItem.recomputeMachineCircuits(level, pos, machine);
+            machine.notifyModuleRedstoneNeighborChanged(level, pos);
         }
     }
 
@@ -170,6 +252,15 @@ public class MachineFrameworkBlock extends BaseEntityBlock {
      *   <li>Yool: opens the machine config screen (for admin/owner access)</li>
      *   <li>Other: falls through to open the info screen</li>
      * </ul>
+     *
+     * @param stack item held by the player
+     * @param state current machine block state
+     * @param level world containing the machine
+     * @param pos machine block position
+     * @param player player interacting with the machine
+     * @param hand hand used for the interaction
+     * @param hitResult location and face of the block hit
+     * @return result indicating whether default block interaction should be skipped or handled
      */
     @Override
     protected @NotNull ItemInteractionResult useItemOn(@NotNull ItemStack stack, @NotNull BlockState state, @NotNull Level level, @NotNull BlockPos pos, @NotNull Player player, @NotNull InteractionHand hand, @NotNull BlockHitResult hitResult) {
@@ -192,11 +283,19 @@ public class MachineFrameworkBlock extends BaseEntityBlock {
             BlockEntity blockEntity = level.getBlockEntity(pos);
             if (blockEntity instanceof MachineFrameworkBlockEntity frameworkEntity) {
                 serverPlayer.openMenu(new MenuProvider() {
+                    /** Returns the parent machine's translated display name. */
                     @Override
                     public net.minecraft.network.chat.@NotNull Component getDisplayName() {
                         return frameworkEntity.getDisplayName();
                     }
 
+                    /** Creates the read-only information menu for this machine.
+                     *
+                     * @param containerId menu synchronization ID
+                     * @param playerInventory inventory belonging to the viewer
+                     * @param player player opening the menu
+                     * @return machine information menu
+                     */
                     @Override
                     public AbstractContainerMenu createMenu(int containerId, @NotNull Inventory playerInventory, @NotNull Player player) {
                         return frameworkEntity.createInfoMenu(containerId, playerInventory, player);
@@ -211,6 +310,13 @@ public class MachineFrameworkBlock extends BaseEntityBlock {
     /**
      * Handles right-clicking the block without holding any item.
      * Opens the machine info screen showing the current state and modules.
+     *
+     * @param state current machine block state
+     * @param level world containing the machine
+     * @param pos machine block position
+     * @param player player interacting with the machine
+     * @param hitResult location and face of the block hit
+     * @return interaction result for the block use
      */
     @Override
     protected @NotNull InteractionResult useWithoutItem(@NotNull BlockState state, Level level, @NotNull BlockPos pos, @NotNull Player player, @NotNull BlockHitResult hitResult) {
@@ -218,11 +324,19 @@ public class MachineFrameworkBlock extends BaseEntityBlock {
             BlockEntity blockEntity = level.getBlockEntity(pos);
             if (blockEntity instanceof MachineFrameworkBlockEntity frameworkEntity) {
                 serverPlayer.openMenu(new MenuProvider() {
+                    /** Returns the parent machine's translated display name. */
                     @Override
                     public @NotNull Component getDisplayName() {
                         return frameworkEntity.getDisplayName();
                     }
 
+                    /** Creates the read-only information menu for this machine.
+                     *
+                     * @param containerId menu synchronization ID
+                     * @param playerInventory inventory belonging to the viewer
+                     * @param player player opening the menu
+                     * @return machine information menu
+                     */
                     @Override
                     public AbstractContainerMenu createMenu(int containerId, @NotNull Inventory playerInventory, @NotNull Player player) {
                         return frameworkEntity.createInfoMenu(containerId, playerInventory, player);
@@ -238,6 +352,12 @@ public class MachineFrameworkBlock extends BaseEntityBlock {
      * Called when the block is broken or replaced.
      * Drops all items in the machine's inventory and module slots as entity drops.
      * Skips dropping when moved by a piston (vanilla handles that case).
+     *
+     * @param state previous machine block state
+     * @param level world containing the machine
+     * @param pos machine block position
+     * @param newState replacement block state
+     * @param movedByPiston whether the block was moved by a piston
      */
     @Override
     public void onRemove(BlockState state, @NotNull Level level, @NotNull BlockPos pos, BlockState newState, boolean movedByPiston) {
@@ -251,7 +371,7 @@ public class MachineFrameworkBlock extends BaseEntityBlock {
 
                     if (!frameworkEntity.areContentsStoredInItem()) {
                         if (level instanceof ServerLevel serverLevel) {
-                            frameworkEntity.releaseStoredApiaryBeesBeforeRemoval(serverLevel);
+                            frameworkEntity.runModuleRemovalHooks(serverLevel);
                         }
 
                         net.neoforged.neoforge.items.IItemHandler inventoryHandler = frameworkEntity.getInventoryHandler();
@@ -272,7 +392,14 @@ public class MachineFrameworkBlock extends BaseEntityBlock {
         super.onRemove(state, level, pos, newState, movedByPiston);
     }
 
-    /** Returns the server processing ticker or client ambient-sound ticker for this block entity. */
+    /** Selects the client ambient-sound ticker or server processing ticker for this machine tier.
+     *
+     * @param level world containing the block entity
+     * @param state current machine block state
+     * @param blockEntityType type expected by the ticker helper
+     * @param <T> block entity type accepted by the ticker helper
+     * @return the matching client or server ticker, or {@code null} when the block entity type does not match
+     */
     @Nullable
     @Override
     public <T extends BlockEntity> net.minecraft.world.level.block.entity.BlockEntityTicker<T> getTicker(
@@ -294,9 +421,18 @@ public class MachineFrameworkBlock extends BaseEntityBlock {
         );
     }
 
+    /** Dispatches a scheduled server tick to installed machine redstone modules.
+     *
+     * @param state current machine block state
+     * @param level server world containing the machine
+     * @param pos machine block position
+     * @param random world random source supplied by the block ticker
+     */
     @Override
     public void tick(@NotNull BlockState state, @NotNull ServerLevel level, @NotNull BlockPos pos,
                      @NotNull RandomSource random) {
-        RedstoneModuleItem.tickScheduledMachineCircuits(level, pos);
+        if (level.getBlockEntity(pos) instanceof MachineFrameworkBlockEntity machine) {
+            machine.tickScheduledModuleRedstoneCircuits(level, pos);
+        }
     }
 }

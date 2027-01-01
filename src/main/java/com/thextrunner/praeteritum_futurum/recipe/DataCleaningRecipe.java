@@ -43,6 +43,8 @@ public class DataCleaningRecipe extends CustomRecipe {
      * Crafting remainders provide only one stack per input slot, which is not enough for the
      * module's 54-slot component inventory. This event runs for the completed craft and lets
      * every stored component be returned, dropping only items that do not fit in the inventory.
+     *
+     * @param event completed crafting event containing the result, input grid, and crafter
      */
     public static void returnRedstoneComponents(PlayerEvent.ItemCraftedEvent event) {
         ItemStack result = event.getCrafting();
@@ -73,6 +75,13 @@ public class DataCleaningRecipe extends CustomRecipe {
         }
     }
 
+    /**
+     * Accepts exactly one occupied slot containing a configurable module or blueprint.
+     *
+     * @param input crafting grid to inspect
+     * @param level world in which the recipe is being checked
+     * @return whether the grid contains one eligible item and no other ingredients
+     */
     @Override
     public boolean matches(@NotNull CraftingInput input, @NotNull Level level) {
         int validItemCount = 0;
@@ -89,6 +98,13 @@ public class DataCleaningRecipe extends CustomRecipe {
         return validItemCount == 1;
     }
 
+    /**
+     * Creates a fresh stack of the eligible input item without its CustomData component.
+     *
+     * @param input crafting grid containing the item to clean
+     * @param registries registry lookup supplied by the crafting system
+     * @return the cleaned item stack, or an empty stack if no eligible item is present
+     */
     @Override
     public @NotNull ItemStack assemble(@NotNull CraftingInput input, HolderLookup.@NotNull Provider registries) {
         for (int i = 0; i < input.size(); i++) {
@@ -102,11 +118,21 @@ public class DataCleaningRecipe extends CustomRecipe {
         return ItemStack.EMPTY;
     }
 
+    /**
+     * Requires at least one crafting-grid slot for the item being cleaned.
+     *
+     * @param width crafting-grid width
+     * @param height crafting-grid height
+     * @return whether the grid has at least one slot
+     */
     @Override
     public boolean canCraftInDimensions(int width, int height) {
         return width * height >= 1;
     }
 
+    /**
+     * @return serializer registered for the data-cleaning recipe
+     */
     @Override
     public @NotNull RecipeSerializer<?> getSerializer() {
         return ModRecipeSerializers.DATA_CLEANING.get();

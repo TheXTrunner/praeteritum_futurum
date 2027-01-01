@@ -15,6 +15,7 @@ import java.util.Map;
 public final class ModulePanelRegistry {
     private static final Map<ResourceLocation, ModulePanel> PANELS = new LinkedHashMap<>();
 
+    /** Prevents instances of this static registry. */
     private ModulePanelRegistry() {
     }
 

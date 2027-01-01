@@ -24,6 +24,11 @@ public class ReadOnlySlotItemHandler extends SlotItemHandler {
         super(itemHandler, index, xPosition, yPosition);
     }
 
+    /** Prevents player pickup from this display-only slot.
+     *
+     * @param player player attempting to pick up the displayed stack
+     * @return always {@code false}
+     */
     @Override
     public boolean mayPickup(@NotNull Player player) {
         return false;

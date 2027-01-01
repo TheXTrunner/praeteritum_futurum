@@ -10,18 +10,24 @@ import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.item.custom.BlockManipulatorModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.FilterModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.IoModuleItem;
+import com.thextrunner.praeteritum_futurum.item.custom.TankModuleItem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.items.ItemStackHandler;
 
+/** GameTests for item and fluid filters on logistics and Block Manipulator routes. */
 @PrefixGameTestTemplate(false)
 public class LogisticsFilterGameTests {
     private static final String TEST_TEMPLATE = "ruined_outpost";
@@ -35,6 +41,14 @@ public class LogisticsFilterGameTests {
     private static final int DOWN_INVENTORY_SLOT = GridDirection.DOWN.getAdjacentSlotIndex(MANIPULATOR_SLOT);
     private static final int RIGHT_INVENTORY_SLOT = GridDirection.RIGHT.getAdjacentSlotIndex(MANIPULATOR_SLOT);
 
+    /** Creates the logistics filter GameTest suite. */
+    public LogisticsFilterGameTests() {
+    }
+
+    /** Checks item filters compare item identity without requiring matching components.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void basicFilterMatchesItemTypeAndIgnoresComponents(GameTestHelper helper) {
         ItemStack filterStack = createWhitelistFilter(helper, Items.STONE);
@@ -48,6 +62,100 @@ public class LogisticsFilterGameTests {
         helper.succeed();
     }
 
+    /** Checks fluid samples persist without consuming the sampling container or occupying an item-filter slot.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void fluidContainerSamplesPersistWithoutFillingFilterSlot(GameTestHelper helper) {
+        ItemStack filterStack = new ItemStack(ModItems.FILTER_MODULE.get());
+        ItemStack waterBuckets = new ItemStack(Items.WATER_BUCKET, 2);
+        FluidStack sample = FilterModuleItem.sampleFluidFromContainer(waterBuckets);
+        if (sample.isEmpty() || !sample.is(Fluids.WATER) || waterBuckets.getCount() != 2) {
+            helper.fail("Sampling a filled fluid container should read its fluid without changing the container stack");
+            return;
+        }
+
+        FilterModuleItem.setFluidFilterSample(filterStack, 4, sample, helper.getLevel().registryAccess());
+        ItemStack restored = ItemStack.parseOptional(helper.getLevel().registryAccess(),
+                (CompoundTag) filterStack.save(helper.getLevel().registryAccess()));
+        FluidStack savedSample = FilterModuleItem.getFluidFilterSample(
+                restored, 4, helper.getLevel().registryAccess());
+        if (!FilterModuleItem.getFilterInventory(restored, helper.getLevel().registryAccess())
+                    .getStackInSlot(4).isEmpty()
+                || !FluidStack.isSameFluidSameComponents(sample, savedSample)
+                || FilterModuleItem.getFluidFilterCount(restored, helper.getLevel().registryAccess()) != 1) {
+            helper.fail("A sampled fluid should persist as a fluid entry, not as the item used to sample it");
+            return;
+        }
+        helper.succeed();
+    }
+
+    /** Checks sampled fluids are allowed by whitelist mode and rejected by blacklist mode.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void fluidFilterHonorsWhitelistAndBlacklist(GameTestHelper helper) {
+        ItemStack filterStack = new ItemStack(ModItems.FILTER_MODULE.get());
+        FilterModuleItem.setFluidFilterSample(filterStack, 0, new FluidStack(Fluids.WATER, 1000),
+                helper.getLevel().registryAccess());
+
+        FluidStack water = new FluidStack(Fluids.WATER, 250);
+        FluidStack lava = new FluidStack(Fluids.LAVA, 1000);
+        if (!FilterModuleItem.testFluid(filterStack, water, helper.getLevel().registryAccess())
+                || FilterModuleItem.testFluid(filterStack, lava, helper.getLevel().registryAccess())) {
+            helper.fail("A fluid whitelist should accept sampled water and reject unsampled lava");
+            return;
+        }
+
+        FilterModuleItem.setFilterMode(filterStack, FilterModuleItem.FilterMode.BLACKLIST);
+        if (FilterModuleItem.testFluid(filterStack, water, helper.getLevel().registryAccess())
+                || !FilterModuleItem.testFluid(filterStack, lava, helper.getLevel().registryAccess())) {
+            helper.fail("A fluid blacklist should reject sampled water and allow unsampled lava");
+            return;
+        }
+        helper.succeed();
+    }
+
+    /** Checks a fluid filter beside a connected Tank bank gates fills while allowing drains.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void tankBankFluidFilterAppliesAcrossConnectedTankModulesAndAllowsDrains(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = createMachine(helper);
+        if (machine == null) return;
+
+        int firstTankSlot = 13;
+        int secondTankSlot = GridDirection.RIGHT.getAdjacentSlotIndex(firstTankSlot, machine.getGridRows());
+        int filterSlot = GridDirection.UP.getAdjacentSlotIndex(secondTankSlot, machine.getGridRows());
+        machine.getModuleHandler().setStackInSlot(firstTankSlot, new ItemStack(ModItems.TANK_MODULE.get()));
+        machine.getModuleHandler().setStackInSlot(secondTankSlot, new ItemStack(ModItems.TANK_MODULE.get()));
+        ItemStack filterStack = new ItemStack(ModItems.FILTER_MODULE.get());
+        FilterModuleItem.setFluidFilterSample(filterStack, 0, new FluidStack(Fluids.WATER, 1000),
+                helper.getLevel().registryAccess());
+        machine.getModuleHandler().setStackInSlot(filterSlot, filterStack);
+
+        ItemStack tankStack = machine.getModuleHandler().getStackInSlot(firstTankSlot);
+        IFluidHandler bank = TankModuleItem.getTankBankHandler(
+                helper.getLevel(), machine, firstTankSlot, tankStack);
+        FluidStack water = new FluidStack(Fluids.WATER, 1000);
+        FluidStack lava = new FluidStack(Fluids.LAVA, 1000);
+        if (bank == null || bank.getTankCapacity(0) != TankModuleItem.CAPACITY * 2
+                || bank.fill(lava, IFluidHandler.FluidAction.EXECUTE) != 0
+                || bank.fill(water, IFluidHandler.FluidAction.EXECUTE) != water.getAmount()
+                || bank.drain(water, IFluidHandler.FluidAction.EXECUTE).getAmount() != water.getAmount()) {
+            helper.fail("A fluid filter beside any Tank in a connected bank should gate fills but not drains");
+            return;
+        }
+        helper.succeed();
+    }
+
+    /** Checks Block Manipulator placement skips a filtered inventory stack and uses an allowed one.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorPlacementSkipsFilteredInventoryStack(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -83,6 +191,10 @@ public class LogisticsFilterGameTests {
         });
     }
 
+    /** Checks a filter adjacent to the Block Manipulator applies across its placement routes.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorFilterAppliesToAllPlacementRoutes(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -109,6 +221,10 @@ public class LogisticsFilterGameTests {
         });
     }
 
+    /** Checks an inventory-adjacent filter constrains only the route through that inventory.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void inventoryFilterAppliesOnlyToItsPlacementRoute(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -152,6 +268,10 @@ public class LogisticsFilterGameTests {
         });
     }
 
+    /** Checks a Block Manipulator break filter compares the target block type before breaking it.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorBreakFiltersByTargetBlockType(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -164,6 +284,16 @@ public class LogisticsFilterGameTests {
         Direction machineFacing = helper.getLevel().getBlockState(machine.getBlockPos())
                 .getValue(MachineFrameworkBlock.FACING);
         BlockPos targetPos = machine.getBlockPos().relative(machineFacing);
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dy = -2; dy <= 2; dy++) {
+                for (int dz = -2; dz <= 2; dz++) {
+                    BlockPos neighborPos = targetPos.offset(dx, dy, dz);
+                    if (!neighborPos.equals(machine.getBlockPos())) {
+                        helper.getLevel().setBlock(neighborPos, Blocks.AIR.defaultBlockState(), 3);
+                    }
+                }
+            }
+        }
         helper.getLevel().setBlock(targetPos, Blocks.DIRT.defaultBlockState(), 3);
 
         helper.runAfterDelay(Config.getBlockModuleTickRate() + 2, () -> {
@@ -178,7 +308,13 @@ public class LogisticsFilterGameTests {
                 ItemStack stored = machine.getInventoryHandler().getStackInSlot(DOWN_INVENTORY_SLOT);
                 if (!helper.getLevel().getBlockState(targetPos).isAir()
                         || stored.getItem() != Items.STONE || stored.getCount() != 1) {
-                    helper.fail("The same whitelist filter should allow breaking its matching block type");
+                    ItemStack filter = machine.getModuleHandler().getStackInSlot(BREAK_FILTER_SLOT);
+                    helper.fail("Matching block result not stored; target="
+                            + helper.getLevel().getBlockState(targetPos) + ", stored=" + stored
+                            + ", directAllows=" + FilterModuleItem.test(filter, new ItemStack(Items.STONE),
+                            helper.getLevel().registryAccess())
+                            + ", routeBlocks=" + FilterModuleItem.isItemBlockedByFilters(machine,
+                            new ItemStack(Items.STONE), MANIPULATOR_SLOT, IO_SLOT, DOWN_INVENTORY_SLOT));
                     return;
                 }
                 helper.succeed();
@@ -186,6 +322,11 @@ public class LogisticsFilterGameTests {
         });
     }
 
+    /** Places the standard machine fixture used by logistics filter scenarios.
+     *
+     * @param helper GameTest fixture and assertion context
+     * @return placed machine, or {@code null} if its block entity was not created
+     */
     private static MachineFrameworkBlockEntity createMachine(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
         helper.getLevel().setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
@@ -196,6 +337,13 @@ public class LogisticsFilterGameTests {
         return machine;
     }
 
+    /** Installs a Block Manipulator, its destination inventory, and a configured I/O Module.
+     *
+     * @param machine machine being configured
+     * @param direction direction controlled by the Block Manipulator
+     * @param action manipulator action assigned to that direction
+     * @param faceMode I/O face mode used for the transfer route
+     */
     private static void configureManipulator(MachineFrameworkBlockEntity machine, Direction direction,
                                              BlockManipulatorModuleItem.ManipulatorMode action,
                                              IoModuleItem.FaceMode faceMode) {
@@ -212,6 +360,12 @@ public class LogisticsFilterGameTests {
         machine.getModuleHandler().setStackInSlot(IO_SLOT, ioStack);
     }
 
+    /** Creates a Filter Module whose first item entry is a whitelist sample.
+     *
+     * @param helper GameTest fixture and registry access
+     * @param item item type to sample
+     * @return configured Filter Module stack
+     */
     private static ItemStack createWhitelistFilter(GameTestHelper helper, net.minecraft.world.item.Item item) {
         ItemStack filterStack = new ItemStack(ModItems.FILTER_MODULE.get());
         ItemStackHandler filterInventory = FilterModuleItem.getFilterInventory(

@@ -9,15 +9,21 @@ import net.neoforged.neoforge.common.data.ExistingFileHelper;
 /**
  * Generates block state and block model JSON files for the mod's blocks.
  * <p>
- * Registers simple blocks with automatic item models. The Machine Framework
- * uses hand-crafted blockstate and models in src/main/resources/ and is not
+ * Registers simple blocks with automatic item models. The Machine Framework tiers
+ * use hand-crafted blockstates and models in src/main/resources/ and are not
  * generated here.
  */
 public class ModBlockStateProvider extends BlockStateProvider {
+    /** Creates the block state and block model provider.
+     *
+     * @param output generated-resource output location
+     * @param existingFileHelper helper for validating referenced resource files
+     */
     public ModBlockStateProvider(PackOutput output, ExistingFileHelper existingFileHelper) {
         super(output, PraeteritumFuturumMod.MODID, existingFileHelper);
     }
 
+    /** Registers block states and generated models for blocks managed by data generation. */
     @Override
     protected void registerStatesAndModels() {
         // Registers standard simple blocks with automatic item models
@@ -25,7 +31,7 @@ public class ModBlockStateProvider extends BlockStateProvider {
         simpleBlockWithItem(ModBlocks.ADVANCED_SALVAGE.get(), cubeAll(ModBlocks.ADVANCED_SALVAGE.get()));
         simpleBlockWithItem(ModBlocks.SCRAP_BLOCK.get(), cubeAll(ModBlocks.SCRAP_BLOCK.get()));
 
-        // Machine Framework uses hand-crafted blockstate, block model, and item model
+        // Machine Frameworks use hand-crafted blockstates, block models, and item models
         // in src/main/resources/ - not generated here
     }
 }

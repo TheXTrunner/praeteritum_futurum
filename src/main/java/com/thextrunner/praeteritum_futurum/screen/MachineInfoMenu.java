@@ -1,12 +1,14 @@
 package com.thextrunner.praeteritum_futurum.screen;
 
 import com.thextrunner.praeteritum_futurum.api.module.IModulePanelProvider;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleInventoryAccess;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleSettingMenu;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleSettingProvider;
 import com.thextrunner.praeteritum_futurum.api.module.ModulePanel;
 import com.thextrunner.praeteritum_futurum.api.module.ModulePanelRegistry;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.inventory.ModuleAwareSlotItemHandler;
+import com.thextrunner.praeteritum_futurum.block.MachineGridLayout;
 import com.thextrunner.praeteritum_futurum.item.custom.BaseModuleItem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -31,19 +33,20 @@ import java.util.Map;
 /**
  * Container menu backing the Machine Framework information screen.
  * <p>
- * Displays the 27-slot module grid and the player's inventory. Private-machine visitors can
+ * Displays the machine's module inventory and the player's inventory. Private-machine visitors can
  * use operational item slots, but cannot change module configuration or placement.
  * Opened when the player right-clicks the Machine Framework without holding any item.
  */
 public class MachineInfoMenu extends BaseMachineContainerMenu implements IModuleSettingMenu, MachineAccessMenu {
-    private static final int MODULE_DATA_COUNT = MachineFrameworkBlockEntity.GRID_SIZE * 4;
-    private static final int PUBLIC_STATE_DATA_INDEX = MODULE_DATA_COUNT;
-    private static final int ACCESS_PERMISSION_DATA_INDEX = MODULE_DATA_COUNT + 1;
-    public static final int PLAYER_INVENTORY_SLOT_START = 27;
-    public static final int PLAYER_INVENTORY_SLOT_END = 63;
-
     /** Reference to the machine framework block entity. */
     private final MachineFrameworkBlockEntity blockEntity;
+    private final MachineGridLayout gridLayout;
+    private final int machineGridSize;
+    private final int playerInventorySlotStart;
+    private final int playerInventorySlotEnd;
+    private final int moduleDataCount;
+    private final int publicStateDataIndex;
+    private final int accessPermissionDataIndex;
     private final Player player;
     private final int initialConfiguringSlotIndex;
     private final HolderLookup.Provider registries;
@@ -55,14 +58,32 @@ public class MachineInfoMenu extends BaseMachineContainerMenu implements IModule
     private boolean syncedPublicState;
     private boolean syncedAccessPermission;
 
+    /** Creates the read-only menu from its network opening data.
+     *
+     * @param containerId menu synchronization ID
+     * @param playerInventory inventory belonging to the viewer
+     * @param extraData machine position and optional initially configured module slot
+     */
     public MachineInfoMenu(int containerId, Inventory playerInventory, FriendlyByteBuf extraData) {
         this(containerId, playerInventory, readOpenData(playerInventory, extraData));
     }
 
+    /** Resolves network opening data to the local machine and initial inline-overlay target.
+     *
+     * @param containerId menu synchronization ID
+     * @param playerInventory inventory belonging to the viewer
+     * @param openData resolved machine and module target
+     */
     private MachineInfoMenu(int containerId, Inventory playerInventory, OpenData openData) {
         this(containerId, playerInventory, openData.blockEntity(), openData.configuringSlotIndex());
     }
 
+    /** Reads the machine position and optional configuring slot from menu opening data.
+     *
+     * @param playerInventory inventory used to resolve the machine in the viewer's level
+     * @param extraData serialized opening data, or {@code null} when no data is available
+     * @return resolved machine and target slot, with a {@code null} machine when resolution fails
+     */
     private static OpenData readOpenData(Inventory playerInventory, FriendlyByteBuf extraData) {
         // In spectator mode, extraData can be null
         if (extraData == null) {
@@ -76,14 +97,35 @@ public class MachineInfoMenu extends BaseMachineContainerMenu implements IModule
         return new OpenData(null, -1);
     }
 
+    /** Creates a read-only menu without an initially open module overlay.
+     *
+     * @param containerId menu synchronization ID
+     * @param playerInventory inventory belonging to the viewer
+     * @param blockEntity machine whose grid is displayed, or {@code null} for an unavailable target
+     */
     public MachineInfoMenu(int containerId, Inventory playerInventory, MachineFrameworkBlockEntity blockEntity) {
         this(containerId, playerInventory, blockEntity, -1);
     }
 
+    /** Creates a read-only menu with an optional inline module overlay selected initially.
+     *
+     * @param containerId menu synchronization ID
+     * @param playerInventory inventory belonging to the viewer
+     * @param blockEntity machine whose grid is displayed, or {@code null} for an unavailable target
+     * @param initialConfiguringSlotIndex module grid slot to configure initially, or {@code -1} for none
+     */
     public MachineInfoMenu(int containerId, Inventory playerInventory, MachineFrameworkBlockEntity blockEntity,
                            int initialConfiguringSlotIndex) {
         super(ModMenuTypes.MACHINE_INFO_MENU.get(), containerId, blockEntity != null ? blockEntity.getBlockPos() : BlockPos.ZERO);
         this.blockEntity = blockEntity;
+        this.gridLayout = blockEntity == null
+                ? MachineGridLayout.MACHINE_FRAMEWORK : blockEntity.getGridLayout();
+        this.machineGridSize = gridLayout.slotCount();
+        this.playerInventorySlotStart = machineGridSize;
+        this.playerInventorySlotEnd = machineGridSize + 36;
+        this.moduleDataCount = machineGridSize * 4;
+        this.publicStateDataIndex = moduleDataCount;
+        this.accessPermissionDataIndex = moduleDataCount + 1;
         this.player = playerInventory.player;
         this.initialConfiguringSlotIndex = initialConfiguringSlotIndex;
         this.activeModuleSettingTarget = -1;
@@ -95,51 +137,75 @@ public class MachineInfoMenu extends BaseMachineContainerMenu implements IModule
         this.syncedAccessPermission = blockEntity != null && blockEntity.canChangeAccess(playerInventory.player);
 
         this.addDataSlots(new net.minecraft.world.inventory.ContainerData() {
+            /** Reads a module data value or one of the machine access values for synchronization.
+             *
+             * @param index synchronized data index
+             * @return the selected value, or zero when the machine or index is unavailable
+             */
             @Override
             public int get(int index) {
                 if (blockEntity == null) return 0;
-                if (index == PUBLIC_STATE_DATA_INDEX) return blockEntity.isPublic() ? 1 : 0;
-                if (index == ACCESS_PERMISSION_DATA_INDEX) {
+                if (index == publicStateDataIndex) return blockEntity.isPublic() ? 1 : 0;
+                if (index == accessPermissionDataIndex) {
                     return blockEntity.canChangeAccess(playerInventory.player) ? 1 : 0;
                 }
-                if (index < 0 || index >= MODULE_DATA_COUNT) return 0;
+                if (index < 0 || index >= moduleDataCount) return 0;
                 int slot = index / 4;
                 int channel = index % 4;
                 return blockEntity.getModuleData(slot, channel);
             }
 
+            /** Applies a client update to module data or the cached machine access state.
+             *
+             * @param index synchronized data index
+             * @param value value received from the server
+             */
             @Override
             public void set(int index, int value) {
                 if (blockEntity == null) return;
-                if (index == PUBLIC_STATE_DATA_INDEX) {
+                if (index == publicStateDataIndex) {
                     syncedPublicState = value != 0;
                     return;
                 }
-                if (index == ACCESS_PERMISSION_DATA_INDEX) {
+                if (index == accessPermissionDataIndex) {
                     syncedAccessPermission = value != 0;
                     return;
                 }
-                if (index < 0 || index >= MODULE_DATA_COUNT) return;
+                if (index < 0 || index >= moduleDataCount) return;
                 int slot = index / 4;
                 int channel = index % 4;
                 blockEntity.setModuleData(slot, channel, value);
             }
 
+            /** Returns the module data channels and two machine access values synchronized by this menu. */
             @Override
             public int getCount() {
-                return MODULE_DATA_COUNT + 2;
+                return moduleDataCount + 2;
             }
         });
 
-        for (int row = 0; row < 3; ++row) {
-            for (int col = 0; col < 9; ++col) {
-                int index = col + row * 9;
+        for (int row = 0; row < gridLayout.rows(); ++row) {
+            for (int col = 0; col < gridLayout.columns(); ++col) {
+                int index = gridLayout.slotIndex(row, col);
                 this.addSlot(new ModuleAwareSlotItemHandler(
                         blockEntity,
                         index,
                         8 + col * 18,
                         18 + row * 18
                 ) {
+                    /** Allows insertion only when this module's inventory interaction is currently available. */
+                    @Override
+                    public boolean mayPlace(@NotNull ItemStack stack) {
+                        return isInventorySlotInteractionAllowed(index) && super.mayPlace(stack);
+                    }
+
+                    /** Allows removal only when this module's inventory interaction is currently available. */
+                    @Override
+                    public boolean mayPickup(@NotNull Player player) {
+                        return isInventorySlotInteractionAllowed(index) && super.mayPickup(player);
+                    }
+
+                    /** Hides this slot when an open module panel covers its screen bounds. */
                     @Override
                     public boolean isActive() {
                         return !isCoveredByModulePanel(this);
@@ -148,57 +214,59 @@ public class MachineInfoMenu extends BaseMachineContainerMenu implements IModule
             }
         }
 
-        for (int row = 0; row < 3; ++row) {
-            for (int col = 0; col < 9; ++col) {
-                this.addSlot(new Slot(
-                        playerInventory,
-                        col + row * 9 + 9,
-                        8 + col * 18,
-                        84 + row * 18
-                ) {
-                    @Override
-                    public boolean isActive() {
-                        return !isCoveredByModulePanel(this);
-                    }
-                });
-            }
-        }
-
-        for (int col = 0; col < 9; ++col) {
-            this.addSlot(new Slot(
-                    playerInventory,
-                    col,
-                    8 + col * 18,
-                    142
-            ) {
-                @Override
-                public boolean isActive() {
-                    return !isCoveredByModulePanel(this);
-                }
-            });
-        }
+        int playerInventoryY = gridLayout.rows() > MachineGridLayout.MACHINE_FRAMEWORK.rows() ? 140 : 84;
+        addPlayerInventory(playerInventory, playerInventoryY, playerInventoryY + 58);
 
         addModulePanelSlots();
     }
 
+    /** Hides player-inventory slots covered by the active inline module panel.
+     *
+     * @param slot player-inventory slot to inspect
+     * @return whether the slot remains visible and usable outside the panel
+     */
+    @Override
+    protected boolean isPlayerInventorySlotActive(Slot slot) {
+        return !isCoveredByModulePanel(slot);
+    }
+
+    /** Checks whether normal inventory interaction is permitted for a machine grid slot.
+     *
+     * @param slotIndex module grid slot to inspect
+     * @return whether the slot is usable outside an inline-only module overlay, or belongs to the active target
+     */
+    private boolean isInventorySlotInteractionAllowed(int slotIndex) {
+        if (blockEntity == null || slotIndex < 0 || slotIndex >= machineGridSize) return false;
+        int globalSlot = slotIndex;
+        ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(globalSlot);
+        return !(moduleStack.getItem() instanceof IModuleInventoryAccess module
+                && module.getInventoryInteractionMode() == IModuleInventoryAccess.InteractionMode.INLINE_ONLY)
+                || activeModuleSettingTarget == globalSlot;
+    }
+
+    /** Adds menu slots contributed by registered module panels and records their panel-local mapping. */
     private void addModulePanelSlots() {
         if (blockEntity == null) return;
         ModulePanel.MenuContext context = new ModulePanel.MenuContext() {
+            /** Returns the player viewing this machine menu. */
             @Override
             public Player player() {
                 return player;
             }
 
+            /** Returns registries used to encode and decode panel item data. */
             @Override
             public HolderLookup.Provider registries() {
                 return registries;
             }
 
+            /** Returns the grid slot that currently owns the open panel. */
             @Override
             public int getActiveModuleSlot() {
                 return activeModulePanelSlot;
             }
 
+            /** Returns the installed stack for the active module, or an empty stack without a valid target. */
             @Override
             public ItemStack getActiveModuleStack() {
                 int moduleSlot = getActiveModuleSlot();
@@ -207,16 +275,32 @@ public class MachineInfoMenu extends BaseMachineContainerMenu implements IModule
                         : blockEntity.getModuleHandler().getStackInSlot(moduleSlot);
             }
 
+            /** Checks whether a panel-local slot is enabled in the current panel state.
+             *
+             * @param moduleSlot grid slot owning the panel
+             * @param panelSlot panel-local slot index
+             * @return whether the panel slot is active
+             */
             @Override
             public boolean isModulePanelSlotActive(int moduleSlot, int panelSlot) {
                 return MachineInfoMenu.this.isModulePanelSlotActive(moduleSlot, panelSlot);
             }
 
+            /** Returns whether the current player can edit machine configuration. */
             @Override
             public boolean canEditConfiguration() {
                 return blockEntity.canEditConfiguration(player);
             }
 
+            /** Gets or creates the saved item handler used by a module panel.
+             *
+             * @param moduleSlot owning module grid slot
+             * @param moduleStack installed module stack
+             * @param slotCount number of handler slots to create
+             * @param loader reads an existing handler from the module stack
+             * @param saver persists the handler back to the module stack
+             * @return existing or newly created module inventory handler
+             */
             @Override
             public ItemStackHandler getOrCreateModuleInventoryHandler(
                     int moduleSlot, ItemStack moduleStack, int slotCount,
@@ -232,17 +316,28 @@ public class MachineInfoMenu extends BaseMachineContainerMenu implements IModule
                 int menuSlot = this.slots.size();
                 this.addSlot(new SlotItemHandler(definition.itemHandler(), definition.handlerSlot(),
                         definition.x(), definition.y()) {
+                    /** Activates the panel slot only when its panel state enables it. */
                     @Override
                     public boolean isActive() {
                         return isModulePanelSlotActive(panel.getId(), panelSlot);
                     }
 
+                    /** Allows item insertion only for an active panel slot when the viewer may edit configuration.
+                     *
+                     * @param stack candidate stack to place
+                     * @return whether the stack may be inserted
+                     */
                     @Override
                     public boolean mayPlace(@NotNull ItemStack stack) {
                         return isModulePanelSlotActive(panel.getId(), panelSlot)
                                 && blockEntity.canEditConfiguration(player) && super.mayPlace(stack);
                     }
 
+                    /** Allows item removal only for an active panel slot when the viewer may edit configuration.
+                     *
+                     * @param player player attempting to remove the item
+                     * @return whether the item may be picked up
+                     */
                     @Override
                     public boolean mayPickup(@NotNull Player player) {
                         return isModulePanelSlotActive(panel.getId(), panelSlot)
@@ -255,6 +350,11 @@ public class MachineInfoMenu extends BaseMachineContainerMenu implements IModule
         }
     }
 
+    /** Checks whether an open module panel visually covers the supplied menu slot.
+     *
+     * @param slot menu slot to test
+     * @return whether the active panel covers the slot and the slot is not one of the panel's own slots
+     */
     private boolean isCoveredByModulePanel(Slot slot) {
         int menuSlotIndex = slots.indexOf(slot);
         if (activeModulePanelSlot < 0 || modulePanelSlots.containsKey(menuSlotIndex)) return false;
@@ -267,6 +367,12 @@ public class MachineInfoMenu extends BaseMachineContainerMenu implements IModule
                 && slot.y + 16 > bounds.y();
     }
 
+    /** Opens, updates, or closes the panel for a module slot when its state is valid.
+     *
+     * @param moduleSlot module grid slot owning the panel
+     * @param open whether the panel should be open
+     * @param state panel-specific state value
+     */
     public void setModulePanelState(int moduleSlot, boolean open, int state) {
         if (!open) {
             if (activeModulePanelSlot == moduleSlot) {
@@ -275,7 +381,7 @@ public class MachineInfoMenu extends BaseMachineContainerMenu implements IModule
             }
             return;
         }
-        if (moduleSlot < 0 || moduleSlot >= MachineFrameworkBlockEntity.GRID_SIZE) {
+        if (blockEntity == null || moduleSlot < 0 || moduleSlot >= blockEntity.getGridSize()) {
             activeModulePanelSlot = -1;
             activeModulePanelState = 0;
             return;
@@ -286,12 +392,17 @@ public class MachineInfoMenu extends BaseMachineContainerMenu implements IModule
         activeModulePanelState = state;
     }
 
+    /** Selects a module for inline settings, or clears the selection with {@code -1}.
+     *
+     * @param moduleSlot module grid slot to select, or {@code -1} to clear the target
+     * @return whether the requested target is accepted
+     */
     public boolean setActiveModuleSettingTarget(int moduleSlot) {
         if (moduleSlot == -1) {
             activeModuleSettingTarget = -1;
             return true;
         }
-        if (blockEntity == null || moduleSlot < 0 || moduleSlot >= MachineFrameworkBlockEntity.GRID_SIZE) {
+        if (blockEntity == null || moduleSlot < 0 || moduleSlot >= blockEntity.getGridSize()) {
             return false;
         }
 
@@ -304,27 +415,52 @@ public class MachineInfoMenu extends BaseMachineContainerMenu implements IModule
         return true;
     }
 
+    /** Returns the module slot currently selected for inline settings.
+     *
+     * @return active module grid slot, or {@code -1} when none is selected
+     */
     public int getActiveModuleSettingTarget() {
         return activeModuleSettingTarget;
     }
 
+    /** Returns the module slot owning the active module panel.
+     *
+     * @return active module grid slot, or {@code -1} when no panel is open
+     */
     public int getActiveModulePanelSlot() {
         return activeModulePanelSlot;
     }
 
+    /** Returns the current state value supplied to the active module panel.
+     *
+     * @return panel state value
+     */
     public int getActiveModulePanelState() {
         return activeModulePanelState;
     }
 
+    /** Checks whether a registered module panel is currently open.
+     *
+     * @return whether the active slot resolves to a panel
+     */
     public boolean isModulePanelOpen() {
         return getActiveModulePanel() != null;
     }
 
+    /** Returns the active registered module panel, if any.
+     *
+     * @return active panel, or {@code null} when none is available
+     */
     @Nullable
     public ModulePanel getActiveModulePanel() {
         return getModulePanel(activeModulePanelSlot);
     }
 
+    /** Resolves the registered panel supplied by the module installed at a grid slot.
+     *
+     * @param moduleSlot module grid slot to inspect
+     * @return registered panel, or {@code null} when the slot has no registered panel
+     */
     @Nullable
     public ModulePanel getModulePanel(int moduleSlot) {
         if (blockEntity == null || moduleSlot < 0
@@ -337,40 +473,102 @@ public class MachineInfoMenu extends BaseMachineContainerMenu implements IModule
         return ModulePanelRegistry.get(modulePanel.getId());
     }
 
+    /** Resolves a panel-local slot to its menu slot for the module at the supplied grid position.
+     *
+     * @param moduleSlot module grid slot owning the panel
+     * @param panelSlot panel-local slot index
+     * @return menu slot index, or {@code -1} when no matching panel slot is registered
+     */
     public int getModulePanelMenuSlot(int moduleSlot, int panelSlot) {
         ModulePanel panel = getModulePanel(moduleSlot);
         return panel == null ? -1 : getModulePanelMenuSlot(panel.getId(), panelSlot);
     }
 
+    /** Resolves a panel ID and local slot to the corresponding menu slot.
+     *
+     * @param panelId registered panel identifier
+     * @param panelSlot panel-local slot index
+     * @return menu slot index, or {@code -1} when the pair is not registered
+     */
     public int getModulePanelMenuSlot(ResourceLocation panelId, int panelSlot) {
         return modulePanelMenuSlots.getOrDefault(new PanelSlotKey(panelId, panelSlot), -1);
     }
 
+    /** Checks whether a menu slot belongs to a registered module panel.
+     *
+     * @param menuSlot menu slot index
+     * @return whether the slot is owned by a module panel
+     */
     public boolean isModulePanelSlot(int menuSlot) {
         return modulePanelSlots.containsKey(menuSlot);
     }
 
+    /** Returns the panel-local index associated with a menu slot.
+     *
+     * @param menuSlot menu slot index
+     * @return panel-local slot index, or {@code -1} when it is not a panel slot
+     */
     public int getModulePanelSlotIndex(int menuSlot) {
         ModulePanelSlotInfo info = modulePanelSlots.get(menuSlot);
         return info == null ? -1 : info.panelSlot();
     }
 
+    /** Checks whether a panel-local slot is active for the panel and state currently displayed.
+     *
+     * @param moduleSlot module grid slot owning the panel
+     * @param panelSlot panel-local slot index
+     * @return whether the requested slot is active in the current panel state
+     */
     public boolean isModulePanelSlotActive(int moduleSlot, int panelSlot) {
         ModulePanel panel = getModulePanel(moduleSlot);
         return panel != null && activeModulePanelSlot == moduleSlot
                 && isModulePanelSlotActive(panel.getId(), panelSlot);
     }
 
+    /** Checks whether a panel-local slot is active for the current panel state.
+     *
+     * @param panelId panel identifier to compare
+     * @param panelSlot panel-local slot index
+     * @return whether the current panel matches and activates the slot
+     */
     private boolean isModulePanelSlotActive(ResourceLocation panelId, int panelSlot) {
         ModulePanel panel = getActiveModulePanel();
         return panel != null && panel.getId().equals(panelId)
                 && panel.isMenuSlotActive(panelSlot, activeModulePanelState);
     }
 
+    /** Checks whether a menu slot belongs to the viewer's inventory or hotbar.
+     *
+     * @param menuSlot menu slot index
+     * @return whether the index is within the player inventory slot range
+     */
     public boolean isPlayerInventoryMenuSlot(int menuSlot) {
-        return menuSlot >= PLAYER_INVENTORY_SLOT_START && menuSlot < PLAYER_INVENTORY_SLOT_END;
+        return menuSlot >= playerInventorySlotStart && menuSlot < playerInventorySlotEnd;
     }
 
+    /** Returns the first menu index occupied by the viewer's inventory.
+     *
+     * @return inclusive player-inventory menu slot start
+     */
+    public int getPlayerInventorySlotStart() {
+        return playerInventorySlotStart;
+    }
+
+    /** Returns the end of the viewer's inventory range in this menu.
+     *
+     * @return exclusive player-inventory menu slot end
+     */
+    public int getPlayerInventorySlotEnd() {
+        return playerInventorySlotEnd;
+    }
+
+    /** Blocks clicks on covered slots and panel slots that are inactive or not editable.
+     *
+     * @param slotId clicked menu slot
+     * @param button mouse button index
+     * @param clickType kind of menu click
+     * @param player player performing the click
+     */
     @Override
     public void clicked(int slotId, int button, @NotNull ClickType clickType, @NotNull Player player) {
         if (slotId >= 0 && slotId < this.slots.size() && isCoveredByModulePanel(this.slots.get(slotId))) {
@@ -383,9 +581,16 @@ public class MachineInfoMenu extends BaseMachineContainerMenu implements IModule
                 return;
             }
         }
+
         super.clicked(slotId, button, clickType, player);
     }
 
+    /** Moves an item between machine and player slots, or from an active panel slot to player inventory.
+     *
+     * @param player player performing the quick move
+     * @param index menu slot selected for transfer
+     * @return the original stack when a transfer occurs, or an empty stack when it cannot
+     */
     @Override
     public @NotNull ItemStack quickMoveStack(@NotNull Player player, int index) {
         if (index < 0 || index >= this.slots.size()) {
@@ -402,7 +607,7 @@ public class MachineInfoMenu extends BaseMachineContainerMenu implements IModule
             if (!panelSlot.hasItem()) return ItemStack.EMPTY;
             ItemStack stack = panelSlot.getItem();
             ItemStack original = stack.copy();
-            if (!this.moveItemStackTo(stack, PLAYER_INVENTORY_SLOT_START, PLAYER_INVENTORY_SLOT_END, true)) {
+            if (!this.moveItemStackTo(stack, playerInventorySlotStart, playerInventorySlotEnd, true)) {
                 return ItemStack.EMPTY;
             }
             if (stack.isEmpty()) panelSlot.set(ItemStack.EMPTY);
@@ -416,11 +621,11 @@ public class MachineInfoMenu extends BaseMachineContainerMenu implements IModule
             ItemStack itemstack1 = slot.getItem();
             itemstack = itemstack1.copy();
 
-            int totalMachineSlots = MachineFrameworkBlockEntity.GRID_SIZE;
+            int totalMachineSlots = machineGridSize;
 
             if (index < totalMachineSlots) {
                 if (!this.moveItemStackTo(itemstack1, totalMachineSlots,
-                        PLAYER_INVENTORY_SLOT_END, true)) {
+                        playerInventorySlotEnd, true)) {
                     return ItemStack.EMPTY;
                 }
             } else {
@@ -439,10 +644,21 @@ public class MachineInfoMenu extends BaseMachineContainerMenu implements IModule
         return itemstack;
     }
 
+    /** Returns the machine block entity represented by this menu.
+     *
+     * @return machine block entity, or {@code null} when opening data did not resolve a machine
+     */
     public MachineFrameworkBlockEntity getBlockEntity() {
         return blockEntity;
     }
 
+    /** Checks that a setting packet targets the currently active slot and the same installed item.
+     *
+     * @param pos machine block position carried by the packet
+     * @param moduleSlot targeted module grid slot
+     * @param moduleItem item expected to remain installed in that slot
+     * @return whether the active menu authorizes the exact setting target
+     */
     @Override
     public boolean matchesModuleSettingTarget(BlockPos pos, int moduleSlot, Item moduleItem) {
         return blockEntity != null && getBlockPos().equals(pos)
@@ -451,18 +667,79 @@ public class MachineInfoMenu extends BaseMachineContainerMenu implements IModule
                 && blockEntity.getModuleHandler().getStackInSlot(moduleSlot).getItem() == moduleItem;
     }
 
+    /** Returns the module slot requested for inline configuration when this menu opened.
+     *
+     * @return initially requested grid slot, or {@code -1} when none was supplied
+     */
     public int getInitialConfiguringSlotIndex() {
         return initialConfiguringSlotIndex;
     }
 
+    /** Returns the number of grid slots represented by this menu.
+     *
+     * @return machine grid slot count
+     */
+    public int getGridSize() {
+        return machineGridSize;
+    }
+
+    /** Returns the grid layout used to build this menu.
+     *
+     * @return machine grid layout
+     */
+    public MachineGridLayout getGridLayout() {
+        return gridLayout;
+    }
+
+    /** Maps a valid global module slot to its grid menu slot index.
+     *
+     * @param globalSlot machine-wide module grid slot
+     * @return corresponding menu slot index, or {@code -1} when outside the grid
+     */
+    public int getGridMenuSlotIndex(int globalSlot) {
+        return globalSlot >= 0 && globalSlot < machineGridSize ? globalSlot : -1;
+    }
+
+    /** Maps a grid menu slot back to its global module slot.
+     *
+     * @param menuSlot menu slot index
+     * @return global module slot, or {@code -1} when the menu slot is outside the grid
+     */
+    public int getGlobalGridSlot(int menuSlot) {
+        return getGridMenuSlotIndex(menuSlot);
+    }
+
+    /** Returns the menu index for a grid slot visible in this menu.
+     *
+     * @param globalSlot machine-wide module grid slot
+     * @return visible menu slot index, or {@code -1} when outside the grid
+     */
+    public int getVisibleGridSlotIndex(int globalSlot) {
+        return getGridMenuSlotIndex(globalSlot);
+    }
+
+    /** Returns the registry lookup used to serialize module panel data in this menu.
+     *
+     * @return menu registry lookup provider
+     */
     public HolderLookup.Provider getRegistries() {
         return registries;
     }
 
+    /** Returns the synchronized public/private state shown by the access control button.
+     *
+     * @return whether the machine is public
+     */
+    @Override
     public boolean isPublicForDisplay() {
         return syncedPublicState;
     }
 
+    /** Returns whether the current viewer may change machine access.
+     *
+     * @return whether the viewer has access-change permission
+     */
+    @Override
     public boolean canChangeAccessForDisplay() {
         return syncedAccessPermission;
     }

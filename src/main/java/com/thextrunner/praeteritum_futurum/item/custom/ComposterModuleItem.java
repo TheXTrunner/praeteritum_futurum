@@ -1,6 +1,7 @@
 package com.thextrunner.praeteritum_futurum.item.custom;
 
 import com.thextrunner.praeteritum_futurum.api.module.ProcessingMode;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleObserverOutput;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleRedstoneControl;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleSoundHelper;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
@@ -33,15 +34,21 @@ import java.util.Map;
  * Unlike other processing modules, it requires no fuel and uses a level-based progress
  * system (0-7) instead of a tick-based progress bar.
  */
-public class ComposterModuleItem extends ProcessingModuleItem implements IModuleRedstoneControl {
+public class ComposterModuleItem extends ProcessingModuleItem
+        implements IModuleRedstoneControl, IModuleObserverOutput {
+    /** Returns the configured input and output directions for the machine overview. */
     @Override
     public List<Component> getMachineOverviewTooltip(ItemStack stack) {
         return getConfiguredDirectionSummary(stack);
     }
 
+    /** Assigns an input, output, or disabled role to an adjacent module link. */
     public enum SlotMode implements ProcessingMode {
+        /** Ignore the adjacent module. */
         DISABLED("D", 0xFF555555, "This slot is ignored", Role.DISABLED),
+        /** Pull compostable items from the adjacent inventory. */
         INPUT("I", 0xFF3366CC, "Pull items from the adjacent inventory for processing", Role.INPUT),
+        /** Send produced bone meal to the adjacent inventory. */
         OUTPUT("O", 0xFFCC3333, "Send processed items to the adjacent inventory", Role.OUTPUT);
 
         private final String labelChar;
@@ -49,6 +56,7 @@ public class ComposterModuleItem extends ProcessingModuleItem implements IModule
         private final String description;
         private final Role role;
 
+        /** Creates a link mode with its display label, color, description, and transfer role. */
         SlotMode(String labelChar, int color, String description, Role role) {
             this.labelChar = labelChar;
             this.color = color;
@@ -56,9 +64,13 @@ public class ComposterModuleItem extends ProcessingModuleItem implements IModule
             this.role = role;
         }
 
+        /** Returns the compact label displayed for this link mode. */
         @Override public String getLabelChar() { return labelChar; }
+        /** Returns the color used to render this link mode. */
         @Override public int getColor() { return color; }
+        /** Returns the user-facing explanation of this link mode. */
         @Override public String getDescription() { return description; }
+        /** Returns the role used to resolve compatible adjacent inventories. */
         @Override public Role getRole() { return role; }
     }
 
@@ -81,6 +93,20 @@ public class ComposterModuleItem extends ProcessingModuleItem implements IModule
         super(properties);
     }
 
+    /** Uses the comparator fullness state as this module's Observer output signature. */
+    @Override
+    public long getObserverStateSignature(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity,
+                                          int slotIndex, ItemStack moduleStack) {
+        return getComparatorOutputSignal(level, pos, blockEntity, slotIndex, moduleStack);
+    }
+
+    /** Draws the Composter face texture in the module's grid slot.
+     *
+     * @param graphics GUI graphics context
+     * @param slot screen slot occupied by this module
+     * @param stack installed module stack
+     * @param blockEntity machine containing the module
+     */
     @Override
     public void renderModuleOverlay(GuiGraphics graphics, Slot slot, ItemStack stack, MachineFrameworkBlockEntity blockEntity) {
         graphics.blit(
@@ -92,6 +118,15 @@ public class ComposterModuleItem extends ProcessingModuleItem implements IModule
         );
     }
 
+    /** Renders the stored compost level as seven vertical progress pips.
+     *
+     * @param graphics GUI graphics context
+     * @param slotX left edge of the module slot
+     * @param slotY top edge of the module slot
+     * @param stack installed module stack
+     * @param blockEntity machine containing the module
+     * @param slotIndex module-grid slot containing this module
+     */
     @Override
     public void renderModuleStatusOverlay(GuiGraphics graphics, int slotX, int slotY, ItemStack stack,
                                           MachineFrameworkBlockEntity blockEntity, int slotIndex) {
@@ -104,37 +139,70 @@ public class ComposterModuleItem extends ProcessingModuleItem implements IModule
         }
     }
 
+    /** Returns the CustomData key that stores this module's direction modes. */
     @Override
     public String getModuleConfigKey() {
         return NBT_KEY;
     }
 
+    /** Allows up to three adjacent input inventories.
+     *
+     * @return maximum input links
+     */
     @Override
     public int getMaxInputs() {
         return 3;
     }
 
+    /** Allows one adjacent inventory for bone-meal output.
+     *
+     * @return maximum output links
+     */
     @Override
     public int getMaxOutputs() {
         return 1;
     }
 
+    /** Reports compost-level progress as a fraction of the full seven levels.
+     *
+     * @param stack installed module stack
+     * @param blockEntity machine containing the module
+     * @param slotIndex module-grid slot containing this module
+     * @return current compost level divided by the maximum level
+     */
     @Override
     public float getProgressPercent(ItemStack stack, MachineFrameworkBlockEntity blockEntity, int slotIndex) {
         int currentLevel = blockEntity.getModuleData(slotIndex, COMPOST_LEVEL_CHANNEL);
         return (float) currentLevel / (float) MAX_COMPOST_LEVEL;
     }
 
+    /** Maps compost level and maturation state to the module's comparator output.
+     *
+     * @param level world containing the machine
+     * @param pos machine position
+     * @param blockEntity machine containing this module
+     * @param slotIndex module-grid slot containing this module
+     * @param moduleStack installed module stack
+     * @return signal from zero when empty through eight when mature compost is ready
+     */
     @Override
     public int getComparatorOutputSignal(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity,
                                          int slotIndex, ItemStack moduleStack) {
-        if (blockEntity == null || slotIndex < 0 || slotIndex >= MachineFrameworkBlockEntity.GRID_SIZE) return 0;
+        if (blockEntity == null || slotIndex < 0 || slotIndex >= blockEntity.getGridSize()) return 0;
         int compostLevel = Math.clamp(blockEntity.getModuleData(slotIndex, COMPOST_LEVEL_CHANNEL),
                 0, MAX_COMPOST_LEVEL);
         if (compostLevel < MAX_COMPOST_LEVEL) return compostLevel;
         return blockEntity.getModuleData(slotIndex, MATURATION_TICKS_CHANNEL) > 0 ? 7 : 8;
     }
 
+    /** Consumes compostable inputs, advances maturation, and outputs bone meal when ready.
+     *
+     * @param level world containing the machine
+     * @param pos machine position
+     * @param blockEntity machine containing this module
+     * @param slotIndex module-grid slot containing this module
+     * @param stack installed module stack with its link configuration
+     */
     @Override
     protected void processModule(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity, int slotIndex, ItemStack stack) {
         Map<GridDirection, ProcessingMode> modes = getSlotModes(stack, NBT_KEY);
@@ -198,6 +266,12 @@ public class ComposterModuleItem extends ProcessingModuleItem implements IModule
         }
     }
 
+    /** Inserts one Bone Meal into the first compatible configured output slot.
+     *
+     * @param itemHandler machine inventory handler
+     * @param outputSlots configured output inventory slots
+     * @return whether the Bone Meal was inserted
+     */
     private static boolean tryOutputBoneMeal(ItemStackHandler itemHandler, List<Integer> outputSlots) {
         ItemStack boneMeal = new ItemStack(Items.BONE_MEAL);
         for (int outSlot : outputSlots) {
@@ -215,6 +289,10 @@ public class ComposterModuleItem extends ProcessingModuleItem implements IModule
         return false;
     }
 
+    /** Lists the disabled, input, and output modes supported by this module.
+     *
+     * @return supported direction modes
+     */
     @Override
     public SlotMode[] getSupportedModes() {
         return new SlotMode[]{SlotMode.DISABLED, SlotMode.INPUT, SlotMode.OUTPUT};

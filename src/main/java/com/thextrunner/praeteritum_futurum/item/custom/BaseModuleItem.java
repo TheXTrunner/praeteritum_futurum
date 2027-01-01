@@ -5,6 +5,7 @@ import com.thextrunner.praeteritum_futurum.ModTags;
 import com.thextrunner.praeteritum_futurum.api.module.IItemHandlerModule;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleFamily;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleOverviewTooltip;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleInventoryAccess;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleSettingProvider;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleTickHandler;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleRedstoneControl;
@@ -13,9 +14,11 @@ import com.thextrunner.praeteritum_futurum.api.module.ModuleFamily;
 import com.thextrunner.praeteritum_futurum.api.module.RedstoneControlMode;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleSetting;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
+import com.thextrunner.praeteritum_futurum.block.MachineGridLayout;
 import com.thextrunner.praeteritum_futurum.block.RelativeSide;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
+import com.thextrunner.praeteritum_futurum.module.ui.ModuleOverlayGeometry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -52,7 +55,7 @@ import java.util.Map;
  * this class to provide their own runtime conventions.
  */
 public abstract class BaseModuleItem extends Item implements IItemHandlerModule, IModuleTickHandler,
-        IModuleSettingProvider, IModuleOverviewTooltip, IModuleFamily {
+        IModuleSettingProvider, IModuleOverviewTooltip, IModuleFamily, IModuleInventoryAccess {
     /**
      * Creates a module item with shared overlay, inventory, and lifecycle hooks. Grid-specific
      * configuration is provided by {@link GridModuleBase}.
@@ -77,8 +80,10 @@ public abstract class BaseModuleItem extends Item implements IItemHandlerModule,
      * Set by the overlay renderer (e.g., MachineInfoScreen) before calling renderCustomOverlay.
      */
     private int overlaySlotIndex = -1;
+    private MachineGridLayout overlayGridLayout = MachineGridLayout.MACHINE_FRAMEWORK;
 
     private static final String REDSTONE_CONTROL_SOURCES_KEY = "RedstoneControlSources";
+    /** Stable setting ID used to expose this module's redstone-control mode. */
     public static final ResourceLocation REDSTONE_CONTROL_MODE_SETTING_ID =
             ResourceLocation.fromNamespaceAndPath("praeteritum_futurum", "redstone_control_mode");
     private final ModuleSetting<Integer> redstoneControlModeSetting = new ModuleSetting<>(
@@ -105,6 +110,22 @@ public abstract class BaseModuleItem extends Item implements IItemHandlerModule,
      */
     public void setOverlaySlotIndex(int index) {
         this.overlaySlotIndex = index;
+    }
+
+    /** Sets the layout used to render direction controls in the module overlay.
+     *
+     * @param gridRows number of rows in the active machine grid
+     */
+    public void setOverlayGridRows(int gridRows) {
+        this.overlayGridLayout = MachineGridLayout.forRows(gridRows);
+    }
+
+    /** Sets the machine grid layout used by overlay direction controls.
+     *
+     * @param gridLayout active grid layout, or {@code null} to use the standard layout
+     */
+    public void setOverlayGridLayout(MachineGridLayout gridLayout) {
+        this.overlayGridLayout = gridLayout == null ? MachineGridLayout.MACHINE_FRAMEWORK : gridLayout;
     }
 
     /**
@@ -142,6 +163,12 @@ public abstract class BaseModuleItem extends Item implements IItemHandlerModule,
      * Tests whether the pointer should suppress an underlying item tooltip while over this overlay.
      * The default uses the same bounds as overlay interaction; modules may allow a small visual-edge
      * tolerance without widening their clickable area.
+     *
+     * @param mouseX pointer x coordinate
+     * @param mouseY pointer y coordinate
+     * @param slotX absolute x coordinate of the module slot
+     * @param slotY absolute y coordinate of the module slot
+     * @return whether the underlying item tooltip should be suppressed
      */
     public boolean isPointInOverlayForTooltip(double mouseX, double mouseY, int slotX, int slotY) {
         return isPointInOverlay(mouseX, mouseY, slotX, slotY);
@@ -159,7 +186,7 @@ public abstract class BaseModuleItem extends Item implements IItemHandlerModule,
      * @return whether the point is within the rectangle, including its top and left edges only
      */
     protected static boolean isWithinBounds(double mouseX, double mouseY, int x, int y, int width, int height) {
-        return mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height;
+        return ModuleOverlayGeometry.contains(mouseX, mouseY, x, y, width, height);
     }
 
     /**
@@ -251,6 +278,13 @@ public abstract class BaseModuleItem extends Item implements IItemHandlerModule,
     @Override
     public abstract List<Component> getMachineOverviewTooltip(ItemStack stack);
 
+    /** Checks whether the module has any configured grid link, I/O face, or non-empty config slot.
+     *
+     * @param stack installed module stack
+     * @param blockEntity machine containing the module, when available
+     * @param slotIndex module-grid slot containing this module
+     * @return whether the machine overview should mark this module as configured
+     */
     @Override
     public boolean isMachineOverviewConfigured(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
                                                int slotIndex) {
@@ -270,13 +304,26 @@ public abstract class BaseModuleItem extends Item implements IItemHandlerModule,
     /**
      * Returns whether this configurable module has saved item data to show in its standalone tooltip.
      * Modules can override this when empty or runtime-only custom data should not count as configuration.
+     *
+     * @param stack module item stack being inspected
+     * @param context tooltip context provided by the item renderer
+     * @return whether the stack should display the configured status marker
      */
     protected boolean hasItemTooltipConfiguration(ItemStack stack, Item.TooltipContext context) {
         CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
-        return stack.is(ModTags.Items.CONFIGURABLE_MODULES)
-                && customData != null && !customData.copyTag().isEmpty();
+        if (!stack.is(ModTags.Items.CONFIGURABLE_MODULES) || customData == null) return false;
+        CompoundTag savedData = customData.copyTag();
+        savedData.remove(com.thextrunner.praeteritum_futurum.api.module.ModuleObserverEvents.EVENT_COUNT_KEY);
+        return !savedData.isEmpty();
     }
 
+    /** Adds the configured marker when saved module settings contain meaningful configuration.
+     *
+     * @param stack module stack whose saved data is inspected
+     * @param context item tooltip context
+     * @param tooltipComponents tooltip lines to append to
+     * @param tooltipFlag tooltip display flags
+     */
     @Override
     public void appendHoverText(@NotNull ItemStack stack, Item.@NotNull TooltipContext context,
                                 @NotNull List<Component> tooltipComponents,
@@ -520,21 +567,6 @@ public abstract class BaseModuleItem extends Item implements IItemHandlerModule,
         return tooltip;
     }
 
-    /**
-     * Controls whether the module's center slot (the module slot itself) should allow
-     * normal inventory interaction (pickup/place items) while the config overlay is open.
-     * Override to return {@code true} if the module has an actual inventory slot that
-     * the player should be able to interact with while configuring (e.g., Jukebox Module's disc slot).
-     * <p>
-     * The default implementation returns {@code false}, which blocks clicks on the module slot
-     * while the overlay is open (preventing accidental item manipulation during configuration).
-     * </p>
-     *
-     * @return whether the module's center inventory slot remains interactable while configuring
-     */
-    public boolean allowsCenterSlotInteraction() {
-        return false;
-    }
 
     /**
      * Controls whether the module's slot item should be hidden in the machine screen.
@@ -606,55 +638,40 @@ public abstract class BaseModuleItem extends Item implements IItemHandlerModule,
      * @return whether the target slot should be hidden by this overlay
      */
     public boolean shouldHideSlot(int configuringSlotIndex, int targetSlotIndex) {
-        int row = configuringSlotIndex / MachineFrameworkBlockEntity.GRID_WIDTH;
-        int col = configuringSlotIndex % MachineFrameworkBlockEntity.GRID_WIDTH;
+        return shouldHideSlot(configuringSlotIndex, targetSlotIndex, MachineGridLayout.MACHINE_FRAMEWORK);
+    }
+
+    /** Checks whether the module overlay covers a target slot in a grid with the supplied row count.
+     *
+     * @param configuringSlotIndex slot whose configuration overlay is open
+     * @param targetSlotIndex slot being checked
+     * @param gridRows number of rows in the machine grid
+     * @return whether the target slot should be hidden
+     */
+    public boolean shouldHideSlot(int configuringSlotIndex, int targetSlotIndex, int gridRows) {
+        return shouldHideSlot(configuringSlotIndex, targetSlotIndex, MachineGridLayout.forRows(gridRows));
+    }
+
+    /** Checks whether the module overlay covers a target slot in the supplied grid layout.
+     *
+     * @param configuringSlotIndex slot whose configuration overlay is open
+     * @param targetSlotIndex slot being checked
+     * @param gridLayout machine grid layout
+     * @return whether the target slot should be hidden
+     */
+    public boolean shouldHideSlot(int configuringSlotIndex, int targetSlotIndex, MachineGridLayout gridLayout) {
+        if (gridLayout == null || !gridLayout.containsSlot(configuringSlotIndex)
+                || !gridLayout.containsSlot(targetSlotIndex)) return false;
 
         if (targetSlotIndex == configuringSlotIndex) return true;
-        if (row > 0 && targetSlotIndex == configuringSlotIndex - MachineFrameworkBlockEntity.GRID_WIDTH) return true;
-        if (row < MachineFrameworkBlockEntity.GRID_ROWS - 1 && targetSlotIndex == configuringSlotIndex + MachineFrameworkBlockEntity.GRID_WIDTH) return true;
-        if (col > 0 && targetSlotIndex == configuringSlotIndex - 1) return true;
-        if (col < MachineFrameworkBlockEntity.GRID_WIDTH - 1 && targetSlotIndex == configuringSlotIndex + 1) return true;
-        return row > 0 && col > 0 && targetSlotIndex == configuringSlotIndex - MachineFrameworkBlockEntity.GRID_WIDTH - 1;
+        for (GridDirection direction : GridDirection.VALUES) {
+            if (gridLayout.getAdjacentSlotIndex(configuringSlotIndex, direction) == targetSlotIndex) return true;
+        }
+        int upperSlot = gridLayout.getAdjacentSlotIndex(configuringSlotIndex, GridDirection.UP);
+        return upperSlot >= 0
+                && gridLayout.getAdjacentSlotIndex(upperSlot, GridDirection.LEFT) == targetSlotIndex;
     }
 
-    /**
-     * Controls whether this module's inventory slot should be interactable by the player
-     * in the machine UI (pickup/place items). This is opt-in: modules must explicitly
-     * override this to return {@code true} to allow player interaction with their slot.
-     * <p>
-     * The default implementation returns {@code false}, meaning the slot is not interactable
-     * — items can only be transferred via IO modules or other automation.
-     * </p>
-     * <p>
-     * Example: The Jukebox Module returns {@code true} so the player can manually
-     * place/remove music discs from its slot while the config overlay is open.
-     * </p>
-     *
-     * @return whether the player may interact with this module's inventory slot in the machine UI
-     */
-    @SuppressWarnings("unused")
-    public boolean hasInteractableInventorySlot() {
-        return false;
-    }
-
-    /**
-     * Checks whether an item is valid for this module's interactable inventory slot.
-     * Used by the machine UI to decide whether clicking the module with this item
-     * should place the item or open the config overlay.
-     * <p>
-     * The default implementation returns {@code false}. Override to return {@code true}
-     * for items that the module accepts (e.g., music discs for the Jukebox Module).
-     * </p>
-     *
-     * @param stack the item the player is holding
-     * @param blockEntity the machine framework block entity
-     * @param slotIndex the module's slot index in the grid
-     * @return {@code true} if the item can be placed in this module's inventory slot
-     */
-    @SuppressWarnings("unused")
-    public boolean isItemValidForSlot(ItemStack stack, MachineFrameworkBlockEntity blockEntity, int slotIndex) {
-        return false;
-    }
 
     /**
      * Controls whether this module uses the center slot in its config overlay.
@@ -731,7 +748,10 @@ public abstract class BaseModuleItem extends Item implements IItemHandlerModule,
      */
     public void renderCustomOverlay(GuiGraphics graphics, int slotX, int slotY, ItemStack stack, MachineFrameworkBlockEntity blockEntity, Font font) {}
 
-    /** @return whether this module implements the shared redstone-control capability */
+    /** Returns whether this module implements and enables the shared redstone-control capability.
+     *
+     * @return whether shared redstone control is available for this module
+     */
     public boolean supportsRedstoneControl() {
         return this instanceof IModuleRedstoneControl && getSupportedRedstoneControlModes().length > 0;
     }
@@ -749,9 +769,10 @@ public abstract class BaseModuleItem extends Item implements IItemHandlerModule,
                 ? redstoneControlModeSetting : null;
     }
 
-    /**
-     * @return the shared typed setting descriptor; it is exposed by {@link #getModuleSetting(ResourceLocation)}
-     * only when this module supports redstone control
+    /** Returns the shared typed redstone-control setting descriptor.
+     * It is exposed by {@link #getModuleSetting(ResourceLocation)} only when this module supports redstone control.
+     *
+     * @return the shared redstone-control setting descriptor
      */
     public ModuleSetting<Integer> getRedstoneControlModeSetting() {
         return redstoneControlModeSetting;
@@ -780,13 +801,13 @@ public abstract class BaseModuleItem extends Item implements IItemHandlerModule,
      * @return strongest signal strength clamped to the vanilla range of 0 through 15
      */
     public int getRedstoneControlSignal(MachineFrameworkBlockEntity blockEntity, int slotIndex) {
-        if (blockEntity == null || slotIndex < 0 || slotIndex >= MachineFrameworkBlockEntity.GRID_SIZE) {
+        if (blockEntity == null || slotIndex < 0 || slotIndex >= blockEntity.getGridSize()) {
             return 0;
         }
 
         int strongestSignal = blockEntity.getRedstoneInputSignal();
         for (GridDirection direction : GridDirection.VALUES) {
-            int adjacentSlot = getAdjacentSlotIndex(slotIndex, direction);
+            int adjacentSlot = getAdjacentSlotIndex(slotIndex, direction, blockEntity);
             if (adjacentSlot < 0) continue;
 
             ItemStack adjacentStack = blockEntity.getModuleHandler().getStackInSlot(adjacentSlot);
@@ -814,13 +835,13 @@ public abstract class BaseModuleItem extends Item implements IItemHandlerModule,
         }
         CompoundTag selectedSources = getCustomTag(stack, REDSTONE_CONTROL_SOURCES_KEY);
         if (selectedSources.isEmpty()) return getRedstoneControlSignal(blockEntity, slotIndex);
-        if (blockEntity == null || slotIndex < 0 || slotIndex >= MachineFrameworkBlockEntity.GRID_SIZE) {
+        if (blockEntity == null || slotIndex < 0 || slotIndex >= blockEntity.getGridSize()) {
             return 0;
         }
 
         int strongestSignal = 0;
         for (GridDirection direction : GridDirection.VALUES) {
-            int adjacentSlot = getAdjacentSlotIndex(slotIndex, direction);
+            int adjacentSlot = getAdjacentSlotIndex(slotIndex, direction, blockEntity);
             if (adjacentSlot < 0 || !isRedstoneControlSourceEnabled(stack, direction)) continue;
 
             ItemStack adjacentStack = blockEntity.getModuleHandler().getStackInSlot(adjacentSlot);
@@ -834,6 +855,13 @@ public abstract class BaseModuleItem extends Item implements IItemHandlerModule,
         return Math.clamp(strongestSignal, 0, 15);
     }
 
+    /** Reads the adjacent Redstone Module edge facing the controlled module.
+     *
+     * @param blockEntity machine containing both modules
+     * @param adjacentSlot grid slot occupied by the adjacent Redstone Module
+     * @param direction direction from the controlled module toward the Redstone Module
+     * @return signal strength emitted from the adjacent module's facing edge channel
+     */
     private int getAdjacentRedstoneModuleSignal(MachineFrameworkBlockEntity blockEntity, int adjacentSlot,
                                                 GridDirection direction) {
         // moduleData channels for a redstone module are [top, bottom, left, right].
@@ -872,8 +900,8 @@ public abstract class BaseModuleItem extends Item implements IItemHandlerModule,
     public boolean isRedstoneControlSource(MachineFrameworkBlockEntity blockEntity, int slotIndex,
                                            GridDirection direction) {
         if (!supportsRedstoneControlSourceSelection() || blockEntity == null || direction == null
-                || slotIndex < 0 || slotIndex >= MachineFrameworkBlockEntity.GRID_SIZE) return false;
-        int adjacentSlot = getAdjacentSlotIndex(slotIndex, direction);
+                || slotIndex < 0 || slotIndex >= blockEntity.getGridSize()) return false;
+        int adjacentSlot = getAdjacentSlotIndex(slotIndex, direction, blockEntity);
         if (adjacentSlot < 0 || adjacentSlot >= blockEntity.getModuleHandler().getSlots()) return false;
         ItemStack adjacentStack = blockEntity.getModuleHandler().getStackInSlot(adjacentSlot);
         return adjacentStack.getItem() instanceof IoModuleItem
@@ -1023,6 +1051,11 @@ public abstract class BaseModuleItem extends Item implements IItemHandlerModule,
         return modes == null ? new RedstoneControlMode[0] : modes.clone();
     }
 
+    /** Checks whether a redstone control mode is among this module's advertised policies.
+     *
+     * @param mode mode to validate
+     * @return whether the module supports the mode
+     */
     private boolean isRedstoneControlModeSupported(RedstoneControlMode mode) {
         for (RedstoneControlMode supportedMode : getSupportedRedstoneControlModes()) {
             if (supportedMode == mode) return true;
@@ -1030,6 +1063,11 @@ public abstract class BaseModuleItem extends Item implements IItemHandlerModule,
         return false;
     }
 
+    /** Checks whether a saved mode ID belongs to one of this module's advertised policies.
+     *
+     * @param id serialized mode identifier to validate
+     * @return whether a supported mode uses this identifier
+     */
     private boolean isRedstoneControlModeIdSupported(int id) {
         for (RedstoneControlMode mode : getSupportedRedstoneControlModes()) {
             if (mode.getId() == id) return true;
@@ -1240,6 +1278,8 @@ public abstract class BaseModuleItem extends Item implements IItemHandlerModule,
         NONE,
         /** Inventory module — provides item storage */
         INVENTORY,
+        /** Tank module — provides fluid storage */
+        TANK,
         /** IO module — determines world-facing directions */
         IO,
         /** Filter module — filters items flowing through IO */
@@ -1263,6 +1303,19 @@ public abstract class BaseModuleItem extends Item implements IItemHandlerModule,
         return dir.getAdjacentSlotIndex(slotIndex);
     }
 
+    /** Returns the adjacent slot index using the machine's active grid layout.
+     *
+     * @param slotIndex module-grid slot to start from
+     * @param dir adjacent grid direction
+     * @param blockEntity machine whose grid layout is used, or {@code null} for the standard layout
+     * @return adjacent slot index, or {@code -1} at a grid border
+     */
+    public static int getAdjacentSlotIndex(int slotIndex, GridDirection dir,
+                                           MachineFrameworkBlockEntity blockEntity) {
+        return dir.getAdjacentSlotIndex(slotIndex, blockEntity == null
+                ? MachineGridLayout.MACHINE_FRAMEWORK : blockEntity.getGridLayout());
+    }
+
     /**
      * Checks if the given slot index has an adjacent slot in the specified direction.
      * Returns false for border positions where no adjacent slot exists.
@@ -1276,6 +1329,18 @@ public abstract class BaseModuleItem extends Item implements IItemHandlerModule,
         return dir.hasAdjacentSlot(slotIndex);
     }
 
+    /** Checks for an adjacent slot using the machine's active grid layout.
+     *
+     * @param slotIndex module-grid slot to start from
+     * @param dir adjacent grid direction
+     * @param blockEntity machine whose grid layout is used, or {@code null} for the standard layout
+     * @return whether the adjacent module-grid slot exists
+     */
+    public boolean hasAdjacentSlot(int slotIndex, GridDirection dir, MachineFrameworkBlockEntity blockEntity) {
+        return dir.hasAdjacentSlot(slotIndex, blockEntity == null
+                ? MachineGridLayout.MACHINE_FRAMEWORK : blockEntity.getGridLayout());
+    }
+
     /**
      * Static version of {@link #hasAdjacentSlot(int, GridDirection)} for use in static contexts.
      *
@@ -1285,6 +1350,17 @@ public abstract class BaseModuleItem extends Item implements IItemHandlerModule,
      */
     public static boolean hasAdjacentSlotStatic(int slotIndex, GridDirection dir) {
         return dir.hasAdjacentSlot(slotIndex);
+    }
+
+    /** Checks for an adjacent slot in a standard-width grid with the supplied row count.
+     *
+     * @param slotIndex module-grid slot to start from
+     * @param dir adjacent grid direction
+     * @param gridRows number of grid rows
+     * @return whether the adjacent module-grid slot exists
+     */
+    public static boolean hasAdjacentSlotStatic(int slotIndex, GridDirection dir, int gridRows) {
+        return dir.hasAdjacentSlot(slotIndex, gridRows);
     }
 
     /**
@@ -1297,7 +1373,7 @@ public abstract class BaseModuleItem extends Item implements IItemHandlerModule,
      * @return adjacent module category, or {@link AdjacentModuleType#NONE}
      */
     public static AdjacentModuleType getAdjacentModuleType(MachineFrameworkBlockEntity blockEntity, int slotIndex, GridDirection dir) {
-        int adjSlot = getAdjacentSlotIndex(slotIndex, dir);
+        int adjSlot = getAdjacentSlotIndex(slotIndex, dir, blockEntity);
         if (adjSlot < 0) {
             return AdjacentModuleType.NONE;
         }
@@ -1322,6 +1398,7 @@ public abstract class BaseModuleItem extends Item implements IItemHandlerModule,
         if (stack.isEmpty()) return AdjacentModuleType.NONE;
 
         if (stack.is(ModItems.INVENTORY_MODULE.get())) return AdjacentModuleType.INVENTORY;
+        if (stack.is(ModItems.TANK_MODULE.get())) return AdjacentModuleType.TANK;
         if (stack.is(ModItems.IO_MODULE.get())) return AdjacentModuleType.IO;
         if (stack.is(ModItems.FILTER_MODULE.get())) return AdjacentModuleType.FILTER;
         Item item = stack.getItem();
@@ -1369,7 +1446,7 @@ public abstract class BaseModuleItem extends Item implements IItemHandlerModule,
      * @return true if there's an adjacent slot with an allowed module type
      */
     public boolean hasAllowedAdjacentModule(MachineFrameworkBlockEntity blockEntity, int slotIndex, GridDirection dir) {
-        if (!hasAdjacentSlotStatic(slotIndex, dir)) return false;
+        if (!hasAdjacentSlotStatic(slotIndex, dir, blockEntity.getGridRows())) return false;
         AdjacentModuleType type = getAdjacentModuleType(blockEntity, slotIndex, dir);
         return isAdjacentModuleAllowed(type);
     }
@@ -1387,15 +1464,40 @@ public abstract class BaseModuleItem extends Item implements IItemHandlerModule,
      */
     @Nullable
     public GridDirection getClickedDirection(int slotX, int slotY, double mx, double my, int slotIndex) {
-        int centerX = slotX + 8;
-        int centerY = slotY + 8;
-        int offset = 18;
+        return getClickedDirection(slotX, slotY, mx, my, slotIndex, MachineGridLayout.MACHINE_FRAMEWORK.rows());
+    }
 
-        if (hasAdjacentSlotStatic(slotIndex, GridDirection.UP) && isInsideButton(mx, my, centerX, slotY - (offset - 8))) return GridDirection.UP;
-        if (hasAdjacentSlotStatic(slotIndex, GridDirection.LEFT) && isInsideButton(mx, my, slotX - (offset - 8), centerY)) return GridDirection.LEFT;
-        if (hasAdjacentSlotStatic(slotIndex, GridDirection.RIGHT) && isInsideButton(mx, my, slotX + 16 + (offset - 8), centerY)) return GridDirection.RIGHT;
-        if (hasAdjacentSlotStatic(slotIndex, GridDirection.DOWN) && isInsideButton(mx, my, centerX, slotY + 16 + (offset - 8))) return GridDirection.DOWN;
-        return null;
+    /** Resolves a clicked direction button in a standard-width grid with the supplied row count.
+     *
+     * @param slotX x coordinate of the module slot
+     * @param slotY y coordinate of the module slot
+     * @param mx pointer x coordinate
+     * @param my pointer y coordinate
+     * @param slotIndex module-grid slot containing this module
+     * @param gridRows number of grid rows
+     * @return clicked grid direction, or {@code null} when no available direction button was hit
+     */
+    @Nullable
+    public GridDirection getClickedDirection(int slotX, int slotY, double mx, double my,
+                                             int slotIndex, int gridRows) {
+        return ModuleOverlayGeometry.getClickedDirection(slotX, slotY, mx, my, slotIndex,
+                MachineGridLayout.forRows(gridRows));
+    }
+
+    /** Resolves a clicked direction button in the supplied machine grid layout.
+     *
+     * @param slotX x coordinate of the module slot
+     * @param slotY y coordinate of the module slot
+     * @param mx pointer x coordinate
+     * @param my pointer y coordinate
+     * @param slotIndex module-grid slot containing this module
+     * @param gridLayout active machine grid layout
+     * @return clicked grid direction, or {@code null} when no available direction button was hit
+     */
+    @Nullable
+    public GridDirection getClickedDirection(int slotX, int slotY, double mx, double my,
+                                             int slotIndex, MachineGridLayout gridLayout) {
+        return ModuleOverlayGeometry.getClickedDirection(slotX, slotY, mx, my, slotIndex, gridLayout);
     }
 
     /**
@@ -1412,22 +1514,8 @@ public abstract class BaseModuleItem extends Item implements IItemHandlerModule,
      */
     protected boolean isDirectionButtonAt(double mouseX, double mouseY, int slotX, int slotY,
                                           GridDirection direction) {
-        int slotIndex = getOverlaySlotIndex();
-        if (slotIndex >= 0 && !hasAdjacentSlot(slotIndex, direction)) return false;
-
-        int centerX = slotX + 8;
-        int centerY = slotY + 8;
-        int buttonX = switch (direction) {
-            case UP, DOWN -> centerX;
-            case LEFT -> slotX - 10;
-            case RIGHT -> slotX + 26;
-        };
-        int buttonY = switch (direction) {
-            case UP -> slotY - 10;
-            case DOWN -> slotY + 26;
-            case LEFT, RIGHT -> centerY;
-        };
-        return isInsideButton(mouseX, mouseY, buttonX, buttonY);
+        return ModuleOverlayGeometry.isDirectionButtonAt(mouseX, mouseY, slotX, slotY,
+                getOverlaySlotIndex(), overlayGridLayout, direction);
     }
 
     /**
@@ -1457,7 +1545,7 @@ public abstract class BaseModuleItem extends Item implements IItemHandlerModule,
      * @return whether the pointer lies within the 16-by-16-pixel hit area
      */
     public static boolean isInsideButton(double mx, double my, int x, int y) {
-        return mx >= x - 8 && mx < x + 8 && my >= y - 8 && my < y + 8;
+        return ModuleOverlayGeometry.containsButton(mx, my, x, y);
     }
 
     // ========================================================================
@@ -1488,7 +1576,7 @@ public abstract class BaseModuleItem extends Item implements IItemHandlerModule,
     public boolean validateDirectionConfig(ItemStack stack, MachineFrameworkBlockEntity blockEntity, int slotIndex) {
         boolean changed = false;
         for (GridDirection dir : GridDirection.VALUES) {
-            if (!dir.hasAdjacentSlot(slotIndex)) {
+            if (!dir.hasAdjacentSlot(slotIndex, blockEntity.getGridRows())) {
                 // Border — reset if configured
                 if (isDirectionConfigured(stack, dir)) {
                     resetDirection(stack, dir, blockEntity, slotIndex);

@@ -2,25 +2,30 @@ package com.thextrunner.praeteritum_futurum.screen;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleOverviewTooltip;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleInventoryAccess;
 import com.thextrunner.praeteritum_futurum.api.module.ModulePanel;
 import com.thextrunner.praeteritum_futurum.api.module.client.ModulePanelClientView;
 import com.thextrunner.praeteritum_futurum.api.module.ITextInputModule;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
+import com.thextrunner.praeteritum_futurum.block.MachineGridLayout;
 import com.thextrunner.praeteritum_futurum.client.ModulePanelClientRegistry;
 import com.thextrunner.praeteritum_futurum.item.custom.GridModuleBase;
 import com.thextrunner.praeteritum_futurum.item.custom.BaseModuleItem;
+import com.thextrunner.praeteritum_futurum.item.custom.TankModuleItem;
 import com.thextrunner.praeteritum_futurum.api.module.IConfigurableModule;
 import com.thextrunner.praeteritum_futurum.network.ServerboundOpenModuleConfigPacket;
 import com.thextrunner.praeteritum_futurum.network.ServerboundSetModulePanelStatePacket;
 import com.thextrunner.praeteritum_futurum.network.ServerboundSetModuleSettingPacket;
 import com.thextrunner.praeteritum_futurum.network.ServerboundSetModuleSettingTargetPacket;
+import com.thextrunner.praeteritum_futurum.network.ServerboundTankModuleActionPacket;
 import com.thextrunner.praeteritum_futurum.network.ServerboundToggleRedstoneControlSourcePacket;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.chat.Component;
@@ -41,7 +46,7 @@ import java.util.List;
 /**
  * GUI screen for viewing and interacting with the Machine Framework's modules and inventory.
  * <p>
- * Renders the 27-slot module grid with module overlays, player inventory slots, machine access
+ * Renders the machine's module grid with module overlays, player inventory slots, machine access
  * controls, and module tooltips. Overlay controls capture clicks in their bounds; uncovered slots
  * remain interactive when their slot handlers allow it.
  */
@@ -49,6 +54,8 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
     /** GUI texture — uses the vanilla shulker box texture as the base. */
     private static final ResourceLocation TEXTURE =
             ResourceLocation.withDefaultNamespace("textures/gui/container/shulker_box.png");
+    private static final ResourceLocation FULL_CHEST_TEXTURE =
+            ResourceLocation.withDefaultNamespace("textures/gui/container/generic_54.png");
     private int configuringSlotIndex = -1;
     private boolean lastClickWasOverlay = false;
     private boolean modulePanelClosedOnClick;
@@ -57,10 +64,17 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
 
     private final MachineInfoTextInputPanel textInputPanel = new MachineInfoTextInputPanel();
 
+    /** Creates the machine information screen and restores any initial inline module overlay.
+     *
+     * @param menu read-only machine menu supplying grid and overlay state
+     * @param playerInventory inventory displayed by the screen
+     * @param title screen title
+     */
     public MachineInfoScreen(MachineInfoMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title);
         this.imageWidth = 176;
-        this.imageHeight = 166;
+        boolean fullGrid = menu.getGridLayout().rows() > MachineGridLayout.MACHINE_FRAMEWORK.rows();
+        this.imageHeight = fullGrid ? 222 : 166;
         this.inventoryLabelY = this.imageHeight - 94;
 
         int initialSlot = menu.getInitialConfiguringSlotIndex();
@@ -74,6 +88,10 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
         }
     }
 
+    /** Updates the menu and server with the module selected for inline settings.
+     *
+     * @param moduleSlot grid slot selected for configuration, or {@code -1} to clear the target
+     */
     private void updateModuleSettingTarget(int moduleSlot) {
         int target = moduleSlot;
         if (!menu.setActiveModuleSettingTarget(moduleSlot)) {
@@ -83,6 +101,13 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
         PacketDistributor.sendToServer(new ServerboundSetModuleSettingTargetPacket(menu.getBlockPos(), target));
     }
 
+    /** Draws the background texture selected for the machine's grid tier.
+     *
+     * @param guiGraphics screen rendering context
+     * @param partialTick interpolation fraction for the current frame
+     * @param mouseX pointer x-coordinate
+     * @param mouseY pointer y-coordinate
+     */
     @Override
     protected void renderBg(GuiGraphics guiGraphics, float partialTick, int mouseX, int mouseY) {
         RenderSystem.setShader(GameRenderer::getPositionTexShader);
@@ -91,19 +116,30 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
         int x = (this.width - this.imageWidth) / 2;
         int y = (this.height - this.imageHeight) / 2;
 
-        guiGraphics.blit(TEXTURE, x, y, 0, 0, this.imageWidth, this.imageHeight);
+        ResourceLocation texture = menu.getGridLayout().rows() > MachineGridLayout.MACHINE_FRAMEWORK.rows()
+                ? FULL_CHEST_TEXTURE : TEXTURE;
+        guiGraphics.blit(texture, x, y, 0, 0, this.imageWidth, this.imageHeight);
     }
 
+    /** Checks whether a menu slot is hidden or covered by the active module overlay.
+     *
+     * @param slotIndex menu slot index to test
+     * @return whether the slot is covered by a module panel or inline overlay
+     */
     private boolean isSlotInActiveOverlay(int slotIndex) {
         if (isModulePanelCoveringSlot(slotIndex)) return true;
-        if (configuringSlotIndex < 0 || configuringSlotIndex >= 27) return false;
-        Slot slot = this.menu.slots.get(configuringSlotIndex);
+        int overlayMenuSlot = menu.getGridMenuSlotIndex(configuringSlotIndex);
+        if (overlayMenuSlot < 0) return false;
+        Slot slot = this.menu.slots.get(overlayMenuSlot);
         MachineFrameworkBlockEntity blockEntity = this.menu.getBlockEntity();
         if (blockEntity == null) return false;
 
-        ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(slot.index);
+        int overlayMachineSlot = menu.getGridMenuSlotIndex(slot.index);
+        ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(overlayMachineSlot);
         if (moduleStack.getItem() instanceof BaseModuleItem baseModule) {
-            if (baseModule.shouldHideSlot(configuringSlotIndex, slotIndex)) return true;
+            if (slotIndex < menu.getGridSize()
+                    && baseModule.shouldHideSlot(configuringSlotIndex, menu.getGridMenuSlotIndex(slotIndex),
+                    blockEntity.getGridLayout())) return true;
 
             if (slotIndex >= 0 && slotIndex < this.menu.slots.size()) {
                 Slot targetSlot = this.menu.slots.get(slotIndex);
@@ -117,46 +153,55 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
         return false;
     }
 
+    /** Renders a menu slot unless it is covered by an overlay, then draws its module overlay when applicable.
+     *
+     * @param graphics screen rendering context
+     * @param slot menu slot to render
+     */
     @Override
     protected void renderSlot(@NotNull GuiGraphics graphics, @NotNull Slot slot) {
         int menuSlotIndex = menu.slots.indexOf(slot);
+        int overlayMenuSlot = menu.getGridMenuSlotIndex(configuringSlotIndex);
         if (menu.isModulePanelSlot(menuSlotIndex) || isModulePanelCoveringSlot(menuSlotIndex)) return;
-        if (menuSlotIndex < 27 && isSlotInActiveOverlay(menuSlotIndex)) {
+        if (menuSlotIndex < menu.getGridSize() && isSlotInActiveOverlay(menuSlotIndex)) {
             return;
         }
 
         // Keep player inventory items from rendering over any active module overlay controls.
         boolean hideItem = isPlayerSlotUnderActiveOverlay(slot);
-        if (menuSlotIndex < 27) {
+        if (menuSlotIndex < menu.getGridSize()) {
             MachineFrameworkBlockEntity blockEntity = this.menu.getBlockEntity();
             if (blockEntity != null) {
-                ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(menuSlotIndex);
+                int globalSlot = menu.getGridMenuSlotIndex(menuSlotIndex);
+                ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(globalSlot);
                 if (moduleStack.getItem() instanceof BaseModuleItem baseModule) {
-                    hideItem = baseModule.hidesSlotItemInMachineScreen(moduleStack, blockEntity, menuSlotIndex);
+                    hideItem = baseModule.hidesSlotItemInMachineScreen(moduleStack, blockEntity, globalSlot);
                 }
             }
         }
 
-        if (hideItem) {
-            // Temporarily clear the slot item so super.renderSlot() only draws the background
-            ItemStack saved = slot.getItem();
-            slot.set(ItemStack.EMPTY);
-            super.renderSlot(graphics, slot);
-            slot.set(saved); // Restore the item
-        } else {
+        // Hidden items are already covered by the GUI texture; never clear a real handler slot while rendering.
+        if (!hideItem) {
             super.renderSlot(graphics, slot);
         }
 
         // Skip rendering the module overlay for the slot that currently has the config overlay open
-        if (menuSlotIndex < 27 && menuSlotIndex != configuringSlotIndex) {
+        if (menuSlotIndex < menu.getGridSize() && menuSlotIndex != overlayMenuSlot) {
             MachineFrameworkBlockEntity blockEntity = this.menu.getBlockEntity();
             if (blockEntity != null) {
-                ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(menuSlotIndex);
-                com.thextrunner.praeteritum_futurum.client.ModuleScreenRenderer.renderModuleOverlay(graphics, slot, moduleStack, blockEntity);
+                int globalSlot = menu.getGridMenuSlotIndex(menuSlotIndex);
+                ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(globalSlot);
+                com.thextrunner.praeteritum_futurum.client.ModuleScreenRenderer.renderModuleOverlay(
+                        graphics, slot, moduleStack, blockEntity, globalSlot);
             }
         }
     }
 
+    /** Checks whether an open module panel overlaps the given menu slot.
+     *
+     * @param menuSlotIndex menu slot index to test
+     * @return whether the panel covers the slot, excluding the panel's own slots
+     */
     private boolean isModulePanelCoveringSlot(int menuSlotIndex) {
         if (!menu.isModulePanelOpen() || menu.isModulePanelSlot(menuSlotIndex)
                 || menuSlotIndex < 0 || menuSlotIndex >= menu.slots.size()) return false;
@@ -168,17 +213,30 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
                 && slot.y + 16 > bounds.y();
     }
 
+    /** Checks whether the pointer is inside the active module panel's bounds.
+     *
+     * @param mouseX pointer x-coordinate
+     * @param mouseY pointer y-coordinate
+     * @return whether a panel is open and contains the pointer
+     */
     private boolean isModulePanelAt(double mouseX, double mouseY) {
         return menu.isModulePanelOpen()
                 && menu.getActiveModulePanel().getBounds().contains(mouseX, mouseY, leftPos, topPos);
     }
 
+    /** Reports whether a module panel is open in the menu. */
     private boolean isModulePanelOpen() {
         return menu.isModulePanelOpen();
     }
 
+    /** Checks whether the pointer is over one of the active panel's menu slots.
+     *
+     * @param mouseX pointer x-coordinate
+     * @param mouseY pointer y-coordinate
+     * @return whether the pointer is over an active panel slot
+     */
     private boolean isModulePanelSlotAt(double mouseX, double mouseY) {
-        for (int slotIndex = MachineInfoMenu.PLAYER_INVENTORY_SLOT_END;
+        for (int slotIndex = menu.getPlayerInventorySlotEnd();
              slotIndex < menu.slots.size(); slotIndex++) {
             Slot slot = menu.slots.get(slotIndex);
             if (!menu.isModulePanelSlot(slotIndex) || !slot.isActive()) continue;
@@ -189,9 +247,15 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
         return false;
     }
 
+    /** Checks whether the pointer is over an active player inventory or hotbar slot.
+     *
+     * @param mouseX pointer x-coordinate
+     * @param mouseY pointer y-coordinate
+     * @return whether the pointer is over an active player slot
+     */
     private boolean isPlayerInventorySlotAt(double mouseX, double mouseY) {
-        for (int slotIndex = MachineInfoMenu.PLAYER_INVENTORY_SLOT_START;
-             slotIndex < MachineInfoMenu.PLAYER_INVENTORY_SLOT_END; slotIndex++) {
+        for (int slotIndex = menu.getPlayerInventorySlotStart();
+             slotIndex < menu.getPlayerInventorySlotEnd(); slotIndex++) {
             Slot slot = menu.slots.get(slotIndex);
             if (!slot.isActive()) continue;
             int x = leftPos + slot.x;
@@ -201,10 +265,23 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
         return false;
     }
 
+    /** Checks whether a hovered menu slot belongs to the player's inventory or hotbar.
+     *
+     * @param slot hovered menu slot, if any
+     * @return whether the slot is in the player inventory range
+     */
     private boolean isPlayerInventorySlot(@Nullable Slot slot) {
         return slot != null && menu.isPlayerInventoryMenuSlot(menu.slots.indexOf(slot));
     }
 
+    /** Creates the client context used to render and interact with the active module panel.
+     *
+     * @param graphics rendering context, or {@code null} when the caller only handles input
+     * @param mouseX pointer x-coordinate
+     * @param mouseY pointer y-coordinate
+     * @param button mouse button index, or {@code -1} when no button is being pressed
+     * @return panel context, or {@code null} if there is no valid active panel target
+     */
     @Nullable
     private ModulePanelClientView.Context createModulePanelContext(@Nullable GuiGraphics graphics,
                                                                    double mouseX, double mouseY, int button) {
@@ -226,6 +303,13 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
                 state -> setModulePanelState(moduleSlot, state), () -> closeModulePanel(moduleSlot));
     }
 
+    /** Renders a panel-owned menu slot in screen coordinates and highlights it when hovered.
+     *
+     * @param graphics rendering context, or {@code null} when no slot rendering is requested
+     * @param slot panel menu slot to render
+     * @param mouseX pointer x-coordinate
+     * @param mouseY pointer y-coordinate
+     */
     private void renderModulePanelSlot(@Nullable GuiGraphics graphics, Slot slot,
                                        double mouseX, double mouseY) {
         if (graphics == null) return;
@@ -238,12 +322,21 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
         graphics.pose().popPose();
     }
 
+    /** Updates the active panel state locally and sends the selection to the server.
+     *
+     * @param moduleSlot grid slot owning the panel
+     * @param state panel-specific state value
+     */
     private void setModulePanelState(int moduleSlot, int state) {
         menu.setModulePanelState(moduleSlot, true, state);
         PacketDistributor.sendToServer(new ServerboundSetModulePanelStatePacket(
                 menu.getBlockPos(), moduleSlot, true, state));
     }
 
+    /** Closes the panel locally and sends its final state to the server.
+     *
+     * @param moduleSlot grid slot owning the panel
+     */
     private void closeModulePanel(int moduleSlot) {
         int state = menu.getActiveModulePanelState();
         menu.setModulePanelState(moduleSlot, false, state);
@@ -251,6 +344,11 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
                 menu.getBlockPos(), moduleSlot, false, state));
     }
 
+    /** Opens the requested panel and synchronizes its initial state with the server.
+     *
+     * @param moduleSlot grid slot owning the panel
+     * @param state initial panel-specific state value
+     */
     private void openModulePanel(int moduleSlot, int state) {
         if (minecraft != null && minecraft.player != null) {
             minecraft.player.playNotifySound(SoundEvents.UI_BUTTON_CLICK.value(),
@@ -261,6 +359,7 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
                 menu.getBlockPos(), moduleSlot, true, state));
     }
 
+    /** Installs the access control and rebuilds inline text-input widgets for the current screen bounds. */
     @Override
     protected void init() {
         super.init();
@@ -273,6 +372,13 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
         textInputPanel.reinitialize(this);
     }
 
+    /** Renders the machine, module overlays, panel contents, status indicators, and relevant tooltips.
+     *
+     * @param guiGraphics screen rendering context
+     * @param mouseX pointer x-coordinate
+     * @param mouseY pointer y-coordinate
+     * @param partialTick interpolation fraction for the current frame
+     */
     @Override
     public void render(@NotNull GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
         if (lockToggleButton != null) {
@@ -295,17 +401,20 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
             lockToggleButton.renderTooltip(guiGraphics, this.font, mouseX, mouseY, blockEntity);
         }
 
-        if (configuringSlotIndex >= 0 && configuringSlotIndex < 27) {
-            Slot slot = this.menu.slots.get(configuringSlotIndex);
+        int overlayMenuSlot = menu.getGridMenuSlotIndex(configuringSlotIndex);
+        if (overlayMenuSlot >= 0) {
+            Slot slot = this.menu.slots.get(overlayMenuSlot);
 
             if (blockEntity != null) {
-                ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(slot.index);
+                ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(
+                        menu.getGridMenuSlotIndex(slot.index));
                 int renderX = slot.x + this.leftPos;
                 int renderY = slot.y + this.topPos;
 
                 if (moduleStack.getItem() instanceof BaseModuleItem baseModule) {
                     // Set overlay slot index so border-aware rendering and adjacent-module detection work
                     baseModule.setOverlaySlotIndex(configuringSlotIndex);
+                    baseModule.setOverlayGridLayout(blockEntity.getGridLayout());
                     renderPlayerInventoryItemsOverActiveOverlay(guiGraphics);
                     baseModule.renderCustomOverlay(guiGraphics, renderX, renderY, moduleStack, blockEntity, this.font);
                     baseModule.renderRedstoneControlSourceBadges(guiGraphics, renderX, renderY, moduleStack,
@@ -318,7 +427,7 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
                                     : baseModule.getCustomOverlayTooltip(mouseX, mouseY, renderX, renderY,
                                             moduleStack, blockEntity, configuringSlotIndex));
                     GridDirection hoveredDirection = baseModule.getClickedDirection(renderX, renderY,
-                            mouseX, mouseY, configuringSlotIndex);
+                            mouseX, mouseY, configuringSlotIndex, blockEntity.getGridRows());
                     if (hoveredDirection != null) {
                         baseModule.appendRedstoneControlSourceTooltip(moduleTooltip, moduleStack,
                                 blockEntity, configuringSlotIndex, hoveredDirection);
@@ -363,6 +472,12 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
         }
     }
 
+    /** Selects the tooltip appropriate to the active panel, inline overlay, or hovered module.
+     *
+     * @param guiGraphics screen rendering context
+     * @param mouseX pointer x-coordinate
+     * @param mouseY pointer y-coordinate
+     */
     @Override
     protected void renderTooltip(@NotNull GuiGraphics guiGraphics, int mouseX, int mouseY) {
         if (isModulePanelOpen()) {
@@ -415,15 +530,25 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
         super.renderTooltip(guiGraphics, mouseX, mouseY);
     }
 
+    /** Resolves the hovered menu slot to its machine-wide module grid index.
+     *
+     * @return global module slot index, or {@code -1} when no machine slot is hovered
+     */
     private int getHoveredModuleSlotIndex() {
         Slot hoveredSlot = getSlotUnderMouse();
         if (hoveredSlot == null) return -1;
 
-        int slotIndex = menu.slots.indexOf(hoveredSlot);
-        int moduleSlotCount = Math.min(MachineFrameworkBlockEntity.GRID_SIZE, menu.slots.size());
-        return slotIndex >= 0 && slotIndex < moduleSlotCount ? slotIndex : -1;
+        int menuSlotIndex = menu.slots.indexOf(hoveredSlot);
+        return menuSlotIndex >= 0 && menuSlotIndex < menu.getGridSize()
+                ? menu.getGlobalGridSlot(menuSlotIndex) : -1;
     }
 
+    /** Renders the active registered panel above the normal menu contents.
+     *
+     * @param graphics screen rendering context
+     * @param mouseX pointer x-coordinate
+     * @param mouseY pointer y-coordinate
+     */
     private void renderActiveModulePanelForeground(GuiGraphics graphics, int mouseX, int mouseY) {
         if (!isModulePanelOpen()) return;
         ModulePanel panel = menu.getActiveModulePanel();
@@ -440,20 +565,26 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
         }
     }
 
+    /** Redraws player inventory stacks that would otherwise be hidden under the inline overlay.
+     *
+     * @param graphics screen rendering context
+     */
     private void renderPlayerInventoryItemsOverActiveOverlay(GuiGraphics graphics) {
-        if (configuringSlotIndex < 0 || configuringSlotIndex >= 27) return;
+        int overlayMenuSlot = menu.getVisibleGridSlotIndex(configuringSlotIndex);
+        if (overlayMenuSlot < 0) return;
 
-        Slot overlaySlot = this.menu.slots.get(configuringSlotIndex);
+        Slot overlaySlot = this.menu.slots.get(overlayMenuSlot);
         MachineFrameworkBlockEntity blockEntity = this.menu.getBlockEntity();
         if (blockEntity == null) return;
 
-        ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(overlaySlot.index);
+        ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(
+                menu.getGlobalGridSlot(overlaySlot.index));
         if (!(moduleStack.getItem() instanceof BaseModuleItem baseModule)) return;
 
         int overlayX = overlaySlot.x + this.leftPos;
         int overlayY = overlaySlot.y + this.topPos;
-        for (int slotIndex = MachineInfoMenu.PLAYER_INVENTORY_SLOT_START;
-             slotIndex < MachineInfoMenu.PLAYER_INVENTORY_SLOT_END; slotIndex++) {
+        for (int slotIndex = menu.getPlayerInventorySlotStart();
+             slotIndex < menu.getPlayerInventorySlotEnd(); slotIndex++) {
             Slot inventorySlot = this.menu.slots.get(slotIndex);
             ItemStack itemStack = inventorySlot.getItem();
             if (itemStack.isEmpty()) continue;
@@ -487,11 +618,29 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
         }
     }
 
+    /** Draws an item stack and its count or durability decorations.
+     *
+     * @param graphics screen rendering context
+     * @param itemStack stack to render
+     * @param x screen x-coordinate
+     * @param y screen y-coordinate
+     */
     private void renderPlayerInventoryItem(GuiGraphics graphics, ItemStack itemStack, int x, int y) {
         graphics.renderItem(itemStack, x, y);
         graphics.renderItemDecorations(this.font, itemStack, x, y);
     }
 
+    /** Draws an inventory item only inside the requested rectangular clip.
+     *
+     * @param graphics screen rendering context
+     * @param itemStack stack to render
+     * @param itemX item's screen x-coordinate
+     * @param itemY item's screen y-coordinate
+     * @param clipLeft clip rectangle left edge
+     * @param clipTop clip rectangle top edge
+     * @param clipRight clip rectangle right edge
+     * @param clipBottom clip rectangle bottom edge
+     */
     private void renderPlayerInventoryItemInClip(GuiGraphics graphics, ItemStack itemStack, int itemX, int itemY,
                                                  int clipLeft, int clipTop, int clipRight, int clipBottom) {
         if (clipLeft >= clipRight || clipTop >= clipBottom) return;
@@ -501,72 +650,110 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
         graphics.disableScissor();
     }
 
+    /** Checks whether a player inventory slot is partly obscured by the active inline module overlay.
+     *
+     * @param targetSlot player inventory slot to inspect
+     * @return whether the slot is covered by the selected module's overlay
+     */
     private boolean isPlayerSlotUnderActiveOverlay(Slot targetSlot) {
         int menuSlotIndex = this.menu.slots.indexOf(targetSlot);
         if (!menu.isPlayerInventoryMenuSlot(menuSlotIndex)
-                || configuringSlotIndex < 0 || configuringSlotIndex >= 27) return false;
+                || menu.getVisibleGridSlotIndex(configuringSlotIndex) < 0) return false;
 
-        Slot overlaySlot = this.menu.slots.get(configuringSlotIndex);
+        Slot overlaySlot = this.menu.slots.get(menu.getVisibleGridSlotIndex(configuringSlotIndex));
         MachineFrameworkBlockEntity blockEntity = this.menu.getBlockEntity();
         if (blockEntity == null) return false;
 
-        ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(overlaySlot.index);
+        ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(
+                menu.getGlobalGridSlot(overlaySlot.index));
         if (!(moduleStack.getItem() instanceof BaseModuleItem baseModule)) return false;
 
         return baseModule.doesOverlayCoverSlot(overlaySlot.x, overlaySlot.y, targetSlot.x, targetSlot.y);
     }
 
+    /** Checks whether the pointer is over the active panel or inline module overlay.
+     *
+     * @param mouseX pointer x-coordinate
+     * @param mouseY pointer y-coordinate
+     * @return whether the pointer is within an active overlay
+     */
     private boolean isMouseOverActiveOverlay(double mouseX, double mouseY) {
         if (isModulePanelAt(mouseX, mouseY)) return true;
-        if (configuringSlotIndex < 0 || configuringSlotIndex >= 27) return false;
+        int overlayMenuSlot = menu.getVisibleGridSlotIndex(configuringSlotIndex);
+        if (overlayMenuSlot < 0) return false;
 
-        Slot slot = this.menu.slots.get(configuringSlotIndex);
+        Slot slot = this.menu.slots.get(overlayMenuSlot);
         MachineFrameworkBlockEntity blockEntity = this.menu.getBlockEntity();
         if (blockEntity == null) return false;
 
-        ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(slot.index);
+        ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(menu.getGlobalGridSlot(slot.index));
         return moduleStack.getItem() instanceof BaseModuleItem baseModule
                 && baseModule.isPointInOverlayForTooltip(
                         mouseX, mouseY, slot.x + this.leftPos, slot.y + this.topPos);
     }
 
+    /** Returns the menu supplying machine state to the inline text editor. */
     MachineInfoMenu getTextInputMenu() {
         return menu;
     }
 
+    /** Returns the font used to draw inline text-input controls. */
     Font getTextInputFont() {
         return font;
     }
 
+    /** Returns the left edge of the host screen for inline panel placement. */
     int getTextInputLeftPos() {
         return leftPos;
     }
 
+    /** Returns the top edge of the host screen for inline panel placement. */
     int getTextInputTopPos() {
         return topPos;
     }
 
+    /** Returns the width of the host screen image for inline panel placement. */
     int getTextInputImageWidth() {
         return imageWidth;
     }
 
+    /** Adds a widget owned by the inline text editor to this screen.
+     *
+     * @param widget editor widget to add
+     */
     void addTextInputWidget(AbstractWidget widget) {
         addRenderableWidget(widget);
     }
 
+    /** Removes a widget owned by the inline text editor from this screen.
+     *
+     * @param widget editor widget to remove
+     */
     void removeTextInputWidget(AbstractWidget widget) {
         renderables.remove(widget);
     }
 
+    /** Forwards a click within the inline editor panel to the screen's widgets.
+     *
+     * @param mouseX pointer x-coordinate
+     * @param mouseY pointer y-coordinate
+     * @param button mouse button index
+     * @return whether a screen widget handled the click
+     */
     boolean clickTextInputWidgets(double mouseX, double mouseY, int button) {
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
+    /** Returns the local registry access needed to encode module setting values.
+     *
+     * @return client player's registry access, or {@code null} when no player is available
+     */
     @Nullable
     RegistryAccess getTextInputRegistryAccess() {
         return minecraft == null || minecraft.player == null ? null : minecraft.player.registryAccess();
     }
 
+    /** Plays the standard button sound for inline editor actions. */
     void playTextInputClickSound() {
         if (minecraft != null && minecraft.player != null) {
             minecraft.player.playNotifySound(SoundEvents.UI_BUTTON_CLICK.value(),
@@ -574,6 +761,15 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
         }
     }
 
+    /** Keeps the screen open while a module overlay or inline text editor is active.
+     *
+     * @param mouseX pointer x-coordinate
+     * @param mouseY pointer y-coordinate
+     * @param left screen left edge supplied by the base screen
+     * @param top screen top edge supplied by the base screen
+     * @param button mouse button index
+     * @return whether the click should close the menu
+     */
     @Override
     protected boolean hasClickedOutside(double mouseX, double mouseY, int left, int top, int button) {
         if (configuringSlotIndex >= 0 || isModulePanelOpen() || lastClickWasOverlay || textInputPanel.isOpen()) {
@@ -582,6 +778,13 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
         return super.hasClickedOutside(mouseX, mouseY, left, top, button);
     }
 
+    /** Routes keyboard input to the active panel or inline text editor before the base screen.
+     *
+     * @param keyCode keyboard key code
+     * @param scanCode keyboard scan code
+     * @param modifiers active keyboard modifiers
+     * @return whether the key press was consumed
+     */
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (isModulePanelOpen() && keyCode == 256) {
@@ -601,6 +804,12 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
+    /** Routes typed characters to the active panel or inline text editor.
+     *
+     * @param chr typed character
+     * @param modifiers active keyboard modifiers
+     * @return whether the character input was consumed
+     */
     @Override
     public boolean charTyped(char chr, int modifiers) {
         if (isModulePanelOpen()) return true;
@@ -608,6 +817,13 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
         return super.charTyped(chr, modifiers);
     }
 
+    /** Dispatches pointer clicks to panel controls, inline overlays, or ordinary menu slots.
+     *
+     * @param mouseX pointer x-coordinate
+     * @param mouseY pointer y-coordinate
+     * @param button mouse button index
+     * @return whether the click was consumed
+     */
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (configuringSlotIndex < 0 && this.isDragging()) {
@@ -645,12 +861,14 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
             return textInputClickHandled;
         }
 
-        if (configuringSlotIndex >= 0 && configuringSlotIndex < 27) {
-            Slot slot = this.menu.slots.get(configuringSlotIndex);
+        int overlayMenuSlot = menu.getVisibleGridSlotIndex(configuringSlotIndex);
+        if (overlayMenuSlot >= 0) {
+            Slot slot = this.menu.slots.get(overlayMenuSlot);
             MachineFrameworkBlockEntity blockEntity = this.menu.getBlockEntity();
 
             if (blockEntity != null) {
-                ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(slot.index);
+                int globalSlotIndex = menu.getGlobalGridSlot(slot.index);
+                ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(globalSlotIndex);
                 int slotX = slot.x + this.leftPos;
                 int slotY = slot.y + this.topPos;
 
@@ -661,6 +879,22 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
                         lastClickWasOverlay = true;
                         this.setDragging(false);
 
+                        if (baseModule instanceof TankModuleItem
+                                && mouseX >= slotX && mouseX < slotX + 16
+                                && mouseY >= slotY && mouseY < slotY + 16) {
+                            if (this.minecraft != null && this.minecraft.player != null) {
+                                ItemStack carried = menu.getCarried();
+                                ServerboundTankModuleActionPacket.Action action =
+                                        ServerboundTankModuleActionPacket.getCenterButtonAction(
+                                                button, Screen.hasShiftDown(), carried);
+                                if (action != null) {
+                                    PacketDistributor.sendToServer(new ServerboundTankModuleActionPacket(
+                                            blockEntity.getBlockPos(), globalSlotIndex, action.id()));
+                                }
+                            }
+                            return true;
+                        }
+
                         if (baseModule.isRedstoneControlButton(mouseX, mouseY, slotX, slotY)) {
                             if (button == 0 && this.minecraft != null && this.minecraft.player != null) {
                                 boolean reverse = baseModule.isShiftHeld();
@@ -669,7 +903,7 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
                                 baseModule.cycleRedstoneControlMode(moduleStack, reverse);
                                 var setting = baseModule.getRedstoneControlModeSetting();
                                 PacketDistributor.sendToServer(new ServerboundSetModuleSettingPacket(
-                                        blockEntity.getBlockPos(), slot.index, setting.id(),
+                                        blockEntity.getBlockPos(), globalSlotIndex, setting.id(),
                                         setting.encodeValue(baseModule.getRedstoneControlMode(moduleStack).getId(),
                                                 this.minecraft.player.registryAccess())));
                             }
@@ -678,17 +912,17 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
 
                         if (button == 1 && baseModule.supportsRedstoneControlSourceSelection()) {
                             GridDirection sourceDirection = baseModule.getClickedRedstoneControlSourceBadge(
-                                    slotX, slotY, mouseX, mouseY, blockEntity, slot.index);
+                                    slotX, slotY, mouseX, mouseY, blockEntity, globalSlotIndex);
                             if (sourceDirection != null && baseModule.isRedstoneControlSource(
-                                    blockEntity, slot.index, sourceDirection)) {
+                                    blockEntity, globalSlotIndex, sourceDirection)) {
                                 if (this.minecraft != null && this.minecraft.player != null) {
                                     this.minecraft.player.playNotifySound(SoundEvents.UI_BUTTON_CLICK.value(),
                                             net.minecraft.sounds.SoundSource.PLAYERS, 0.5F, 1.0F);
                                 }
                                 baseModule.toggleRedstoneControlSource(moduleStack, blockEntity,
-                                        slot.index, sourceDirection);
+                                        globalSlotIndex, sourceDirection);
                                 PacketDistributor.sendToServer(new ServerboundToggleRedstoneControlSourcePacket(
-                                        slot.index, sourceDirection, blockEntity.getBlockPos()));
+                                        globalSlotIndex, sourceDirection, blockEntity.getBlockPos()));
                                 return true;
                             }
                         }
@@ -700,15 +934,15 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
                                 this.minecraft.player.playNotifySound(SoundEvents.UI_BUTTON_CLICK.value(),
                                         net.minecraft.sounds.SoundSource.PLAYERS, 0.5F, 1.0F);
                             }
-                            textInputPanel.open(this, slot.index);
+                            textInputPanel.open(this, globalSlotIndex);
                             return true;
                         }
 
-                        ModulePanel panel = menu.getModulePanel(slot.index);
+                        ModulePanel panel = menu.getModulePanel(globalSlotIndex);
                         if (panel != null && ModulePanelClientRegistry.getView(panel) != null
                                 && mouseX >= slotX && mouseX < slotX + 16
                                 && mouseY >= slotY && mouseY < slotY + 16) {
-                            openModulePanel(slot.index, panel.getInitialState());
+                            openModulePanel(globalSlotIndex, panel.getInitialState());
                             return true;
                         }
 
@@ -719,7 +953,7 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
                                 ItemStack carried = this.minecraft.player.containerMenu.getCarried();
                                 ItemStack ghostCopy = carried.isEmpty() ? ItemStack.EMPTY : carried.copyWithCount(1);
 
-                                gridModule.sendConfigItemSettingUpdate(ghostCopy, blockEntity, slot.index);
+                                gridModule.sendConfigItemSettingUpdate(ghostCopy, blockEntity, globalSlotIndex);
                             }
                             return true;
                         }
@@ -737,7 +971,8 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
                             return true;
                         }
 
-                        baseModule.handleCustomClick(mouseX, mouseY, slotX, slotY, moduleStack, blockEntity, slot.index, this.minecraft);
+                        baseModule.handleCustomClick(mouseX, mouseY, slotX, slotY, moduleStack, blockEntity,
+                                globalSlotIndex, this.minecraft);
                         return true;
                     }
                 }
@@ -748,6 +983,15 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
+    /** Routes pointer dragging to an open module panel before the base screen.
+     *
+     * @param mouseX pointer x-coordinate
+     * @param mouseY pointer y-coordinate
+     * @param button mouse button being dragged
+     * @param dragX horizontal drag distance
+     * @param dragY vertical drag distance
+     * @return whether the drag was consumed
+     */
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
         if (isModulePanelOpen()) {
@@ -763,6 +1007,13 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
         return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
     }
 
+    /** Completes panel interactions and closes the inline overlay when its close control is released.
+     *
+     * @param mouseX pointer x-coordinate
+     * @param mouseY pointer y-coordinate
+     * @param button released mouse button
+     * @return whether the release was consumed
+     */
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         if (modulePanelClosedOnClick) {
@@ -781,11 +1032,13 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
         }
 
         boolean handled;
-        if (configuringSlotIndex >= 0 && configuringSlotIndex < 27 && lastClickWasOverlay) {
-            Slot slot = this.menu.slots.get(configuringSlotIndex);
+        int overlayMenuSlot = menu.getVisibleGridSlotIndex(configuringSlotIndex);
+        if (overlayMenuSlot >= 0 && lastClickWasOverlay) {
+            Slot slot = this.menu.slots.get(overlayMenuSlot);
             MachineFrameworkBlockEntity blockEntity = this.menu.getBlockEntity();
             if (blockEntity != null) {
-                ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(slot.index);
+                ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(
+                        menu.getGlobalGridSlot(slot.index));
                 int slotX = slot.x + this.leftPos;
                 int slotY = slot.y + this.topPos;
 
@@ -809,6 +1062,13 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
         return handled;
     }
 
+    /** Applies menu-slot input while preventing interactions with slots covered by active overlays.
+     *
+     * @param slot clicked slot, if any
+     * @param slotId menu slot index
+     * @param mouseButton mouse button or quick-craft state
+     * @param type type of menu click
+     */
     @SuppressWarnings("DataFlowIssue")//that of nullable warning for "slot" is annoying and nothing to worry about
     @Override
     protected void slotClicked(@Nullable Slot slot, int slotId, int mouseButton, @NotNull ClickType type) {
@@ -816,6 +1076,8 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
         if (textInputPanel.isOpen()) {
             return;
         }
+        int globalSlotId = slotId >= 0 && slotId < menu.getGridSize()
+                ? menu.getGlobalGridSlot(slotId) : -1;
 
         if (isModulePanelOpen() && type == ClickType.QUICK_CRAFT) {
             int quickCraftHeader = AbstractContainerMenu.getQuickcraftHeader(mouseButton);
@@ -840,7 +1102,7 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
 
         // Keep drag interactions out of slots occupied by the active overlay controls.
         if (type == ClickType.QUICK_CRAFT) {
-            if (configuringSlotIndex >= 0 && slotId >= 0 && slotId < 27
+            if (configuringSlotIndex >= 0 && slotId >= 0 && slotId < menu.getGridSize()
                     && isSlotInActiveOverlay(slotId)) {
                 return;
             }
@@ -865,41 +1127,43 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
         }
 
         // Keep the active module slot reserved unless the module exposes an interactive inventory slot.
-        if (configuringSlotIndex >= 0 && slotId == configuringSlotIndex) {
+        if (configuringSlotIndex >= 0 && globalSlotId == configuringSlotIndex) {
             MachineFrameworkBlockEntity blockEntity = menu.getBlockEntity();
             if (blockEntity == null) {
                 return;
             }
-            ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(slotId);
-            if (!(moduleStack.getItem() instanceof BaseModuleItem baseModule)
-                    || !baseModule.allowsCenterSlotInteraction()) {
+            ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(globalSlotId);
+            if (!(moduleStack.getItem() instanceof IModuleInventoryAccess inventoryAccess)
+                    || inventoryAccess.getInventoryInteractionMode()
+                    == IModuleInventoryAccess.InteractionMode.NONE) {
                 return;
             }
         }
 
-        if (slot != null && slotId >= 0 && slotId < 27) {
+        if (slot != null && globalSlotId >= 0) {
             MachineFrameworkBlockEntity blockEntity = menu.getBlockEntity();
             if (blockEntity != null) {
-                ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(slotId);
+                ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(globalSlotId);
 
                 if (moduleStack.getItem() instanceof BaseModuleItem baseModule) {
                     if (baseModule.opensInlineOverlay()) {
-                        if (configuringSlotIndex != slotId) {
-                            // If the module has an interactable inventory slot and the player is
-                            // holding a valid item for it, place the item directly instead of
-                            // opening the config overlay — this makes the behavior consistent
-                            // regardless of whether the overlay was already open.
-                            if (baseModule.hasInteractableInventorySlot() && this.minecraft != null && this.minecraft.player != null) {
+                        if (configuringSlotIndex != globalSlotId) {
+                            IModuleInventoryAccess inventoryAccess = moduleStack.getItem()
+                                    instanceof IModuleInventoryAccess access ? access : null;
+                            if (inventoryAccess != null
+                                    && inventoryAccess.getInventoryInteractionMode()
+                                    == IModuleInventoryAccess.InteractionMode.INLINE_AND_DIRECT
+                                    && this.minecraft != null && this.minecraft.player != null) {
                                 ItemStack carried = this.minecraft.player.containerMenu.getCarried();
-                                if (!baseModule.isItemValidForSlot(carried, blockEntity, slotId)) {
+                                if (!inventoryAccess.isItemValidForInventorySlot(carried, blockEntity, globalSlotId)) {
                                     this.minecraft.player.playNotifySound(
                                             SoundEvents.UI_BUTTON_CLICK.value(),
                                             net.minecraft.sounds.SoundSource.PLAYERS,
                                             0.5F,
                                             1.0F
                                     );
-                                    configuringSlotIndex = slotId;
-                                    updateModuleSettingTarget(slotId);
+                                    configuringSlotIndex = globalSlotId;
+                                    updateModuleSettingTarget(globalSlotId);
                                     return;
                                 }
                             } else {
@@ -911,17 +1175,21 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
                                             1.0F
                                     );
                                 }
-                                configuringSlotIndex = slotId;
-                                updateModuleSettingTarget(slotId);
+                                configuringSlotIndex = globalSlotId;
+                                updateModuleSettingTarget(globalSlotId);
                                 return;
                             }
-                        }
-                        // Overlay already open — if the module allows center slot interaction,
-                        // let the click through so the player can interact with the module's inventory slot
-                        if (!baseModule.allowsCenterSlotInteraction()) {
+                        } else {
+                            IModuleInventoryAccess inventoryAccess = moduleStack.getItem()
+                                    instanceof IModuleInventoryAccess access ? access : null;
+                            if (inventoryAccess == null
+                                    || inventoryAccess.getInventoryInteractionMode()
+                                    == IModuleInventoryAccess.InteractionMode.NONE) {
+                                return;
+                            }
+                            super.slotClicked(slot, slotId, mouseButton, type);
                             return;
                         }
-                        // Otherwise, fall through to super.slotClicked() below
                     }
                 }
 
@@ -934,7 +1202,8 @@ public class MachineInfoScreen extends AbstractContainerScreen<MachineInfoMenu> 
                                 1.0F
                         );
                     }
-                    PacketDistributor.sendToServer(new ServerboundOpenModuleConfigPacket(slotId, blockEntity.getBlockPos()));
+                    PacketDistributor.sendToServer(new ServerboundOpenModuleConfigPacket(
+                            globalSlotId, blockEntity.getBlockPos()));
                     return;
                 }
             }

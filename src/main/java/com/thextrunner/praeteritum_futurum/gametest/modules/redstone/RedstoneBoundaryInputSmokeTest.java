@@ -26,8 +26,17 @@ import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.items.ItemStackHandler;
 
+/** GameTests for I/O redstone input strength, circuit boundaries, and world-face isolation. */
 @PrefixGameTestTemplate(false)
 public class RedstoneBoundaryInputSmokeTest {
+    /** Creates the redstone boundary-input GameTest suite. */
+    public RedstoneBoundaryInputSmokeTest() {
+    }
+
+    /** Checks strong I/O input powers edge dust while weak external dust cannot feed back into the circuit.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = "ruined_outpost", templateNamespace = "praeteritum_futurum",
             batch = "redstonePortIsolation", timeoutTicks = 20)
     public static void strongIoInputPowersEdgeDustButWeakDustCannotFeedBack(GameTestHelper helper) {
@@ -107,6 +116,10 @@ public class RedstoneBoundaryInputSmokeTest {
         helper.succeed();
     }
 
+    /** Checks strong I/O input reaches repeaters across the full circuit wall and powers boundary dust.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = "ruined_outpost", templateNamespace = "praeteritum_futurum",
             batch = "redstonePortIsolation", timeoutTicks = 20)
     public static void strongIoInputPowersTheWholeCircuitWallIncludingItsDust(GameTestHelper helper) {
@@ -193,6 +206,10 @@ public class RedstoneBoundaryInputSmokeTest {
         });
     }
 
+    /** Checks an INPUT face does not conduct its signal through the machine to an unrelated world face.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = "ruined_outpost", templateNamespace = "praeteritum_futurum",
             batch = "redstonePortIsolation", timeoutTicks = 20)
     public static void inputPortDoesNotConductSignalAcrossMachine(GameTestHelper helper) {
@@ -270,6 +287,10 @@ public class RedstoneBoundaryInputSmokeTest {
         });
     }
 
+    /** Checks a naturally powered world repeater feeds a circuit repeater through an I/O input face.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = "ruined_outpost", templateNamespace = "praeteritum_futurum",
             batch = "redstonePortIsolation", timeoutTicks = 20)
     public static void naturallyPoweredWorldRepeaterFeedsCircuitThroughIo(GameTestHelper helper) {
@@ -330,6 +351,10 @@ public class RedstoneBoundaryInputSmokeTest {
         });
     }
 
+    /** Checks comparator strength remains analog at the input and attenuates along internal dust.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = "ruined_outpost", templateNamespace = "praeteritum_futurum",
             batch = "redstonePortIsolation", timeoutTicks = 20)
     public static void comparatorInputPreservesAnalogStrengthThroughIo(GameTestHelper helper) {
@@ -398,6 +423,10 @@ public class RedstoneBoundaryInputSmokeTest {
         });
     }
 
+    /** Checks input power does not route through sibling faces without a directional component, but a repeater can.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = "ruined_outpost", templateNamespace = "praeteritum_futurum",
             batch = "redstonePortIsolation", timeoutTicks = 20)
     public static void ioInputRequiresDirectionalComponentToRouteThroughSiblingFaces(GameTestHelper helper) {
@@ -493,6 +522,10 @@ public class RedstoneBoundaryInputSmokeTest {
         });
     }
 
+    /** Checks strong input suppresses output on its own OPEN face without suppressing a sibling OPEN output.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = "ruined_outpost", templateNamespace = "praeteritum_futurum",
             batch = "redstonePortIsolation", timeoutTicks = 20)
     public static void strongInputSuppressesOutputOnlyOnItsOwnOpenFace(GameTestHelper helper) {
@@ -561,30 +594,52 @@ public class RedstoneBoundaryInputSmokeTest {
         helper.succeed();
     }
 
+    /** Checks an attached stone button powers the circuit through an INPUT I/O face.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = "ruined_outpost", templateNamespace = "praeteritum_futurum",
             batch = "redstonePortIsolation", timeoutTicks = 20)
     public static void attachedButtonPowersInputIoFace(GameTestHelper helper) {
         assertAttachedSourceFeedsIo(helper, true, IoModuleItem.FaceMode.INPUT);
     }
 
+    /** Checks an attached stone button powers the circuit through an OPEN I/O face.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = "ruined_outpost", templateNamespace = "praeteritum_futurum",
             batch = "redstonePortIsolation", timeoutTicks = 20)
     public static void attachedButtonPowersOpenIoFace(GameTestHelper helper) {
         assertAttachedSourceFeedsIo(helper, true, IoModuleItem.FaceMode.OPEN);
     }
 
+    /** Checks an attached lever powers the circuit through an INPUT I/O face.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = "ruined_outpost", templateNamespace = "praeteritum_futurum",
             batch = "redstonePortIsolation", timeoutTicks = 20)
     public static void attachedLeverPowersInputIoFace(GameTestHelper helper) {
         assertAttachedSourceFeedsIo(helper, false, IoModuleItem.FaceMode.INPUT);
     }
 
+    /** Checks an attached lever powers the circuit through an OPEN I/O face.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = "ruined_outpost", templateNamespace = "praeteritum_futurum",
             batch = "redstonePortIsolation", timeoutTicks = 20)
     public static void attachedLeverPowersOpenIoFace(GameTestHelper helper) {
         assertAttachedSourceFeedsIo(helper, false, IoModuleItem.FaceMode.OPEN);
     }
 
+    /** Configures a boundary wire and checks a wall-mounted button or lever enters without output feedback.
+     *
+     * @param helper GameTest fixture and assertion context
+     * @param button whether to use a button instead of a lever
+     * @param faceMode I/O face mode used for the input route
+     */
     private static void assertAttachedSourceFeedsIo(GameTestHelper helper, boolean button,
                                                     IoModuleItem.FaceMode faceMode) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(2, 1, 2));

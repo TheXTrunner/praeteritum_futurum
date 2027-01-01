@@ -55,6 +55,10 @@ public abstract class PistonBaseBlockMixin extends DirectionalBlock {
     @Final
     private boolean isSticky;
 
+    /** Initializes the inherited directional block state for the piston mixin target.
+     *
+     * @param properties directional block properties supplied to the target constructor
+     */
     protected PistonBaseBlockMixin(BlockBehaviour.Properties properties) {
         super(properties);
     }
@@ -145,15 +149,19 @@ public abstract class PistonBaseBlockMixin extends DirectionalBlock {
         if (!hasMachineFramework) {
             return;
         }
-
+        if (list.size() > PistonStructureResolver.MAX_PUSH_DEPTH) {
+            mte_logDebug("[PISTON DEBUG] Aborting machine move because sticky side branches exceed the vanilla push limit");
+            cir.setReturnValue(false);
+            return;
+        }
         List<BlockPos> list3 = resolved ? new ArrayList<>(pistonHandler.getToDestroy()) : List.of();
         if (!mte_onlyMovesSupportedBlockEntities(world, list, list3)) {
             mte_logDebug("[PISTON DEBUG] Aborting machine move because its structure contains an unsupported block entity");
             cir.setReturnValue(false);
             return;
         }
-        if (!mte_preflightMovement(world, list, list3, dir, extending)) {
-            mte_logDebug("[PISTON DEBUG] Aborting machine move because a position is unavailable or a destination block entity would be overwritten");
+        if (!mte_preflightMovement(world, list, list3, pos, dir, extending)) {
+            mte_logDebug("[PISTON DEBUG] Aborting machine move because a position is unavailable or a destination is obstructed");
             cir.setReturnValue(false);
             return;
         }
@@ -329,12 +337,13 @@ public abstract class PistonBaseBlockMixin extends DirectionalBlock {
 
     /**
      * Checks that move positions are loaded and that no moving block will overwrite a block
-     * entity outside the resolved move or destruction set. This preflight performs no mutations.
+     * outside the resolved move or destruction set. This preflight performs no mutations.
      */
     @Unique
     private static boolean mte_preflightMovement(Level world, List<BlockPos> movingPositions,
                                                   List<BlockPos> destructionPositions,
-                                                  Direction pistonDirection, boolean extending) {
+                                                  BlockPos pistonPos, Direction pistonDirection,
+                                                  boolean extending) {
         Direction movementDirection = extending ? pistonDirection : pistonDirection.getOpposite();
         for (BlockPos sourcePos : movingPositions) {
             if (!world.hasChunkAt(sourcePos)) {
@@ -343,6 +352,16 @@ public abstract class PistonBaseBlockMixin extends DirectionalBlock {
             BlockPos destinationPos = sourcePos.relative(movementDirection);
             if (PistonAbortTestFixture.isForcedUnloaded(world, destinationPos)
                     || !world.hasChunkAt(destinationPos)) {
+                return false;
+            }
+            BlockState destinationState = world.getBlockState(destinationPos);
+            boolean isRetractingPistonHead = !extending
+                    && destinationPos.equals(pistonPos.relative(pistonDirection))
+                    && destinationState.is(Blocks.PISTON_HEAD);
+            if (!movingPositions.contains(destinationPos)
+                    && !destructionPositions.contains(destinationPos)
+                    && !destinationState.isAir()
+                    && !isRetractingPistonHead) {
                 return false;
             }
             if (!movingPositions.contains(destinationPos)
@@ -397,6 +416,11 @@ public abstract class PistonBaseBlockMixin extends DirectionalBlock {
         Block.popResource(world, pos, state.getBlock().getCloneItemStack(world, pos, state));
     }
 
+    /** Logs a piston diagnostic message only when debug logging is enabled.
+     *
+     * @param message log message, optionally containing placeholders
+     * @param args values substituted into the message placeholders
+     */
     @Unique
     private static void mte_logDebug(String message, Object... args) {
         if (Config.isDebugLoggingEnabled()) {

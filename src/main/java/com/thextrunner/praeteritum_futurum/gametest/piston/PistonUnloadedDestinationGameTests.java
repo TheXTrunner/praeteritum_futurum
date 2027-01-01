@@ -15,11 +15,18 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
+import net.minecraft.world.level.block.piston.PistonHeadBlock;
 
+/** GameTests for piston push/pull aborts, sticky side branches, and machine data preservation. */
 public final class PistonUnloadedDestinationGameTests {
+    /** Prevents construction of this static GameTest suite. */
     private PistonUnloadedDestinationGameTests() {
     }
 
+    /** Checks an unavailable push destination aborts movement without changing the machine or piston state.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = "empty", templateNamespace = PraeteritumFuturumMod.MODID,
             batch = "unloadedDestination", timeoutTicks = 40)
     public static void abortsMachinePushWhenDestinationIsUnavailable(GameTestHelper helper) {
@@ -82,6 +89,10 @@ public final class PistonUnloadedDestinationGameTests {
         });
     }
 
+    /** Checks a sticky piston preserves two machines and their contents through extension and retraction.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = "empty", templateNamespace = PraeteritumFuturumMod.MODID,
             batch = "multipleMachineMovement", timeoutTicks = 80)
     public static void stickyPistonPreservesTwoMachinesThroughPushAndRetraction(GameTestHelper helper) {
@@ -135,18 +146,30 @@ public final class PistonUnloadedDestinationGameTests {
         });
     }
 
+    /** Checks ordinary blocks on a slime side branch move with the attached machine.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = "empty", templateNamespace = PraeteritumFuturumMod.MODID,
             batch = "stickyOrdinarySideBranch", timeoutTicks = 40)
     public static void movesOrdinaryBlocksOnSlimeSideBranchWithMachine(GameTestHelper helper) {
         verifyStickyOrdinarySideBranchMoves(helper, Blocks.SLIME_BLOCK);
     }
 
+    /** Checks ordinary blocks on a honey side branch move with the attached machine.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = "empty", templateNamespace = PraeteritumFuturumMod.MODID,
             batch = "stickyOrdinarySideBranch", timeoutTicks = 40)
     public static void movesOrdinaryBlocksOnHoneySideBranchWithMachine(GameTestHelper helper) {
         verifyStickyOrdinarySideBranchMoves(helper, Blocks.HONEY_BLOCK);
     }
 
+    /** Checks an immovable obsidian side branch aborts the entire sticky machine move.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = "empty", templateNamespace = PraeteritumFuturumMod.MODID,
             batch = "stickyImmovableSideBranch", timeoutTicks = 40)
     public static void abortsEntireMachineMoveWhenSideBranchContainsObsidian(GameTestHelper helper) {
@@ -207,6 +230,115 @@ public final class PistonUnloadedDestinationGameTests {
         });
     }
 
+    /** Checks blocked sticky retraction keeps both the machine and side-branch obsidian in place.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
+    @GameTest(template = "empty", templateNamespace = PraeteritumFuturumMod.MODID,
+            batch = "stickyRetractionImmovableSideBranch", timeoutTicks = 60)
+    public static void keepsMachineAndObsidianWhenStickyRetractionHasBlockedSideBranch(GameTestHelper helper) {
+        BlockPos pistonPos = new BlockPos(1, 3, 1);
+        BlockPos firstStickyPos = pistonPos.east();
+        BlockPos secondStickyPos = firstStickyPos.east();
+        BlockPos machineSourcePos = secondStickyPos.south();
+        BlockPos machineDestinationPos = machineSourcePos.east();
+        BlockPos powerPos = pistonPos.below();
+
+        helper.setBlock(pistonPos, Blocks.STICKY_PISTON.defaultBlockState()
+                .setValue(PistonBaseBlock.FACING, Direction.EAST));
+        helper.setBlock(firstStickyPos, Blocks.SLIME_BLOCK);
+        helper.setBlock(secondStickyPos, Blocks.SLIME_BLOCK);
+        helper.setBlock(machineSourcePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState()
+                .setValue(MachineFrameworkBlock.FACING, Direction.NORTH));
+        if (!(helper.getBlockEntity(machineSourcePos) instanceof MachineFrameworkBlockEntity machine)) {
+            helper.fail("Machine Framework block entity was not created before sticky side-branch movement",
+                    machineSourcePos);
+            return;
+        }
+        machine.getModuleHandler().setStackInSlot(0, new ItemStack(ModItems.INVENTORY_MODULE.get()));
+        machine.getInventoryHandler().setStackInSlot(0, new ItemStack(Items.DIAMOND, 3));
+        helper.setBlock(powerPos, Blocks.REDSTONE_BLOCK);
+
+        helper.runAfterDelay(6, () -> {
+            if (!helper.getBlockState(pistonPos).getValue(PistonBaseBlock.EXTENDED)
+                    || !helper.getBlockState(machineDestinationPos).is(ModBlocks.MACHINE_FRAMEWORK.get())
+                    || !helper.getBlockState(secondStickyPos.east()).is(Blocks.SLIME_BLOCK)) {
+                helper.fail("The initial sticky push should move the machine and its slime side branch",
+                        machineDestinationPos);
+                return;
+            }
+
+            helper.setBlock(machineSourcePos, Blocks.OBSIDIAN);
+            helper.setBlock(powerPos, Blocks.AIR);
+            helper.runAfterDelay(8, () -> {
+                MachineFrameworkBlockEntity remainingMachine = helper.getLevel()
+                        .getBlockEntity(helper.absolutePos(machineDestinationPos))
+                        instanceof MachineFrameworkBlockEntity blockEntity ? blockEntity
+                        : helper.getLevel().getBlockEntity(helper.absolutePos(machineSourcePos))
+                        instanceof MachineFrameworkBlockEntity blockEntity ? blockEntity : null;
+                if (!helper.getBlockState(machineSourcePos).is(Blocks.OBSIDIAN)
+                        || !hasRegressionMachineData(remainingMachine)) {
+                    helper.fail("A failed sticky retraction must not overwrite the immovable destination or lose machine data",
+                            machineSourcePos);
+                    return;
+                }
+                helper.succeed();
+            });
+        });
+    }
+
+    /** Checks a sticky retraction does not move more than twelve side-branch blocks.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
+    @GameTest(template = "empty", templateNamespace = PraeteritumFuturumMod.MODID,
+            batch = "stickyRetractionPushLimit", timeoutTicks = 40)
+    public static void stickyRetractionDoesNotExceedVanillaTwelveBlockLimitForSideMachines(GameTestHelper helper) {
+        BlockPos pistonPos = new BlockPos(1, 3, 1);
+        BlockPos powerPos = pistonPos.below();
+        BlockPos machinePos = pistonPos.east(2).south();
+        int slimeCount = 12;
+
+        helper.setBlock(powerPos, Blocks.REDSTONE_BLOCK);
+        helper.setBlock(pistonPos, Blocks.STICKY_PISTON.defaultBlockState()
+                .setValue(PistonBaseBlock.FACING, Direction.EAST)
+                .setValue(PistonBaseBlock.EXTENDED, true));
+        helper.setBlock(pistonPos.east(), Blocks.PISTON_HEAD.defaultBlockState()
+                .setValue(PistonHeadBlock.FACING, Direction.EAST));
+        for (int i = 0; i < slimeCount; i++) {
+            helper.setBlock(pistonPos.east(i + 2), Blocks.SLIME_BLOCK);
+        }
+        helper.setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState()
+                .setValue(MachineFrameworkBlock.FACING, Direction.NORTH));
+        if (!(helper.getBlockEntity(machinePos) instanceof MachineFrameworkBlockEntity machine)) {
+            helper.fail("Machine Framework block entity should be created beside the sticky chain", machinePos);
+            return;
+        }
+        machine.getModuleHandler().setStackInSlot(0, new ItemStack(ModItems.INVENTORY_MODULE.get()));
+        machine.getInventoryHandler().setStackInSlot(0, new ItemStack(Items.DIAMOND, 3));
+
+        helper.setBlock(powerPos, Blocks.AIR);
+        helper.runAfterDelay(8, () -> {
+            boolean allSlimeStayedInPlace = true;
+            for (int i = 0; i < slimeCount; i++) {
+                allSlimeStayedInPlace &= helper.getBlockState(pistonPos.east(i + 2)).is(Blocks.SLIME_BLOCK);
+            }
+            MachineFrameworkBlockEntity remainingMachine = helper.getLevel()
+                    .getBlockEntity(helper.absolutePos(machinePos)) instanceof MachineFrameworkBlockEntity blockEntity
+                    ? blockEntity : null;
+            if (!allSlimeStayedInPlace || !hasRegressionMachineData(remainingMachine)) {
+                helper.fail("Sticky retraction must not move more than vanilla's 12-block limit by adding side-branch machines",
+                        machinePos);
+                return;
+            }
+            helper.succeed();
+        });
+    }
+
+    /** Checks a machine move containing another block entity is aborted safely.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = "empty", templateNamespace = PraeteritumFuturumMod.MODID,
             batch = "unsupportedBlockEntity", timeoutTicks = 40)
     public static void abortsMachineMoveContainingAnotherBlockEntity(GameTestHelper helper) {
@@ -272,6 +404,10 @@ public final class PistonUnloadedDestinationGameTests {
         });
     }
 
+    /** Checks an unavailable destruction position aborts the machine push without losing its contents.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = "empty", templateNamespace = PraeteritumFuturumMod.MODID,
             batch = "unloadedDestruction", timeoutTicks = 40)
     public static void abortsMachinePushWhenDestructionPositionIsUnavailable(GameTestHelper helper) {
@@ -343,6 +479,10 @@ public final class PistonUnloadedDestinationGameTests {
         });
     }
 
+    /** Checks a sticky pull with an unavailable destination leaves the piston and machine consistent.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = "empty", templateNamespace = PraeteritumFuturumMod.MODID,
             batch = "stickyRetractionUnavailable", timeoutTicks = 50)
     public static void keepsMachineAndPistonConsistentWhenStickyPullDestinationIsUnavailable(
@@ -425,18 +565,30 @@ public final class PistonUnloadedDestinationGameTests {
         });
     }
 
+    /** Checks machine data survives retraction of a slime side branch with a two-block chain.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = "empty", templateNamespace = PraeteritumFuturumMod.MODID,
             batch = "stickySideBranchData", timeoutTicks = 60)
     public static void preservesMachineDataOnSlimeChainSideBranchRetraction(GameTestHelper helper) {
         verifyStickySideBranchRetraction(helper, Blocks.SLIME_BLOCK, 2);
     }
 
+    /** Checks machine data survives retraction of a honey side branch with its configured chain length.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = "empty", templateNamespace = PraeteritumFuturumMod.MODID,
             batch = "stickySideBranchData", timeoutTicks = 60)
     public static void preservesMachineDataOnHoneySideBranchRetraction(GameTestHelper helper) {
         verifyStickySideBranchRetraction(helper, Blocks.HONEY_BLOCK, 1);
     }
 
+    /** Checks an occupied sticky side-branch destination preserves both machine inventories.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = "empty", templateNamespace = PraeteritumFuturumMod.MODID,
             batch = "stickySideBranchCollision", timeoutTicks = 60)
     public static void preservesBothMachinesWhenStickySideBranchDestinationIsOccupied(GameTestHelper helper) {
@@ -542,6 +694,12 @@ public final class PistonUnloadedDestinationGameTests {
         });
     }
 
+    /** Checks machine inventory remains intact after retracting a sticky side branch.
+     *
+     * @param helper GameTest fixture and assertion context
+     * @param stickyBlock sticky block type used by the branch
+     * @param chainLength number of sticky blocks in the side branch
+     */
     private static void verifyStickySideBranchRetraction(GameTestHelper helper,
                                                           net.minecraft.world.level.block.Block stickyBlock,
                                                           int chainLength) {
@@ -599,6 +757,11 @@ public final class PistonUnloadedDestinationGameTests {
         });
     }
 
+    /** Checks a movable ordinary block travels with a machine on a sticky side branch.
+     *
+     * @param helper GameTest fixture and assertion context
+     * @param stickyBlock sticky block type used by the branch
+     */
     private static void verifyStickyOrdinarySideBranchMoves(GameTestHelper helper,
                                                              net.minecraft.world.level.block.Block stickyBlock) {
         BlockPos pistonPos = new BlockPos(1, 3, 1);
@@ -666,6 +829,11 @@ public final class PistonUnloadedDestinationGameTests {
         });
     }
 
+    /** Checks whether a machine contains the regression fixture's module and expected items.
+     *
+     * @param machine machine to inspect
+     * @return whether the expected module and inventory data are present
+     */
     private static boolean hasRegressionMachineData(MachineFrameworkBlockEntity machine) {
         return machine != null
                 && machine.getModuleHandler().getStackInSlot(0).is(ModItems.INVENTORY_MODULE.get())
@@ -673,6 +841,14 @@ public final class PistonUnloadedDestinationGameTests {
                 && machine.getInventoryHandler().getStackInSlot(0).getCount() == 3;
     }
 
+    /** Checks whether the machine at a relative test position has the expected inventory stack.
+     *
+     * @param helper GameTest fixture and assertion context
+     * @param pos machine position relative to the test structure
+     * @param item expected inventory item
+     * @param count expected stack count
+     * @return whether the machine exists and contains the expected stack
+     */
     private static boolean hasMachineInventory(GameTestHelper helper, BlockPos pos,
                                                net.minecraft.world.item.Item item, int count) {
         return helper.getLevel().getBlockEntity(helper.absolutePos(pos))
@@ -682,6 +858,15 @@ public final class PistonUnloadedDestinationGameTests {
                 && machine.getInventoryHandler().getStackInSlot(0).getCount() == count;
     }
 
+    /** Counts matching machines along a relative x-coordinate range.
+     *
+     * @param helper GameTest fixture and assertion context
+     * @param minX inclusive minimum relative x coordinate
+     * @param maxX inclusive maximum relative x coordinate
+     * @param item expected inventory item
+     * @param count expected stack count
+     * @return number of machines in the range containing the expected stack
+     */
     private static int countMachinesWithInventory(GameTestHelper helper, int minX, int maxX,
                                                   net.minecraft.world.item.Item item, int count) {
         int matches = 0;

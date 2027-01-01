@@ -1,6 +1,5 @@
 package com.thextrunner.praeteritum_futurum.item.custom;
 
-import com.thextrunner.praeteritum_futurum.block.ModBlocks;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.sounds.SoundEvents;
@@ -58,7 +57,7 @@ public class YoolItem extends Item {
                 }
                 if (!level.isClientSide) {
                     level.playSound(null, pos, SoundEvents.ITEM_FRAME_REMOVE_ITEM, SoundSource.BLOCKS, 1.0F, 1.0F);
-                    ItemStack machineItem = new ItemStack(ModBlocks.MACHINE_FRAMEWORK.get().asItem());
+                    ItemStack machineItem = new ItemStack(level.getBlockState(pos).getBlock().asItem());
                     machine.saveToItem(machineItem, level.registryAccess());
                     machine.markContentsStoredInItem();
                     Block.popResource(level, pos, machineItem);

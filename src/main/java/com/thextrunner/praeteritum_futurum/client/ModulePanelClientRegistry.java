@@ -15,6 +15,7 @@ import java.util.Map;
 public final class ModulePanelClientRegistry {
     private static final Map<ResourceLocation, ModulePanelClientView> VIEWS = new HashMap<>();
 
+    /** Prevents construction of this static client-view registry. */
     private ModulePanelClientRegistry() {
     }
 

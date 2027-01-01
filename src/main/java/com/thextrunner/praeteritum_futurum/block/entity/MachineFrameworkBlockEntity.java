@@ -3,14 +3,23 @@ package com.thextrunner.praeteritum_futurum.block.entity;
 import com.mojang.logging.LogUtils;
 import com.thextrunner.praeteritum_futurum.Config;
 import com.thextrunner.praeteritum_futurum.ModTags;
+import com.thextrunner.praeteritum_futurum.api.fluid.IFluidTransferRecovery;
 import com.thextrunner.praeteritum_futurum.api.module.IItemHandlerModule;
-import com.thextrunner.praeteritum_futurum.api.module.IModuleAmbientSound;
+import com.thextrunner.praeteritum_futurum.api.module.IFluidHandlerModule;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleInventoryAccess;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleIoHandler;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleTickHandler;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleMachineLifecycle;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleMachineRedstone;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleObserverEventContext;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
+import com.thextrunner.praeteritum_futurum.block.MachineGridLayout;
+import com.thextrunner.praeteritum_futurum.block.ModBlocks;
 import com.thextrunner.praeteritum_futurum.block.RelativeSide;
 import com.thextrunner.praeteritum_futurum.block.custom.MachineFrameworkBlock;
 import com.thextrunner.praeteritum_futurum.inventory.SingleSlotItemHandler;
+import com.thextrunner.praeteritum_futurum.fluid.FluidTransfer;
+import com.thextrunner.praeteritum_futurum.fluid.MachineFluidHandler;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.item.custom.*;
 import com.thextrunner.praeteritum_futurum.screen.MachineConfigMenu;
@@ -42,6 +51,8 @@ import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.IItemHandlerModifiable;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.items.wrapper.CombinedInvWrapper;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
@@ -54,8 +65,8 @@ import java.util.function.Function;
  * <p>
  * Stores and manages:
  * <ul>
- *   <li>27 module slots (3×9 grid) with their item stacks</li>
- *   <li>27 inventory slots (one per grid position)</li>
+ *   <li>27 or 54 module slots (tier-specific 3×9 or 6×9 grid) with their item stacks</li>
+ *   <li>Matching inventory slots, one per grid position</li>
  *   <li>Per-slot status channels for module progress data</li>
  *   <li>Owner UUID and public/private access control</li>
  *   <li>Module-owned objects and cleanup actions</li>
@@ -67,25 +78,39 @@ import java.util.function.Function;
  * <p>
  * Implements {@link MenuProvider} so players can open the machine's GUI screens.
  */
-public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProvider {
+public class MachineFrameworkBlockEntity extends BlockEntity
+        implements MenuProvider, IModuleObserverEventContext {
 
     /** Logger for machine diagnostics and optional debug output. */
     private static final Logger LOGGER = LogUtils.getLogger();
 
-    /** Grid dimensions: 3×9 = 27 total module slots. */
-    public static final int GRID_SIZE = 27;
+    /** Default tier layout: 3×9 = 27 module slots. */
+    public static final MachineGridLayout MACHINE_FRAMEWORK_LAYOUT = MachineGridLayout.MACHINE_FRAMEWORK;
+
+    /** Advanced Framework layout: 6×9 = 54 module slots. */
+    public static final MachineGridLayout ADVANCED_FRAMEWORK_LAYOUT = MachineGridLayout.ADVANCED_FRAMEWORK;
+
+    /** @deprecated Use {@link MachineGridLayout#MACHINE_FRAMEWORK} or the placed machine's layout. */
+    @Deprecated
+    public static final int GRID_SIZE = MACHINE_FRAMEWORK_LAYOUT.slotCount();
+
+    /** @deprecated Use {@link MachineGridLayout#ADVANCED_FRAMEWORK} or the placed machine's layout. */
+    @Deprecated
+    public static final int ADVANCED_GRID_SIZE = ADVANCED_FRAMEWORK_LAYOUT.slotCount();
 
     /** Number of generic status channels per slot. Processing modules use channels 0-3 for progress; I/O modules use channels 0-5 for per-face redstone signals. */
     public static final int NUM_CHANNELS = 6;
 
-    /** Width of the grid in slots (9 columns). */
-    public static final int GRID_WIDTH = 9;
+    /** @deprecated Use the placed machine's {@link MachineGridLayout#columns()}. */
+    @Deprecated
+    public static final int GRID_WIDTH = MachineGridLayout.STANDARD_COLUMN_COUNT;
 
-    /** Number of rows in the grid (3 rows of 9). */
+    /** @deprecated Use {@link MachineGridLayout#MACHINE_FRAMEWORK} or the placed machine's layout. */
+    @Deprecated
     public static final int GRID_ROWS = 3;
 
     /**
-     * Per-slot status channel data: 27 slots × 6 channels each.
+     * Per-slot status channel data: one six-channel array per module position.
      * <p>
      * Safe future-proofing hook: these channels store custom states, progress values,
      * or fluid levels for current and upcoming processing modules.
@@ -98,7 +123,9 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
      *   <li>I/O module redstone signals: FRONT, BACK, LEFT, RIGHT, UP, DOWN map to channels 0-5</li>
      * </ul>
      */
-    private final int[][] moduleData = new int[GRID_SIZE][NUM_CHANNELS];
+    private final MachineGridLayout gridLayout;
+    private final int gridSize;
+    private final int[][] moduleData;
 
     /** UUID of the player who placed this machine framework. Empty string = unknown (old machines). */
     private String ownerUUID = "";
@@ -131,19 +158,106 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
     /** Shared server-side handlers for inventories stored inside module item stacks. */
     private final Map<Integer, ModuleInventoryCache> moduleInventories = new HashMap<>();
 
+    /** Shared fluid handlers for module-owned tanks stored on installed module stacks. */
+    private final Map<Integer, ModuleFluidHandlerCache> moduleFluidHandlers = new HashMap<>();
+
     /** Generation counters invalidate cached module inventories when a module is removed. */
-    private final int[] moduleInventoryGenerations = new int[GRID_SIZE];
+    private final int[] moduleInventoryGenerations;
+
+    /** Generation counters invalidate cached fluid handlers when a module stack changes. */
+    private final int[] moduleFluidGenerations;
 
     /** Rotating start position for input I/O modules, preventing fixed slot-order priority. */
     private int nextInputIoStartIndex;
 
     /** Next adjacent destination to try for each I/O module and external input face. */
-    private final int[][] nextInputDestinationIndices = new int[GRID_SIZE][Direction.values().length];
+    private final int[][] nextInputDestinationIndices;
 
     /** Tracks players currently viewing module configuration menus. */
     private final ModuleConfigViewerTracker moduleConfigViewers = new ModuleConfigViewerTracker();
 
+    /** Groups per-module fluid handlers or handlers explicitly shared by multiple module slots. */
+    private record FluidHandlerExposureKey(int moduleSlot, Object sharedIdentity) {
+    }
+
+    private record FluidHandlerExposureSnapshot(int moduleSlot, IFluidHandlerModule module,
+                                                ItemStack moduleStack, Direction side,
+                                                Object identity, int generation) {
+        /**
+         * Checks that this exposed capability still belongs to the same installed module generation.
+         * The module may also revoke an exposure whose own side-specific state has changed.
+         *
+         * @param machine machine whose current module and exposure state are checked
+         * @return whether the captured fluid-handler exposure remains valid
+         */
+        private boolean isCurrent(MachineFrameworkBlockEntity machine) {
+            if (moduleSlot < 0 || moduleSlot >= machine.moduleHandler.getSlots()
+                    || machine.moduleHandler.getStackInSlot(moduleSlot) != moduleStack
+                    || machine.moduleFluidGenerations[moduleSlot] != generation) {
+                return false;
+            }
+            return module.isFluidHandlerExposureValid(machine.level, machine.worldPosition, machine,
+                    moduleSlot, moduleStack, side, identity);
+        }
+    }
+
+    private record IoFluidFaceRoute(int moduleSlot, ItemStack moduleStack, RelativeSide side) {
+        /**
+         * Resolves the route only while the captured I/O module remains installed in its slot.
+         *
+         * @param machine machine containing the I/O module
+         * @return current I/O module, or {@code null} if the captured route is stale
+         */
+        private @Nullable IoModuleItem getCurrentModule(MachineFrameworkBlockEntity machine) {
+            if (moduleSlot < 0 || moduleSlot >= machine.moduleHandler.getSlots()
+                    || machine.moduleHandler.getStackInSlot(moduleSlot) != moduleStack
+                    || !(moduleStack.getItem() instanceof IoModuleItem ioModule)) {
+                return null;
+            }
+            return ioModule;
+        }
+
+        /**
+         * Checks whether this route still refers to an installed I/O module.
+         *
+         * @param machine machine containing the route
+         * @return whether the captured I/O module is still installed
+         */
+        private boolean isInstalled(MachineFrameworkBlockEntity machine) {
+            return getCurrentModule(machine) != null;
+        }
+
+        /**
+         * Checks whether the current face mode allows fluid insertion through this route.
+         *
+         * @param machine machine containing the route
+         * @return whether the face is in {@code INPUT} or {@code OPEN} mode
+         */
+        private boolean allowsFill(MachineFrameworkBlockEntity machine) {
+            IoModuleItem current = getCurrentModule(machine);
+            if (current == null) return false;
+            IoModuleItem.FaceMode mode = current.getFaceModes(moduleStack).get(side);
+            return mode == IoModuleItem.FaceMode.INPUT || mode == IoModuleItem.FaceMode.OPEN;
+        }
+
+        /**
+         * Checks whether the current face mode allows fluid extraction through this route.
+         *
+         * @param machine machine containing the route
+         * @return whether the face is in {@code OUTPUT} or {@code OPEN} mode
+         */
+        private boolean allowsDrain(MachineFrameworkBlockEntity machine) {
+            IoModuleItem current = getCurrentModule(machine);
+            if (current == null) return false;
+            IoModuleItem.FaceMode mode = current.getFaceModes(moduleStack).get(side);
+            return mode == IoModuleItem.FaceMode.OUTPUT || mode == IoModuleItem.FaceMode.OPEN;
+        }
+    }
+
     private record ModuleInventoryCache(Item item, int generation, ItemStackHandler handler) {
+    }
+
+    private record ModuleFluidHandlerCache(ItemStack moduleStack, int generation, IFluidHandler handler) {
     }
 
     /**
@@ -167,6 +281,7 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
      *
      * @param slotIndex the module-owned storage key
      * @param objectType the expected object type
+     * @param <T> expected stored-object type
      * @return the stored object, or {@code null} if no object is stored
      * @throws ClassCastException if the stored object is not an instance of {@code objectType}
      */
@@ -192,14 +307,12 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
                                                                HolderLookup.Provider registries,
                                                                Function<ItemStack, ItemStackHandler> loader,
                                                                BiConsumer<ItemStack, ItemStackHandler> saver) {
-        if (moduleSlot < 0 || moduleSlot >= GRID_SIZE || slotCount < 0) {
+        if (moduleSlot < 0 || moduleSlot >= gridSize || slotCount < 0) {
             return loader.apply(moduleStack);
         }
 
         ItemStack currentModule = moduleHandler.getStackInSlot(moduleSlot);
-        if (currentModule.isEmpty() || currentModule.getItem() != moduleStack.getItem()) {
-            return loader.apply(moduleStack);
-        }
+        if (currentModule.isEmpty() || currentModule != moduleStack) return loader.apply(moduleStack);
 
         int generation = moduleInventoryGenerations[moduleSlot];
         ModuleInventoryCache cached = moduleInventories.get(moduleSlot);
@@ -211,6 +324,10 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         Item expectedItem = currentModule.getItem();
         boolean[] initializing = {true};
         ItemStackHandler handler = new ItemStackHandler(slotCount) {
+            /** Persists live inventory changes only while the same module cache generation is installed.
+             *
+             * @param slot changed inventory slot
+             */
             @Override
             protected void onContentsChanged(int slot) {
                 if (initializing[0] || level == null || level.isClientSide
@@ -231,6 +348,35 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
     }
 
     /**
+     * Returns the shared live fluid handler stored by an installed module stack.
+     * The cache is invalidated whenever the module slot changes so a replacement Tank cannot
+     * accidentally keep using the previous module's fluid contents.
+     *
+     * @param moduleSlot module grid slot that owns the fluid handler
+     * @param moduleStack expected installed module stack
+     * @param loader creates the handler from the module stack when no valid cached handler exists
+     * @return shared live handler for a valid installed module, or an uncached handler for an invalid target
+     */
+    public IFluidHandler getOrCreateModuleFluidHandler(int moduleSlot, ItemStack moduleStack,
+                                                        Function<ItemStack, IFluidHandler> loader) {
+        if (moduleSlot < 0 || moduleSlot >= gridSize) return loader.apply(moduleStack);
+
+        ItemStack currentModule = moduleHandler.getStackInSlot(moduleSlot);
+        if (currentModule.isEmpty() || currentModule != moduleStack) return loader.apply(moduleStack);
+
+        int generation = moduleFluidGenerations[moduleSlot];
+        ModuleFluidHandlerCache cached = moduleFluidHandlers.get(moduleSlot);
+        if (cached != null && cached.moduleStack() == currentModule && cached.generation() == generation) {
+            return cached.handler();
+        }
+
+        IFluidHandler handler = loader.apply(currentModule);
+        moduleFluidHandlers.put(moduleSlot,
+                new ModuleFluidHandlerCache(currentModule, generation, handler));
+        return handler;
+    }
+
+    /**
      * Registers a player as viewing a module's configuration menu.
      *
      * @param slotIndex configured module's grid slot
@@ -238,7 +384,7 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
      * @return whether the viewer is registered after this call; invalid targets return {@code false}
      */
     public boolean addModuleConfigViewer(int slotIndex, Player player) {
-        if (slotIndex < 0 || slotIndex >= GRID_SIZE || player == null
+        if (slotIndex < 0 || slotIndex >= gridSize || player == null
                 || moduleHandler.getStackInSlot(slotIndex).isEmpty()) {
             return false;
         }
@@ -246,23 +392,39 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         return true;
     }
 
-    /** Removes a player's configuration-viewer registration, if present. */
+    /** Removes a player's configuration-viewer registration, if present.
+     *
+     * @param slotIndex configured module's grid slot
+     * @param player viewer whose registration is removed
+     */
     public void removeModuleConfigViewer(int slotIndex, Player player) {
         if (player == null) return;
         moduleConfigViewers.remove(slotIndex, player.getUUID());
     }
 
-    /** @return whether the given player is currently registered as viewing this module's config */
+    /** Checks whether a player is registered as viewing a module's configuration.
+     *
+     * @param slotIndex configured module's grid slot
+     * @param player player to check
+     * @return whether the player is registered for the slot
+     */
     public boolean hasModuleConfigViewer(int slotIndex, Player player) {
         return player != null && moduleConfigViewers.contains(slotIndex, player.getUUID());
     }
 
-    /** @return whether at least one player is currently registered as viewing this module's config */
+    /** Checks whether at least one player is registered as viewing a module's configuration.
+     *
+     * @param slotIndex configured module's grid slot
+     * @return whether the slot has any registered viewers
+     */
     public boolean hasModuleConfigViewers(int slotIndex) {
         return moduleConfigViewers.hasViewers(slotIndex);
     }
 
-    /** Marks module-stack changes for persistence and sends the current machine data to tracking clients. */
+    /** Marks module-stack changes for persistence and sends the current machine data to tracking clients.
+     *
+     * @param slotIndex grid slot whose module data changed
+     */
     public void markModuleSlotChanged(int slotIndex) {
         setChanged();
         if (level != null && !level.isClientSide) {
@@ -307,7 +469,7 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
      * @return The stored value, or 0 if out of bounds
      */
     public int getModuleData(int slot, int channel) {
-        if (slot < 0 || slot >= GRID_SIZE || channel < 0 || channel >= NUM_CHANNELS) return 0;
+        if (slot < 0 || slot >= gridSize || channel < 0 || channel >= NUM_CHANNELS) return 0;
         return moduleData[slot][channel];
     }
 
@@ -339,9 +501,9 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
 
             boolean connectedToRedstoneModule = false;
             for (GridDirection direction : GridDirection.VALUES) {
-                int adjacentSlot = BaseModuleItem.getAdjacentSlotIndex(slot, direction);
+                int adjacentSlot = BaseModuleItem.getAdjacentSlotIndex(slot, direction, this);
                 if (adjacentSlot >= 0 && moduleHandler.getStackInSlot(adjacentSlot).getItem()
-                        instanceof RedstoneModuleItem) {
+                        instanceof IModuleMachineRedstone) {
                     connectedToRedstoneModule = true;
                     break;
                 }
@@ -358,6 +520,8 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
      * Reads the strongest world redstone signal on faces configured as INPUT or OPEN.
      * This is the machine-wide input bus used by opted-in module controls. Redstone circuits
      * use the slot-specific overload so inputs stay associated with their adjacent I/O modules.
+     *
+     * @return strongest enabled world input signal, clamped to 0-15
      */
     public int getRedstoneInputSignal() {
         var level = getLevel();
@@ -501,7 +665,7 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
      * @param value The new value to store
      */
     public void setModuleData(int slot, int channel, int value) {
-        if (slot >= 0 && slot < GRID_SIZE && channel >= 0 && channel < NUM_CHANNELS) {
+        if (slot >= 0 && slot < gridSize && channel >= 0 && channel < NUM_CHANNELS) {
             if (moduleData[slot][channel] != value) {
                 moduleData[slot][channel] = value;
                 setChanged();
@@ -523,97 +687,13 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
      * Validates that only machine modules can be inserted, initializes IO module defaults,
      * and saves processing data when modules are extracted.
      */
-    private final ItemStackHandler moduleHandler = new ItemStackHandler(GRID_SIZE) {
-        @Override
-        protected void onContentsChanged(int slot) {
-            ItemStack current = getStackInSlot(slot);
-            ModuleInventoryCache cached = moduleInventories.get(slot);
-            if (cached != null && (current.isEmpty() || current.getItem() != cached.item())) {
-                moduleInventories.remove(slot);
-                moduleInventoryGenerations[slot]++;
-            }
-            if (current.isEmpty()) moduleConfigViewers.clearSlot(slot);
-            markModuleSlotChanged(slot);
-        }
-
-        @Override
-        public boolean isItemValid(int slot, @NotNull ItemStack stack) {
-            return stack.is(ModTags.Items.MACHINE_MODULES);
-        }
-
-        @Override
-        public int getSlotLimit(int slot) {
-            return 1;
-        }
-
-        @Override
-        public @NotNull ItemStack insertItem(int slot, @NotNull ItemStack stack, boolean simulate) {
-            if (!isItemValid(slot, stack)) return stack;
-
-            // Automatically initializes IO module default face states to DISABLED across all relative sides upon insertion.
-            if (stack.is(ModItems.IO_MODULE.get()) && !stack.has(net.minecraft.core.component.DataComponents.CUSTOM_DATA)) {
-                ItemStack singleModule = stack.copyWithCount(1);
-                for (RelativeSide side : RelativeSide.values()) {
-                    IoModuleItem.setFaceMode(singleModule, side, IoModuleItem.FaceMode.DISABLED);
-                }
-                return super.insertItem(slot, singleModule, simulate);
-            }
-
-            if (stack.is(ModItems.FILTER_MODULE.get()) && !stack.has(net.minecraft.core.component.DataComponents.CUSTOM_DATA)) {
-                ItemStack singleModule = stack.copyWithCount(1);
-                singleModule.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.EMPTY);
-                singleModule.set(net.minecraft.core.component.DataComponents.MAX_STACK_SIZE, 1);
-                return super.insertItem(slot, singleModule, simulate);
-            }
-
-            return super.insertItem(slot, stack, simulate);
-        }
-
-        @Override
-        public @NotNull ItemStack extractItem(int slot, int amount, boolean simulate) {
-            ItemStack extracted = super.extractItem(slot, amount, simulate);
-
-            if (!simulate && !extracted.isEmpty()) {
-                if (extracted.getItem() instanceof GridModuleBase gridModule) {
-                    gridModule.saveModuleChannelsOnPickup(MachineFrameworkBlockEntity.this, slot, extracted);
-                } else if (extracted.is(ModTags.Items.PROCESSING_MODULES)) {
-                    GridModuleBase.saveModuleChannels(MachineFrameworkBlockEntity.this, slot, extracted);
-                }
-
-                for (int ch = 0; ch < NUM_CHANNELS; ch++) {
-                    setModuleData(slot, ch, 0);
-                }
-            }
-
-            return extracted;
-        }
-    };
+    private final ItemStackHandler moduleHandler;
 
     /**
      * Handler managing the internal item inventory slots corresponding to each grid position.
      * Each slot's stack limit can be overridden by installed modules via BaseModuleItem.getInventorySlotLimit().
      */
-    private final ItemStackHandler inventoryHandler = new ItemStackHandler(GRID_SIZE) {
-        @Override
-        protected void onContentsChanged(int slot) {
-            setChanged();
-        }
-
-        @Override
-        public int getSlotLimit(int slot) {
-            // Ask each module if it wants to restrict this inventory slot
-            for (int i = 0; i < moduleHandler.getSlots(); i++) {
-                ItemStack moduleStack = moduleHandler.getStackInSlot(i);
-                if (moduleStack.getItem() instanceof BaseModuleItem module) {
-                    int limit = module.getInventorySlotLimit(MachineFrameworkBlockEntity.this, i, slot);
-                    if (limit > 0) {
-                        return limit;
-                    }
-                }
-            }
-            return super.getSlotLimit(slot);
-        }
-    };
+    private final ItemStackHandler inventoryHandler;
 
     /**
      * Constructs a new Machine Framework block entity.
@@ -623,72 +703,352 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
      */
     public MachineFrameworkBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.MACHINE_FRAMEWORK_BE.get(), pos, state);
+        this.gridLayout = state.getBlock() instanceof MachineFrameworkBlock machineBlock
+                ? machineBlock.getGridLayout() : MACHINE_FRAMEWORK_LAYOUT;
+        this.gridSize = gridLayout.slotCount();
+        this.moduleData = new int[gridSize][NUM_CHANNELS];
+        this.moduleInventoryGenerations = new int[gridSize];
+        this.moduleFluidGenerations = new int[gridSize];
+        this.nextInputDestinationIndices = new int[gridSize][Direction.values().length];
+        this.moduleHandler = createModuleHandler();
+        this.inventoryHandler = createInventoryHandler();
     }
 
-    /** Returns the module slot item handler (27 slots). */
+    /** Creates the machine-grid handler with module validation and extraction lifecycle behavior.
+     *
+     * @return configured handler for installed module stacks
+     */
+    private ItemStackHandler createModuleHandler() {
+        return new ItemStackHandler(gridSize) {
+            /** Invalidates cached module handlers and viewers, then synchronizes the changed grid slot.
+             *
+             * @param slot changed module grid slot
+             */
+            @Override
+            protected void onContentsChanged(int slot) {
+                ItemStack current = getStackInSlot(slot);
+                ModuleFluidHandlerCache cachedFluid = moduleFluidHandlers.get(slot);
+                if (cachedFluid != null && (current.isEmpty() || cachedFluid.moduleStack() != current)) {
+                    moduleFluidHandlers.remove(slot);
+                    moduleFluidGenerations[slot]++;
+                }
+                ModuleInventoryCache cached = moduleInventories.get(slot);
+                if (cached != null && (current.isEmpty() || current.getItem() != cached.item())) {
+                    moduleInventories.remove(slot);
+                    moduleInventoryGenerations[slot]++;
+                }
+                if (current.isEmpty()) moduleConfigViewers.clearSlot(slot);
+                markModuleSlotChanged(slot);
+            }
+
+            /** Accepts only items registered as machine modules.
+             *
+             * @param slot module grid slot being validated
+             * @param stack candidate item stack
+             * @return whether the stack is a registered machine module
+             */
+            @Override
+            public boolean isItemValid(int slot, @NotNull ItemStack stack) {
+                return stack.is(ModTags.Items.MACHINE_MODULES);
+            }
+
+            /** Limits each machine grid position to one installed module.
+             *
+             * @param slot module grid slot
+             * @return one item
+             */
+            @Override
+            public int getSlotLimit(int slot) {
+                return 1;
+            }
+
+            /** Initializes missing I/O and filter module data before inserting, then validates the module.
+             *
+             * @param slot destination module grid slot
+             * @param stack candidate module stack
+             * @param simulate whether to simulate without changing the handler
+             * @return uninserted remainder of the candidate stack
+             */
+            @Override
+            public @NotNull ItemStack insertItem(int slot, @NotNull ItemStack stack, boolean simulate) {
+                if (!isItemValid(slot, stack)) return stack;
+
+                if (stack.is(ModItems.IO_MODULE.get()) && !stack.has(net.minecraft.core.component.DataComponents.CUSTOM_DATA)) {
+                    ItemStack singleModule = stack.copyWithCount(1);
+                    for (RelativeSide side : RelativeSide.values()) {
+                        IoModuleItem.setFaceMode(singleModule, side, IoModuleItem.FaceMode.DISABLED);
+                    }
+                    return super.insertItem(slot, singleModule, simulate);
+                }
+
+                if (stack.is(ModItems.FILTER_MODULE.get()) && !stack.has(net.minecraft.core.component.DataComponents.CUSTOM_DATA)) {
+                    ItemStack singleModule = stack.copyWithCount(1);
+                    singleModule.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.EMPTY);
+                    singleModule.set(net.minecraft.core.component.DataComponents.MAX_STACK_SIZE, 1);
+                    return super.insertItem(slot, singleModule, simulate);
+                }
+
+                return super.insertItem(slot, stack, simulate);
+            }
+
+            /** Saves module channel data on real extraction and clears the grid's channel values.
+             *
+             * @param slot module grid slot to extract from
+             * @param amount maximum amount to extract
+             * @param simulate whether to simulate without changing the handler
+             * @return extracted stack, or an empty stack when nothing can be removed
+             */
+            @Override
+            public @NotNull ItemStack extractItem(int slot, int amount, boolean simulate) {
+                ItemStack extracted = super.extractItem(slot, amount, simulate);
+
+                if (!simulate && !extracted.isEmpty()) {
+                    if (extracted.getItem() instanceof GridModuleBase gridModule) {
+                        gridModule.saveModuleChannelsOnPickup(MachineFrameworkBlockEntity.this, slot, extracted);
+                    } else if (extracted.is(ModTags.Items.PROCESSING_MODULES)) {
+                        GridModuleBase.saveModuleChannels(MachineFrameworkBlockEntity.this, slot, extracted);
+                    }
+
+                    for (int ch = 0; ch < NUM_CHANNELS; ch++) {
+                        setModuleData(slot, ch, 0);
+                    }
+                }
+
+                return extracted;
+            }
+        };
+    }
+
+    /** Creates the paired item inventory handler and delegates slot limits to installed modules.
+     *
+     * @return configured handler for machine inventory contents
+     */
+    private ItemStackHandler createInventoryHandler() {
+        return new ItemStackHandler(gridSize) {
+            /** Persists inventory changes and notifies the module paired with this slot.
+             *
+             * @param slot changed inventory slot
+             */
+            @Override
+            protected void onContentsChanged(int slot) {
+                setChanged();
+                if (slot >= 0 && slot < moduleHandler.getSlots()) {
+                    ItemStack moduleStack = moduleHandler.getStackInSlot(slot);
+                    if (moduleStack.getItem() instanceof IModuleInventoryAccess module) {
+                        module.onPairedItemSlotChanged(MachineFrameworkBlockEntity.this, slot);
+                    }
+                }
+            }
+
+            /** Uses the first installed module-provided positive limit, or the handler default.
+             *
+             * @param slot inventory slot whose limit is requested
+             * @return module-provided limit or the default item-handler limit
+             */
+            @Override
+            public int getSlotLimit(int slot) {
+                for (int i = 0; i < moduleHandler.getSlots(); i++) {
+                    ItemStack moduleStack = moduleHandler.getStackInSlot(i);
+                    if (moduleStack.getItem() instanceof BaseModuleItem module) {
+                        int limit = module.getInventorySlotLimit(MachineFrameworkBlockEntity.this, i, slot);
+                        if (limit > 0) {
+                            return limit;
+                        }
+                    }
+                }
+                return super.getSlotLimit(slot);
+            }
+        };
+    }
+
+    /** Returns the live module slot item handler for this machine tier.
+     *
+     * @return handler storing the installed module stacks
+     */
     public ItemStackHandler getModuleHandler() {
         return moduleHandler;
     }
 
-    /** Returns whether this machine currently has an Apiary module installed. */
-    public boolean hasApiaryModule() {
-        return getApiaryModuleSlot() >= 0;
+    /** Returns the number of module positions in this machine's tier.
+     *
+     * @return machine grid slot count
+     */
+    public int getGridSize() {
+        return gridSize;
     }
 
-    /** Returns the first installed Apiary module slot, or -1 if none is installed. */
-    public int getApiaryModuleSlot() {
+    /** Returns the row count in this machine's module grid.
+     *
+     * @return machine grid row count
+     */
+    public int getGridRows() {
+        return gridLayout.rows();
+    }
+
+    /** Returns the fluid-handler cache generation for a module slot.
+     *
+     * @param moduleSlot module grid slot to inspect
+     * @return current generation, or {@code -1} when the slot is outside the fluid-generation array
+     */
+    public int getModuleFluidGeneration(int moduleSlot) {
+        return moduleSlot < 0 || moduleSlot >= moduleFluidGenerations.length
+                ? -1 : moduleFluidGenerations[moduleSlot];
+    }
+
+    /** Returns the module stack used by observer-state comparisons, or empty for an invalid slot.
+     *
+     * @param moduleSlot module grid slot to inspect
+     * @return current module stack or {@link ItemStack#EMPTY}
+     */
+    @Override
+    public ItemStack getObserverModuleStack(int moduleSlot) {
+        return moduleSlot < 0 || moduleSlot >= moduleHandler.getSlots()
+                ? ItemStack.EMPTY : moduleHandler.getStackInSlot(moduleSlot);
+    }
+
+    /** Marks an installed module as changed after an observer-relevant state transition.
+     *
+     * @param moduleSlot changed module grid slot
+     */
+    @Override
+    public void markObserverModuleChanged(int moduleSlot) {
+        if (moduleSlot >= 0 && moduleSlot < moduleHandler.getSlots()) markModuleSlotChanged(moduleSlot);
+    }
+
+    /** Returns the immutable module-grid layout for this machine tier.
+     *
+     * @return machine grid layout
+     */
+    public MachineGridLayout getGridLayout() {
+        return gridLayout;
+    }
+
+    /** Runs installed module hooks before this un-stored machine and its contents are removed.
+     *
+     * @param serverLevel server world performing the removal
+     */
+    public void runModuleRemovalHooks(ServerLevel serverLevel) {
         for (int slot = 0; slot < moduleHandler.getSlots(); slot++) {
-            if (moduleHandler.getStackInSlot(slot).is(ModItems.APIARY_MODULE.get())) return slot;
+            ItemStack moduleStack = moduleHandler.getStackInSlot(slot);
+            if (moduleStack.getItem() instanceof IModuleMachineLifecycle lifecycle) {
+                lifecycle.onBeforeMachineRemoval(serverLevel, worldPosition, this, slot, moduleStack);
+            }
         }
-        return -1;
     }
 
-    /** Delegates Apiary occupant release to each installed module when the machine is destroyed. */
-    public void releaseStoredApiaryBeesBeforeRemoval(ServerLevel serverLevel) {
-        ApiaryBeeHome.releaseStoredBeesBeforeRemoval(serverLevel, this);
+    /** Dispatches the regular redstone circuit update to installed modules that provide one.
+     *
+     * @param level world containing the machine
+     * @param machinePos machine block position
+     */
+    public void tickModuleRedstoneCircuits(Level level, BlockPos machinePos) {
+        for (int slot = 0; slot < moduleHandler.getSlots(); slot++) {
+            ItemStack moduleStack = moduleHandler.getStackInSlot(slot);
+            if (moduleStack.getItem() instanceof IModuleMachineRedstone redstoneModule) {
+                redstoneModule.tickMachineRedstone(level, machinePos, this, slot, moduleStack);
+            }
+        }
     }
 
-    /** Sets the owner UUID when the block is first placed. */
+    /** Notifies installed redstone modules after a neighboring block update.
+     *
+     * @param level world containing the machine
+     * @param machinePos machine block position
+     */
+    public void notifyModuleRedstoneNeighborChanged(Level level, BlockPos machinePos) {
+        for (int slot = 0; slot < moduleHandler.getSlots(); slot++) {
+            ItemStack moduleStack = moduleHandler.getStackInSlot(slot);
+            if (moduleStack.getItem() instanceof IModuleMachineRedstone redstoneModule) {
+                redstoneModule.onMachineRedstoneNeighborChanged(level, machinePos, this, slot, moduleStack);
+            }
+        }
+    }
+
+    /** Dispatches a scheduled server tick to installed redstone modules.
+     *
+     * @param level server world containing the machine
+     * @param machinePos machine block position
+     */
+    public void tickScheduledModuleRedstoneCircuits(ServerLevel level, BlockPos machinePos) {
+        for (int slot = 0; slot < moduleHandler.getSlots(); slot++) {
+            ItemStack moduleStack = moduleHandler.getStackInSlot(slot);
+            if (moduleStack.getItem() instanceof IModuleMachineRedstone redstoneModule) {
+                redstoneModule.onMachineRedstoneScheduledTick(level, machinePos, this, slot, moduleStack);
+            }
+        }
+    }
+
+    /** Sets the owner UUID when the block is first placed.
+     *
+     * @param uuid owner UUID string, or an empty string when the machine has no recorded owner
+     */
     public void setOwnerUUID(String uuid) {
         this.ownerUUID = uuid;
     }
 
-    /** Sets the display-only owner name. The UUID remains the authority for access checks. */
+    /** Sets the display-only owner name. The UUID remains the authority for access checks.
+     *
+     * @param name display name stored with the machine
+     */
     public void setOwnerName(String name) {
         this.ownerName = name;
     }
 
-    /** Returns the owner UUID (may be empty for old machines). */
+    /** Returns the owner UUID, which may be empty for old or unowned machines.
+     *
+     * @return stored owner UUID string
+     */
     public String getOwnerUUID() {
         return ownerUUID;
     }
 
-    /** Returns the stored owner name, or an empty string when it is unknown. */
+    /** Returns the stored owner name, or an empty string when it is unknown.
+     *
+     * @return display-only owner name
+     */
     public String getOwnerName() {
         return ownerName;
     }
 
-    /** Returns whether the given player is the recorded owner of this machine. */
+    /** Checks whether the given player is the recorded owner of this machine.
+     *
+     * @param player player to compare with the stored owner identity
+     * @return whether the player matches the non-empty owner UUID
+     */
     public boolean isOwnedBy(Player player) {
         return player != null && !ownerUUID.isEmpty() && player.getUUID().toString().equals(ownerUUID);
     }
 
-    /** Private machines can only be collected by their owner or a server operator using the Yool. */
+    /** Checks whether a player may collect this machine using the Yool.
+     *
+     * @param player player attempting to collect the machine
+     * @return whether the machine is public or the player has private access
+     */
     public boolean canBePickedUpByYool(Player player) {
         return isPublic || hasPrivateAccess(player);
     }
 
-    /** Block Manipulators may collect only public Machine Frameworks. */
+    /** Checks whether a Block Manipulator may collect this machine.
+     *
+     * @return whether this machine is public
+     */
     public boolean canBePickedUpByBlockManipulator() {
         return isPublic;
     }
 
-    /** Only the owner or a server operator may change the machine's public/private setting. */
+    /** Checks whether a player may change the machine's public/private setting.
+     *
+     * @param player player attempting to change access
+     * @return whether the player is the owner or a server operator
+     */
     public boolean canChangeAccess(Player player) {
         return hasPrivateAccess(player);
     }
 
-    /** Returns whether the machine is public for Blueprint operations and automated pickup. */
+    /** Returns whether the machine is public for Blueprint operations and automated pickup.
+     *
+     * @return whether public access is enabled
+     */
     public boolean isPublic() {
         return isPublic;
     }
@@ -706,15 +1066,28 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
      * Returns whether the player may make changes to this machine through its menus.
      * Public machines allow these changes from any player; private machines allow them only
      * for the owner and server operators. Machine menus apply separate rules for operational item-slot transfers.
+     *
+     * @param player player attempting to change machine configuration
+     * @return whether the player may edit the configuration
      */
     public boolean canEditConfiguration(Player player) {
         return isPublic || hasPrivateAccess(player);
     }
 
+    /** Checks whether a player has the owner or operator privileges used for private-machine actions.
+     *
+     * @param player player requesting access
+     * @return whether the player owns the machine or is a server operator
+     */
     private boolean hasPrivateAccess(Player player) {
         return isOwnedBy(player) || isServerOperator(player);
     }
 
+    /** Checks operator status on the player's current server level.
+     *
+     * @param player player to check
+     * @return whether the player is a server operator
+     */
     private boolean isServerOperator(Player player) {
         return player != null && player.level() instanceof ServerLevel serverLevel
                 && serverLevel.getServer().getPlayerList().isOp(player.getGameProfile());
@@ -731,7 +1104,10 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         return isPublic || hasPrivateAccess(player);
     }
 
-    /** Returns the internal inventory item handler (27 slots). */
+    /** Returns the live internal inventory item handler for this machine tier.
+     *
+     * @return handler storing the machine's inventory contents
+     */
     public ItemStackHandler getInventoryHandler() {
         return inventoryHandler;
     }
@@ -747,28 +1123,29 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         return stack.getItem() instanceof InventoryModuleItem;
     }
 
-    /**
-     * Checks whether the module at the given slot exposes its own item handler via {@link com.thextrunner.praeteritum_futurum.api.module.IItemHandlerModule}
-     * AND has declared its inventory slot as interactable via {@link com.thextrunner.praeteritum_futurum.item.custom.BaseModuleItem#hasInteractableInventorySlot()}.
-     * This allows modules like the Jukebox Module to have their inventory slots be interactable by the player.
+    /** Returns whether the module at this slot exposes an inventory slot to players in the machine UI.
      *
-     * @param slotIndex The module slot index (0-26)
-     * @return True if the module has an interactable inventory slot
+     * @param slotIndex module grid slot to inspect
+     * @return whether the installed module exposes player inventory interaction
      */
-    public boolean hasItemHandlerModule(int slotIndex) {
+    public boolean hasModuleInventoryAccess(int slotIndex) {
         ItemStack stack = moduleHandler.getStackInSlot(slotIndex);
-        if (stack.getItem() instanceof com.thextrunner.praeteritum_futurum.item.custom.BaseModuleItem baseModule) {
-            return baseModule.hasInteractableInventorySlot();
-        }
-        return false;
+        return stack.getItem() instanceof IModuleInventoryAccess module
+                && module.getInventoryInteractionMode() != IModuleInventoryAccess.InteractionMode.NONE;
     }
 
+    /** Creates the block-entity update packet used to synchronize this machine with tracking clients. */
     @Nullable
     @Override
     public ClientboundBlockEntityDataPacket getUpdatePacket() {
         return ClientboundBlockEntityDataPacket.create(this);
     }
 
+    /** Builds the client update tag from the machine's complete saved state.
+     *
+     * @param registries registry access used when serializing item stacks
+     * @return update tag containing the machine state
+     */
     @Override
     public @NotNull CompoundTag getUpdateTag(HolderLookup.@NotNull Provider registries) {
         CompoundTag tag = super.getUpdateTag(registries);
@@ -776,9 +1153,13 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         return tag;
     }
 
+    /** Returns the translated block name used for menus opened from this machine tier.
+     *
+     * @return display-name component for the block state owning this entity
+     */
     @Override
     public @NotNull Component getDisplayName() {
-        return Component.translatable("block.praeteritum_futurum.machine_framework");
+        return getBlockState().getBlock().getName();
     }
 
     /**
@@ -794,6 +1175,11 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
     /**
      * Creates the machine info menu (opened by right-clicking without an item).
      * Shows a read-only view of the machine's current state.
+     *
+     * @param containerId menu synchronization ID
+     * @param playerInventory inventory belonging to the viewer
+     * @param player player opening the menu
+     * @return machine information menu
      */
     public AbstractContainerMenu createInfoMenu(int containerId, Inventory playerInventory, Player player) {
         return new MachineInfoMenu(containerId, playerInventory, this);
@@ -809,8 +1195,8 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         tag.put("Modules", moduleHandler.serializeNBT(registries));
         tag.put("Inventory", inventoryHandler.serializeNBT(registries));
 
-        int[] flatData = new int[GRID_SIZE * NUM_CHANNELS];
-        for (int i = 0; i < GRID_SIZE; i++) {
+        int[] flatData = new int[gridSize * NUM_CHANNELS];
+        for (int i = 0; i < gridSize; i++) {
             System.arraycopy(moduleData[i], 0, flatData, i * NUM_CHANNELS, NUM_CHANNELS);
         }
         tag.putIntArray("ModuleData", flatData);
@@ -818,6 +1204,19 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         tag.putString("OwnerUUID", ownerUUID);
         tag.putString("OwnerName", ownerName);
         tag.putBoolean("IsPublic", isPublic);
+    }
+
+    /** Loads handler NBT using this machine tier's current grid size.
+     *
+     * @param handler destination handler to populate
+     * @param savedHandler saved item-handler data
+     * @param registries registry access required to deserialize item stacks
+     */
+    private void deserializeHandler(ItemStackHandler handler, CompoundTag savedHandler,
+                                    HolderLookup.@NotNull Provider registries) {
+        CompoundTag handlerData = savedHandler.copy();
+        handlerData.putInt("Size", gridSize);
+        handler.deserializeNBT(registries, handlerData);
     }
 
     /**
@@ -828,21 +1227,20 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
     public void loadAdditional(@NotNull CompoundTag tag, HolderLookup.@NotNull Provider registries) {
         super.loadAdditional(tag, registries);
         if (tag.contains("Modules")) {
-            moduleHandler.deserializeNBT(registries, tag.getCompound("Modules"));
+            deserializeHandler(moduleHandler, tag.getCompound("Modules"), registries);
         }
-        if (tag.contains("ApiaryBees", Tag.TAG_LIST) || tag.contains("ApiaryHoneyLevel")) {
-            int apiaryModuleSlot = getApiaryModuleSlot();
-            if (apiaryModuleSlot >= 0) {
-                ApiaryModuleItem.importLegacyData(moduleHandler.getStackInSlot(apiaryModuleSlot),
-                        tag.getList("ApiaryBees", Tag.TAG_COMPOUND), tag.getInt("ApiaryHoneyLevel"));
+        for (int slot = 0; slot < moduleHandler.getSlots(); slot++) {
+            ItemStack moduleStack = moduleHandler.getStackInSlot(slot);
+            if (moduleStack.getItem() instanceof IModuleMachineLifecycle lifecycle) {
+                lifecycle.migrateLegacyMachineData(tag, moduleStack);
             }
         }
         if (tag.contains("Inventory")) {
-            inventoryHandler.deserializeNBT(registries, tag.getCompound("Inventory"));
+            deserializeHandler(inventoryHandler, tag.getCompound("Inventory"), registries);
         }
         if (tag.contains("ModuleData")) {
             int[] flatData = tag.getIntArray("ModuleData");
-            for (int i = 0; i < Math.min(flatData.length, GRID_SIZE * NUM_CHANNELS); i++) {
+            for (int i = 0; i < Math.min(flatData.length, gridSize * NUM_CHANNELS); i++) {
                 moduleData[i / NUM_CHANNELS][i % NUM_CHANNELS] = flatData[i];
             }
         }
@@ -864,6 +1262,8 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
 
     /**
      * Whether this machine's contents have already been captured by its dropped block item.
+     *
+     * @return whether the machine contents are stored in the item
      */
     public boolean areContentsStoredInItem() {
         return contentsStoredInItem;
@@ -873,13 +1273,13 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
      * Calculates adjacent grid slot indices in machine-grid reading order (top-to-bottom,
      * then left-to-right). Used by modules to find neighboring inventories and other modules.
      *
-     * @param slotIndex The slot index (0-26)
+     * @param slotIndex The slot index in this machine's grid
      * @return Array of adjacent slot indices in ascending grid order
      */
     public int[] getAdjacentSlots(int slotIndex) {
         List<Integer> neighbors = new ArrayList<>();
-        for (GridDirection direction : GridDirection.getAdjacentDirectionsInSlotOrder(slotIndex)) {
-            neighbors.add(direction.getAdjacentSlotIndex(slotIndex));
+        for (GridDirection direction : gridLayout.getAdjacentDirectionsInSlotOrder(slotIndex)) {
+            neighbors.add(gridLayout.getAdjacentSlotIndex(slotIndex, direction));
         }
         return neighbors.stream().mapToInt(i -> i).toArray();
     }
@@ -932,17 +1332,16 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         return IoModuleItem.FaceMode.OPEN;
     }
 
-    /** Calls installed modules' optional ambient-sound callbacks on the logical client. */
+    /** Calls installed modules' optional ambient-sound callbacks on the logical client.
+     *
+     * @param level world containing the machine
+     * @param blockPos machine block position
+     * @param state current machine block state
+     * @param blockEntity machine whose modules receive the tick
+     */
     public static void clientTick(Level level, BlockPos blockPos, BlockState state,
                                   MachineFrameworkBlockEntity blockEntity) {
-        if (!level.isClientSide()) return;
-
-        for (int i = 0; i < blockEntity.moduleHandler.getSlots(); i++) {
-            ItemStack moduleStack = blockEntity.moduleHandler.getStackInSlot(i);
-            if (moduleStack.getItem() instanceof IModuleAmbientSound ambientSound) {
-                ambientSound.tickAmbientSound(level, blockPos, blockEntity, i, moduleStack);
-            }
-        }
+        MachineFrameworkTicker.clientTick(level, blockPos, blockEntity);
     }
 
     /**
@@ -957,6 +1356,11 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
      * I/O transfers (phases 1 and 3) respect Config.Machine.IO_TRANSFER_TICK_RATE. Module ticks are
      * visited every game tick, but redstone-controlled modules are skipped when their policy denies operation.
      * Redstone circuits are evaluated together on their own configured cadence and scheduled component ticks.
+     *
+     * @param level world containing the machine
+     * @param blockPos machine block position
+     * @param state current machine block state
+     * @param blockEntity machine whose modules and transfers are processed
      */
     public static void serverTick(
             net.minecraft.world.level.Level level,
@@ -964,52 +1368,15 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
             BlockState state,
             MachineFrameworkBlockEntity blockEntity
     ) {
-        if (level.isClientSide()) return;
-
-        // Get the current tick count to determine if I/O transfers should run this tick.
-        // The default config value is 8, meaning one transfer attempt every eight ticks.
-        int tickRate = Config.getIoTransferTickRate();
-        boolean shouldTransfer = (level.getGameTime() % tickRate == 0);
-
-        ApiaryBeeHome.tickMachine((ServerLevel) level, blockPos, blockEntity);
-
-        // Phase 1: Pull external items into internal inventory modules
-        // Only runs on ticks matching the configured IO transfer rate
-        if (shouldTransfer) {
-            blockEntity.tickInputIoModules(level, blockPos);
-        }
-
-        // Phase 2: Run module input collection first, then apply redstone control to normal processing.
-        for (int i = 0; i < blockEntity.moduleHandler.getSlots(); i++) {
-            ItemStack moduleStack = blockEntity.moduleHandler.getStackInSlot(i);
-            if (moduleStack.getItem() instanceof IModuleTickHandler moduleTick
-                    && moduleTick.shouldParticipateInModuleTick(level, blockPos, blockEntity, i, moduleStack)) {
-                moduleTick.tickModuleInput(level, blockPos, blockEntity, i, moduleStack);
-                if (!moduleTick.isRedstoneControlSatisfied(moduleStack, blockEntity, i)) continue;
-                moduleTick.tickModule(level, blockPos, blockEntity, i, moduleStack);
-                // Write the modified stack back to the moduleHandler so changes (e.g., circuit NBT)
-                // are persisted when the world saves.
-                blockEntity.moduleHandler.setStackInSlot(i, moduleStack);
-            }
-        }
-
-        // Redstone modules must evaluate together so shared-wall signals settle without
-        // depending on the order in which the machine's module slots are visited.
-        RedstoneModuleItem.tickMachineCircuits(level, blockPos, blockEntity);
-
-        // Phase 3: Push processed or finished items out to external inventories
-        // Only runs on ticks matching the configured IO transfer rate
-        if (shouldTransfer) {
-            for (int i = 0; i < blockEntity.moduleHandler.getSlots(); i++) {
-                ItemStack moduleStack = blockEntity.moduleHandler.getStackInSlot(i);
-                if (moduleStack.getItem() instanceof IModuleIoHandler ioModule) {
-                    ioModule.tickOutputs(level, blockPos, blockEntity, i, moduleStack);
-                }
-            }
-        }
+        MachineFrameworkTicker.serverTick(level, blockPos, blockEntity);
     }
 
-    private void tickInputIoModules(Level level, BlockPos blockPos) {
+    /** Visits installed I/O modules in rotating order and runs their input-transfer callbacks.
+     *
+     * @param level world containing the machine
+     * @param blockPos machine block position
+     */
+    void tickInputIoModules(Level level, BlockPos blockPos) {
         List<Integer> ioModuleSlots = new ArrayList<>();
         for (int slot = 0; slot < moduleHandler.getSlots(); slot++) {
             if (moduleHandler.getStackInSlot(slot).getItem() instanceof IModuleIoHandler) {
@@ -1032,15 +1399,32 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         nextInputIoStartIndex = (startIndex + 1) % ioModuleSlots.size();
     }
 
+    /** Runs server-tick lifecycle callbacks for installed modules.
+     *
+     * @param level server world containing the machine
+     * @param blockPos machine block position
+     */
+    void tickModuleLifecycles(ServerLevel level, BlockPos blockPos) {
+        for (int slot = 0; slot < moduleHandler.getSlots(); slot++) {
+            ItemStack moduleStack = moduleHandler.getStackInSlot(slot);
+            if (moduleStack.getItem() instanceof IModuleMachineLifecycle lifecycle) {
+                lifecycle.onMachineServerTick(level, blockPos, this, slot, moduleStack);
+            }
+        }
+    }
+
     /**
      * Pulls items from an external inventory into adjacent modules.
      * Supports both Inventory modules (pulls into their inventory slot) and
      * any module that exposes an item handler via {@link BaseModuleItem#getItemHandlerForSide}
      * (e.g., Jukebox Module pulls into its own slot).
+     *
+     * @param moduleSlot I/O module grid slot initiating the pull
+     * @param side world direction from the machine toward the source inventory
      */
     public void pullItemsFromSide(int moduleSlot, Direction side) {
         if (level == null) return;
-        if (moduleSlot < 0 || moduleSlot >= GRID_SIZE) return;
+        if (moduleSlot < 0 || moduleSlot >= gridSize) return;
 
         BlockPos sourcePos = worldPosition.relative(side);
 
@@ -1067,7 +1451,7 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
             int destinationIndex = (startIndex + offset) % adjacentIndices.length;
             int adj = adjacentIndices[destinationIndex];
             // Guard against out-of-bounds adjacent slot indices (e.g. from corrupted NBT data)
-            if (adj < 0 || adj >= GRID_SIZE) continue;
+            if (adj < 0 || adj >= gridSize) continue;
 
             ItemStack adjModule = moduleHandler.getStackInSlot(adj);
 
@@ -1108,15 +1492,63 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         }
     }
 
+    /** Pulls fluid from an adjacent external handler into a linked Tank Module.
+     *
+     * @param ioModuleSlot I/O Module grid slot initiating the pull
+     * @param side world direction from the machine toward the fluid source
+     * @return amount transferred in millibuckets, or zero when no transfer occurs
+     */
+    public int pullFluidsFromSide(int ioModuleSlot, Direction side) {
+        if (level == null || ioModuleSlot < 0 || ioModuleSlot >= gridSize) return 0;
+
+        BlockPos sourcePos = worldPosition.relative(side);
+        if (!(level instanceof ServerLevel serverLevel) || !serverLevel.shouldTickBlocksAt(sourcePos)) return 0;
+
+        IFluidHandler sourceHandler = level.getCapability(
+                Capabilities.FluidHandler.BLOCK, sourcePos, side.getOpposite());
+        if (sourceHandler == null) return 0;
+
+        int[] adjacentIndices = getAdjacentSlots(ioModuleSlot);
+        if (adjacentIndices.length == 0) return 0;
+        int sideIndex = side.ordinal();
+        int startIndex = Math.floorMod(nextInputDestinationIndices[ioModuleSlot][sideIndex], adjacentIndices.length);
+        for (int offset = 0; offset < adjacentIndices.length; offset++) {
+            int destinationIndex = (startIndex + offset) % adjacentIndices.length;
+            int tankSlot = adjacentIndices[destinationIndex];
+            if (tankSlot < 0 || tankSlot >= gridSize) continue;
+
+            ItemStack tankModule = moduleHandler.getStackInSlot(tankSlot);
+            if (!(tankModule.getItem() instanceof IFluidHandlerModule fluidModule)) continue;
+            IFluidHandler destination = fluidModule.getFluidHandlerForModule(
+                    level, worldPosition, this, tankSlot, tankModule);
+            IFluidTransferRecovery recovery = fluidModule.getFluidTransferRecoveryHandler(
+                    level, worldPosition, this, tankSlot, tankModule);
+            if (recovery == null) continue;
+            int transferred = FluidTransfer.transfer(sourceHandler, destination, 1_000,
+                    recovery,
+                    "I/O pull machine=" + worldPosition + " face=" + side + " source=" + sourcePos
+                            + " tankSlot=" + tankSlot);
+            if (transferred > 0) {
+                nextInputDestinationIndices[ioModuleSlot][sideIndex] = (destinationIndex + 1)
+                        % adjacentIndices.length;
+                return transferred;
+            }
+        }
+        return 0;
+    }
+
     /**
      * Pushes items from adjacent modules out to an external inventory.
      * Supports both Inventory modules (pushes from their inventory slot) and
      * any module that exposes an item handler via {@link BaseModuleItem#getItemHandlerForSide}
      * (e.g., Jukebox Module pushes from its own slot).
+     *
+     * @param moduleSlot I/O module grid slot initiating the push
+     * @param side world direction from the machine toward the target inventory
      */
     public void pushItemsToSide(int moduleSlot, Direction side) {
         if (level == null) return;
-        if (moduleSlot < 0 || moduleSlot >= GRID_SIZE) return;
+        if (moduleSlot < 0 || moduleSlot >= gridSize) return;
 
         BlockPos targetPos = worldPosition.relative(side);
         boolean targetChunkTicking = level instanceof ServerLevel serverLevel
@@ -1137,7 +1569,7 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         int[] adjacentIndices = getAdjacentSlots(moduleSlot);
         for (int adj : adjacentIndices) {
             // Guard against out-of-bounds adjacent slot indices (e.g. from corrupted NBT data)
-            if (adj < 0 || adj >= GRID_SIZE) continue;
+            if (adj < 0 || adj >= gridSize) continue;
 
             ItemStack adjModule = moduleHandler.getStackInSlot(adj);
 
@@ -1172,6 +1604,42 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         }
     }
 
+    /** Pushes fluid from an adjacent linked Tank Module to an external handler.
+     *
+     * @param ioModuleSlot I/O Module grid slot initiating the push
+     * @param side world direction from the machine toward the fluid destination
+     * @return amount transferred in millibuckets, or zero when no transfer occurs
+     */
+    public int pushFluidsToSide(int ioModuleSlot, Direction side) {
+        if (level == null || ioModuleSlot < 0 || ioModuleSlot >= gridSize) return 0;
+
+        BlockPos targetPos = worldPosition.relative(side);
+        if (!(level instanceof ServerLevel serverLevel) || !serverLevel.shouldTickBlocksAt(targetPos)) return 0;
+
+        IFluidHandler targetHandler = level.getCapability(
+                Capabilities.FluidHandler.BLOCK, targetPos, side.getOpposite());
+        if (targetHandler == null) return 0;
+
+        for (int tankSlot : getAdjacentSlots(ioModuleSlot)) {
+            if (tankSlot < 0 || tankSlot >= gridSize) continue;
+
+            ItemStack tankModule = moduleHandler.getStackInSlot(tankSlot);
+            if (!(tankModule.getItem() instanceof IFluidHandlerModule fluidModule)) continue;
+            IFluidHandler source = fluidModule.getFluidHandlerForModule(
+                    level, worldPosition, this, tankSlot, tankModule);
+            IFluidTransferRecovery recovery = fluidModule.getFluidTransferRecoveryHandler(
+                    level, worldPosition, this, tankSlot, tankModule);
+            if (recovery == null) continue;
+            int transferred = FluidTransfer.transfer(source, targetHandler, 1_000,
+                    recovery,
+                    "I/O push machine=" + worldPosition + " face=" + side + " target=" + targetPos
+                            + " tankSlot=" + tankSlot);
+            if (transferred > 0) return transferred;
+        }
+        return 0;
+    }
+
+
     /**
      * Exposes the combined item handlers for external automation and pipe connections on a world direction.
      * Each installed module implementing {@link IItemHandlerModule} contributes its handler for that side.
@@ -1202,6 +1670,130 @@ public class MachineFrameworkBlockEntity extends BlockEntity implements MenuProv
         return new CombinedInvWrapper(targetHandlers.toArray(new IItemHandlerModifiable[0]));
     }
 
+    /** Exposes unique module fluid views through enabled I/O face fluid permissions.
+     *
+     * @param side world-facing direction requested by external automation
+     * @return combined side-filtered fluid handler, or {@code null} when no storage is exposed
+     */
+    public @Nullable IFluidHandler getFluidHandlerForSide(Direction side) {
+        if (side == null || level == null) return null;
+
+        Direction facing = getBlockState().hasProperty(MachineFrameworkBlock.FACING)
+                ? getBlockState().getValue(MachineFrameworkBlock.FACING) : Direction.NORTH;
+        RelativeSide relativeSide = RelativeSide.fromWorldDirection(side, facing);
+        Map<FluidHandlerExposureKey, SidedFluidHandlerAccess> handlersByIdentity = new LinkedHashMap<>();
+
+        for (int ioSlot = 0; ioSlot < moduleHandler.getSlots(); ioSlot++) {
+            ItemStack ioStack = moduleHandler.getStackInSlot(ioSlot);
+            if (!(ioStack.getItem() instanceof IoModuleItem ioModule)) continue;
+            IoModuleItem.FaceMode mode = ioModule.getFaceModes(ioStack).get(relativeSide);
+            if (mode == null || mode == IoModuleItem.FaceMode.DISABLED) continue;
+
+            for (int tankSlot : getAdjacentSlots(ioSlot)) {
+                if (tankSlot < 0 || tankSlot >= gridSize) continue;
+                ItemStack moduleStack = moduleHandler.getStackInSlot(tankSlot);
+                if (!(moduleStack.getItem() instanceof IFluidHandlerModule fluidModule)) continue;
+                Object sharedIdentity = fluidModule.getFluidHandlerExposureIdentity(
+                        level, worldPosition, this, tankSlot, moduleStack, side);
+                FluidHandlerExposureKey exposureKey = sharedIdentity == null
+                        ? new FluidHandlerExposureKey(tankSlot, null)
+                        : new FluidHandlerExposureKey(-1, sharedIdentity);
+                SidedFluidHandlerAccess access = handlersByIdentity.get(exposureKey);
+                if (access == null) {
+                    IFluidHandler handler = fluidModule.getFluidHandlerForSide(
+                            level, worldPosition, this, tankSlot, moduleStack, side);
+                    if (handler == null) continue;
+                    access = new SidedFluidHandlerAccess(handler);
+                    handlersByIdentity.put(exposureKey, access);
+                }
+                access.addExposure(new FluidHandlerExposureSnapshot(tankSlot, fluidModule, moduleStack,
+                        side, sharedIdentity, moduleFluidGenerations[tankSlot]));
+                access.addIoRoute(new IoFluidFaceRoute(ioSlot, ioStack, relativeSide));
+            }
+        }
+
+        if (handlersByIdentity.isEmpty()) return null;
+        List<IFluidHandler> handlers = new ArrayList<>();
+        for (SidedFluidHandlerAccess access : handlersByIdentity.values()) {
+            handlers.add(new MachineFluidHandler(List.of(access.handler), () -> access.isCurrent(this),
+                    () -> access.allowsFill(this), () -> access.allowsDrain(this)));
+        }
+        return new MachineFluidHandler(handlers, true, true);
+    }
+
+    /**
+     * Aggregates one exposed fluid handler with every module exposure and I/O route that grants access to it.
+     * Each operation rechecks these captured relationships so stale capabilities cannot bypass changed links.
+     */
+    private static final class SidedFluidHandlerAccess {
+        private final IFluidHandler handler;
+        private final List<FluidHandlerExposureSnapshot> exposures = new ArrayList<>();
+        private final List<IoFluidFaceRoute> ioRoutes = new ArrayList<>();
+
+        /** Starts an aggregate access record for one exposed fluid handler instance.
+         *
+         * @param handler handler shared by one or more module exposures and I/O routes
+         */
+        private SidedFluidHandlerAccess(IFluidHandler handler) {
+            this.handler = handler;
+        }
+
+        /** Adds a captured module exposure that must remain valid for this access view.
+         *
+         * @param exposure module slot, item, side, identity, and generation snapshot
+         */
+        private void addExposure(FluidHandlerExposureSnapshot exposure) {
+            exposures.add(exposure);
+        }
+
+        /** Adds an I/O face route that may grant access to this handler.
+         *
+         * @param route I/O module and relative face snapshot
+         */
+        private void addIoRoute(IoFluidFaceRoute route) {
+            ioRoutes.add(route);
+        }
+
+        /**
+         * Validates every captured module exposure and requires at least one route to remain installed.
+         *
+         * @param machine machine whose current modules are checked
+         * @return whether this shared handler still has a valid module exposure and I/O route
+         */
+        private boolean isCurrent(MachineFrameworkBlockEntity machine) {
+            if (exposures.isEmpty() || ioRoutes.isEmpty()) return false;
+            for (FluidHandlerExposureSnapshot exposure : exposures) {
+                if (!exposure.isCurrent(machine)) return false;
+            }
+            return ioRoutes.stream().anyMatch(route -> route.isInstalled(machine));
+        }
+
+        /**
+         * Allows filling when any still-installed route grants input access.
+         *
+         * @param machine machine whose route permissions are checked
+         * @return whether fluid may be inserted through this exposure
+         */
+        private boolean allowsFill(MachineFrameworkBlockEntity machine) {
+            return isCurrent(machine) && ioRoutes.stream().anyMatch(route -> route.allowsFill(machine));
+        }
+
+        /**
+         * Allows draining when any still-installed route grants output access.
+         *
+         * @param machine machine whose route permissions are checked
+         * @return whether fluid may be extracted through this exposure
+         */
+        private boolean allowsDrain(MachineFrameworkBlockEntity machine) {
+            return isCurrent(machine) && ioRoutes.stream().anyMatch(route -> route.allowsDrain(machine));
+        }
+    }
+
+    /** Counts the items held across all slots in an item handler.
+     *
+     * @param handler item handler whose contents are counted
+     * @return total item count across its slots
+     */
     @NotNull
     private static int countItems(IItemHandler handler) {
         int count = 0;

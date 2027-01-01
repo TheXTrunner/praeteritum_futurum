@@ -1,6 +1,5 @@
 package com.thextrunner.praeteritum_futurum.block.entity;
 
-import com.thextrunner.praeteritum_futurum.item.custom.FilterModuleItem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
@@ -18,6 +17,7 @@ import java.util.List;
  * Shared capability lookup and item-transfer operations used by machine I/O modules.
  */
 final class MachineInventoryTransfer {
+    /** Prevents instances of this static transfer helper. */
     private MachineInventoryTransfer() {
     }
 
@@ -64,6 +64,7 @@ final class MachineInventoryTransfer {
      * @param target handler to insert items into
      * @param ioModuleSlot grid slot of the I/O module performing the transfer
      * @param targetSlotIndex grid slot of the adjacent module whose filter context applies
+     * @return number of items moved, or {@code 0} when no item could be transferred
      */
     static int transferItems(MachineFrameworkBlockEntity machine, IItemHandler source, IItemHandler target,
                              int ioModuleSlot, int targetSlotIndex) {
@@ -71,7 +72,7 @@ final class MachineInventoryTransfer {
             ItemStack extracted = source.extractItem(i, 1, true);
 
             if (!extracted.isEmpty()) {
-                if (FilterModuleItem.isItemBlockedByFilters(machine, extracted, ioModuleSlot, targetSlotIndex)) {
+                if (ModuleItemFilterResolver.isItemBlocked(machine, extracted, ioModuleSlot, targetSlotIndex)) {
                     continue;
                 }
 

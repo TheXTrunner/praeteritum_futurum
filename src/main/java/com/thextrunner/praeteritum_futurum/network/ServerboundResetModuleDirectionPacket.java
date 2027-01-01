@@ -22,6 +22,10 @@ import org.jetbrains.annotations.NotNull;
  * <p>
  * This ensures both client and server agree on the direction state after a machine
  * layout change (e.g., replacing an adjacent module with a different type).
+ *
+ * @param slotIndex module-grid slot containing the module whose link is reset
+ * @param direction grid direction whose saved mode is cleared
+ * @param blockPos position of the Machine Framework
  */
 public record ServerboundResetModuleDirectionPacket(int slotIndex, GridDirection direction, BlockPos blockPos) implements CustomPacketPayload {
     public static final Type<ServerboundResetModuleDirectionPacket> TYPE = new Type<>(
@@ -41,11 +45,17 @@ public record ServerboundResetModuleDirectionPacket(int slotIndex, GridDirection
             ServerboundResetModuleDirectionPacket::new
     );
 
+    /** Returns the registered payload discriminator for this packet. */
     @Override
     public @NotNull Type<ServerboundResetModuleDirectionPacket> type() {
         return TYPE;
     }
 
+    /** Clears the stale direction mode on the server copy of the module stack.
+     *
+     * @param packet direction reset request
+     * @param context server payload context
+     */
     public static void handle(ServerboundResetModuleDirectionPacket packet, IPayloadContext context) {
         context.enqueueWork(() -> {
             ServerPlayer player = (ServerPlayer) context.player();

@@ -17,14 +17,22 @@ This is a code-oriented map of the mod for contributors and module authors. It d
 
 | Package | Responsibility |
 |---|---|
-| `api.module` | Public module contracts for tick/IO participation, item handlers, analog output, settings, menu authorization, mode cycling, text input, and server-safe inline panel definitions. `api.module.client` contains client-only panel and config-screen registries. |
+| `api.module` | Public module contracts for tick/IO participation, machine lifecycle callbacks, item-transfer filter policies, Observer event context, item handlers, analog output, settings, menu authorization, mode cycling, text input, and server-safe inline panel definitions. `api.module.client` contains client-only panel and config-screen registries. |
 | `api.forester` | Public Forester tree-definition contract and registry for add-on tree recognition. |
-| `block`, `block.entity` | Machine block, block entity type, relative-side mapping, machine inventory, module data, persistence, ticking, and Apiary bee-home coordination. |
+| `api.fluid` | Public fluid-container adapter and transfer-recovery contracts, including the registry for containers without NeoForge's standard item fluid-handler capability. |
+| `block`, `block.entity` | Machine block, block entity type, relative-side mapping, machine inventory, module data, persistence, tick dispatch through `MachineFrameworkTicker`, and Apiary bee-home coordination. |
 | `item`, `item.custom` | Item registration and module implementations, including the shared module base classes and Block Manipulator module item. |
+| `module` | Extracted module runtime helpers, including Catcher item and experience entity collection. |
+| `fishing` | Fishing Module water-target and vanilla-loot evaluation, plus Mending-rod repair using linked Tank experience. |
 | `blockmanipulator` | Block Manipulator processing coordination, placement, breaking, scaffolding placement, debug-log sampling, and a placement test fixture. |
 | `forester` | Bounded tree-candidate discovery, ordinary loot staging, block removal, and harvest feedback for the Forester. |
+| `experience` | Experience reward routing services shared by module processing and the Grindstone mixin. |
+| `module.links` | Internal configured module-link resolution and routing, including Tank-link XP delivery. |
+| `module.ui` | Common-side, client-library-free geometry helpers for module overlay hit-testing and placement. |
 | `inventory` | Item-handler adapters for module constraints, config slots, single slots, and read-only views. |
+| `fluid` | Fluid registration and storage/transfer helpers, including same-fluid Tank banks, sided machine handlers, transactional transfers with recovery, and Tank-bank display layout calculations. |
 | `client` | Client-only setup and rendering: machine and module renderers, IO overlay model loading, panel/screen registries, key mappings, and ghost-item rendering. |
+| `client.tooltip` | Client-only tooltip presentation helpers; Blueprint material availability is resolved through a callback so its item data stays encapsulated. |
 | `network` | Serverbound payloads for machine and module UI actions. `ModulePacketHandler` provides shared validation and dispatch logic, including typed module-setting updates. |
 | `mixin`, `accessor` | Piston hooks, Machine Framework block-entity data movement, targeted survival-placement handling for spawner and trial-spawner item data, and Bee hive hooks used by the Apiary. The custom piston path supports only this mod's Machine Framework block entity. |
 | `screen` | Machine and module menus, screens, and menu-type registration. |
@@ -39,13 +47,23 @@ This is a code-oriented map of the mod for contributors and module authors. It d
 
 For module inheritance and shared behavior, start with `BaseModuleItem`, then `GridModuleBase` for reusable machine-grid configuration, and its `ProcessingModuleItem` and `LogisticsModuleItem` family bases. These base classes are optional: modules can also participate by implementing public `api.module` interfaces directly. For machine-wide coordination and item transfer, see `MachineFrameworkBlockEntity` and the package-private `MachineInventoryTransfer`. Representative concrete implementations include `EjectionModuleItem`, `FeederModuleItem`, `GrinderModuleItem`, `BlockManipulatorModuleItem`, `IoModuleItem`, and `RedstoneModuleItem`. Feature-specific deep dives are linked from the relevant sections below; this page focuses on cross-cutting structure and lifecycle.
 
+## Shared Runtime Helpers
+
+Several responsibilities are kept outside the main block-entity and module classes so the callers can focus on state and configuration:
+
+- `MachineFrameworkBlockEntity` delegates client and server tick phases to `MachineFrameworkTicker`. The ticker dispatches client ambient sounds and orders server lifecycle callbacks, scheduled I/O transfers, module work, redstone evaluation, and output transfers.
+- `CatcherModuleItem` delegates nearby item and experience-orb attraction and collection to `CatcherEntityCollector`; the module class retains its configuration and module-facing behavior.
+- `FishingModuleItem` uses `FishingLootEngine` for water-target selection, open-water evaluation, and vanilla fishing loot rolls. `FishingRodTankRepair` handles Mending-rod repair paid from linked Tank experience.
+- `TankBankFluidHandler` owns bank storage and transfer behavior. `TankBankLayout` is only for presenting bank fluid in the machine grid: it orders slots and calculates per-slot fill and texture offsets.
+- `BaseMachineContainerMenu` builds the common 27 main-inventory and 9 hotbar slots for machine and module configuration menus. Menus provide their vertical coordinates, while `MachineInfoMenu` can hide slots covered by its inline module panel.
+
 ## Block Manipulator Runtime
 
 The Block Manipulator separates module configuration and scheduling from world operations. `BlockManipulatorModuleItem` owns direction modes, selected I/O state, redstone-source exclusions, and pulse state; `BlockManipulatorProcessingEngine` resolves configured routes and delegates placement and breaking to their respective engines. A pulse permits one pass across configured I/O faces, not necessarily one block operation. See the [Block Manipulator engine guide](BLOCK-MANIPULATOR-ENGINE.md) for implementation and testing details, and the [player guide](https://github.com/TheXTrunner/praeteritum_futurum/wiki/Block-Manipulator) for setup and behavior.
 
 ## Apiary Module Runtime
 
-`ApiaryModuleItem` owns both the bee occupants and honey level in the module stack's `CustomData`; neither is machine-wide block-entity state. `MachineFrameworkBlockEntity` delegates bee-home lifecycle work to `ApiaryBeeHome`, while the Bee mixins let supported bees target the machine and enter near a clear world-facing `OPEN` I/O face. The Apiary stores up to the vanilla hive occupant limit, including each bee's entity data and entry time. Stored occupants are released when the machine is removed, and Blueprint data deliberately excludes the Apiary's bees and honey.
+`ApiaryModuleItem` owns both the bee occupants and honey level in the module stack's `CustomData`; neither is machine-wide block-entity state. The module implements `IModuleMachineLifecycle` and delegates bee-home work to `ApiaryBeeHome`; the machine dispatches those hooks without identifying Apiary modules. Bee mixins let supported bees target the machine and enter near a clear world-facing `OPEN` I/O face. The Apiary stores up to the vanilla hive occupant limit, including each bee's entity data and entry time. Stored occupants are released when the machine is removed, and Blueprint data deliberately excludes the Apiary's bees and honey.
 
 `ApiaryBeeHome` periodically assigns nearby eligible bees to an available Apiary, captures them at an open entrance, and releases stored bees after their occupation period when daytime and weather conditions allow. A bee returning with nectar increases the module's honey level. At level 5, `ApiaryModuleItem.processModule()` checks linked inventory inputs and outputs in machine-grid reading order: a glass bottle can produce a honey bottle, or shears can produce three honeycombs and take durability damage. Harvesting only proceeds when a matching output has room. The current hooks target Minecraft's `Bee` class and subclasses; independently implemented bee entities do not participate automatically.
 
@@ -59,7 +77,7 @@ The Block Manipulator separates module configuration and scheduling from world o
 
 The mod uses grid directions and Minecraft world directions for different coordinates; `RelativeSide` translates labels relative to the machine's facing:
 
-- **`GridDirection`** - navigates the machine's internal 9-column by 3-row grid of slots. It has four values: `UP` (row above), `DOWN` (row below), `LEFT` (slot to the left), and `RIGHT` (slot to the right). Direction-button clicks and adjacent-module lookup use this type. Inventory source scans use ascending slot index, or top-to-bottom and left-to-right, rather than enum declaration order. Modules own their saved representation; some translate grid directions to world directions for route configuration. It lives in `block/GridDirection.java`.
+- **`MachineGridLayout` and `GridDirection`** - each machine block provides its immutable dimensions: Machine Framework is nine columns by three rows, and Advanced Framework is nine columns by six rows. `GridDirection` resolves `UP`, `DOWN`, `LEFT`, and `RIGHT` through the active layout, preserving global row-major indices and continuous adjacency. Direction-button clicks and adjacent-module lookup use this type. Inventory source scans use ascending slot index, or top-to-bottom and left-to-right, rather than enum declaration order. Modules own their saved representation; some translate grid directions to world directions for route configuration. They live in `block/MachineGridLayout.java` and `block/GridDirection.java`.
 
 - **`Direction` (Minecraft)** - represents world-facing block directions (`NORTH`, `SOUTH`, `WEST`, `EAST`, `UP`, `DOWN`). It is used by IO face handling and by world operations such as redstone input/output and Block Manipulator placement/breaking.
 
@@ -88,6 +106,7 @@ Configurable modules that use direction-based configuration (U/D/L/R buttons) ne
 - **`getAdjacentModuleType()`** - returns the `AdjacentModuleType` of the module sitting adjacent in a `GridDirection`.
 - **`getAllowedAdjacentModuleTypes()`** - hook subclasses override to declare which built-in adjacent types they care about. Grid modules with direction modes return only `INVENTORY` by default; modules without grid modes retain the empty base default. Forester, Block Manipulator, Feeder, Grinder, and Ejection accept both `INVENTORY` and `IO`.
 - **`isAdjacentModuleAllowed()` / `hasAllowedAdjacentModule()`** - check if an adjacent module type is relevant for configuration.
+- **`module.ui.ModuleOverlayGeometry`** - pure UI hit-testing and direction-button placement calculations shared by the `BaseModuleItem` compatibility hooks; border checks use the active `MachineGridLayout`.
 - **`getClickedDirection()` / `isInsideButton()`** - shared UI helpers for direction-button click detection with border awareness. Returns a `GridDirection`.
 
 `ModuleFamily` is the semantic classification: Processing means a timed operation on inputs, including operations such as Jukebox playback that do not transform an item; Logistics means utility through item, block, entity, signal, or other world interaction. It does not imply a shared workflow or grant behavior. `ProcessingModuleItem` and `LogisticsModuleItem` declare their families by default; modules reusing another family's implementation can override `getModuleFamily()`, and direct-item modules can implement `IModuleFamily`. Forester and Block Manipulator are Logistics modules that reuse the neutral `GridModuleBase` implementation without inheriting Processing. Built-in family tags and general adjacent-module classification derive from these declarations, while Inventory, I/O, and Filter remain specific adjacent-module roles.
@@ -144,6 +163,8 @@ An I/O Module can transfer items to and from a neighboring module that exposes a
 
 `BaseModuleItem` implements `IItemHandlerModule` and returns `null` by default. Modules that expose a real handler, such as `JukeboxModuleItem`, override `getItemHandlerForSide()`. An I/O route can therefore address an exposed module inventory without an adjacent Inventory Module intermediary. The Machine Framework's world-facing item capability also aggregates handlers exposed by installed modules; it does not automatically expose the full internal inventory handler.
 
+For Inventory Modules exposed through an adjacent I/O Module, the external item capability enforces that I/O face's current direction: `INPUT` permits insertion only, `OUTPUT` permits extraction only, and `OPEN` permits both. These checks are live, so a cached handler stops working if its I/O Module or linked Inventory Module is removed or its face is disabled.
+
 For external mod developers: implement `IItemHandlerModule` on your module item class and return a non-null `IItemHandlerModifiable` from `getItemHandlerForSide()` to enable IO module item transfer. No need to extend `BaseModuleItem`.
 
 ## Interactable Inventory Slot
@@ -176,11 +197,13 @@ The Jukebox Module (`JukeboxModuleItem`) is a playlist manager that plays music 
 
 ## Module Object Storage & Cleanup
 
-Modules sometimes need to keep runtime objects available across ticks (e.g., song players or timers) and clean them up when the machine block is removed. `MachineFrameworkBlockEntity` provides two generic systems so modules manage their own lifecycle without the block entity knowing about module-specific state.
+Modules sometimes need to keep runtime objects available across ticks (e.g., song players or timers), clean them up when the machine block is removed, or participate in machine-wide lifecycle events. `MachineFrameworkBlockEntity` provides generic systems so modules manage their own lifecycle without the block entity knowing about module-specific state.
 
 **Module object storage:** `setModuleObject(slotIndex, object)` stores an arbitrary runtime object keyed by module slot index. `getModuleObject(slotIndex, ObjectType.class)` retrieves it as the requested type and throws `ClassCastException` if the stored object has a different type. This map is not serialized to world NBT and is not durable across block-entity recreation; use module-stack data or module data channels for persistent state. The block entity does not interpret these objects; they belong entirely to the module.
 
 **Module cleanup:** `registerModuleCleanup(slotIndex, runnable)` registers a cleanup action executed when the machine block is removed or replaced. `MachineFrameworkBlock.onRemove()` invokes `runAllModuleCleanups()` except during piston movement; it executes all registered runnables, then clears both the cleanup map and the module object map. If one cleanup throws, the failure is logged with its module slot and machine position, then remaining cleanup actions still run. Chunk unload alone does not invoke this cleanup.
+
+**Machine lifecycle callbacks:** Modules may implement `IModuleMachineLifecycle` for server ticks, pre-removal behavior, and migration from module-specific legacy machine data. The machine dispatches callbacks by interface and module slot; the callback implementation owns all feature policy. Server-tick callbacks run before ordinary I/O and processing phases. Pre-removal callbacks run only when the machine contents are not already stored in a machine item, and legacy migration runs after module stacks load.
 
 **Example:** The Jukebox Module stores a `JukeboxSongPlayer` instance via `setModuleObject()` so it remains available to that server-side block entity between ticks. A registered cleanup stops it when the machine block is removed; saved module state is handled separately.
 
@@ -218,17 +241,25 @@ The IO face overlays on the Machine Framework are rendered using `OverlayModelLo
 
 ## Redstone Module Runtime
 
-The Redstone Module (`RedstoneModuleItem`) owns a 54-slot component inventory and a 9-by-6 circuit model implemented in the internal `redstone` package. `RedstoneModuleItem` settles adjacent circuits together and bridges their edges to directly adjacent I/O faces; the model is intentionally bounded and does not reproduce vanilla's full block-update graph. Its component set is enum-based and has no third-party registration hook. For component behavior, timing, I/O bridging, and configuration details, see [REDSTONE-MODULE.md](REDSTONE-MODULE.md).
+The Redstone Module (`RedstoneModuleItem`) owns a 54-slot component inventory and a 9-by-6 circuit model implemented in the internal `redstone` package. It implements `IModuleMachineRedstone` for machine-tick, neighbor-change, and scheduled-tick dispatch; the first installed circuit provider runs the existing whole-machine settlement so adjacent circuits remain order-independent. Redstone settles adjacent circuits together and bridges their edges to directly adjacent I/O faces; the model is intentionally bounded and does not reproduce vanilla's full block-update graph. Its component set is enum-based and has no third-party registration hook. For component behavior, timing, I/O bridging, and configuration details, see [REDSTONE-MODULE.md](REDSTONE-MODULE.md).
 
 A comparator at a circuit boundary can also read a directly adjacent module implementing `IModuleAnalogOutput` when its rear input faces that module. The circuit uses the stronger of this module value and its ordinary rear input, not their sum, and clamps the result to 0-15. Machine Mode marks the Redstone connector when a correctly oriented boundary comparator reads a nonzero module value. Built-in module signal semantics are listed in the [Redstone player guide](https://github.com/TheXTrunner/praeteritum_futurum/wiki/Redstone#module-comparator-outputs); the interface contract is in the [Module API Guide](MODULE-API-GUIDE.md#imoduleanalogoutput).
 
 ## IO Transfer Runtime
 
-`MachineFrameworkBlockEntity` schedules world-facing IO transfers through `pullItemsFromSide(...)` and `pushItemsToSide(...)`. Both delegate inventory discovery and filter-aware item movement to the package-private `MachineInventoryTransfer` helper, so input and output faces use the same target discovery and transfer rules.
+`MachineFrameworkBlockEntity` schedules world-facing IO transfers through `pullItemsFromSide(...)` and `pushItemsToSide(...)`. Both delegate inventory discovery and item movement to the package-private `MachineInventoryTransfer` helper. Its `ModuleItemFilterResolver` scans route anchors for modules implementing `IModuleItemTransferFilter`, so generic transfer code does not depend on the built-in Filter Module.
 
 - The resolver requests `Capabilities.ItemHandler.BLOCK` at the adjacent block position first. If that capability is available, it is used even when an entity inventory is also present.
 - If no block item handler is available, it searches alive entities in the adjacent block's 1-by-1-by-1 area and requests `Capabilities.ItemHandler.ENTITY_AUTOMATION` using the access direction toward the machine.
 - If multiple entities expose an automation item handler, one is selected randomly. This provides hopper-like access to entities such as chest and hopper minecarts without adding chunk loading.
+
+## Fluid Transfer Runtime
+
+`TankModuleItem` owns a persisted `FluidTank` for each installed Tank Module. `TankBankFluidHandler` presents directly connected, compatible Tanks as one handler with pooled capacity; banks with conflicting nonempty fluid identities are not combined. `IFluidHandlerModule` supplies the handler, an optional shared exposure identity, a validity check for cached views, and optional durable transfer recovery. `MachineFluidHandler` aggregates these views and reevaluates configured I/O face permissions while rejecting stale references after a route or backing module changes.
+
+World-facing I/O fluid transfers use `FluidTransfer.transfer()`. It simulates source drain and destination fill before execution, then compares handler return values with observable stored-fluid changes. If execution transfers less than expected, the helper attempts to return the undelivered fluid to the source; fluid that still cannot be returned is saved in recovery data on a linked Tank Module and retried when compatible capacity is available. Mismatches and handler exceptions are logged. Exact reconciliation is not possible when a third-party handler mutates state and throws without exposing the resulting contents, so fluid handlers should keep simulations side-effect-free and avoid throwing after partial mutations.
+
+For the add-on container adapter contract, see [the Module API Guide](MODULE-API-GUIDE.md#fluid-container-adapters). Player-facing Tank setup and recovery behavior are in the [Tank guide](https://github.com/TheXTrunner/praeteritum_futurum/wiki/Tank).
 
 ## Crafter Module Runtime and UI
 
@@ -244,17 +275,35 @@ A comparator at a circuit boundary can also read a directly adjacent module impl
 
 ## Machine and Module Runtime
 
-`MachineFrameworkBlockEntity` owns three related pieces of state:
+Each machine block provides a `MachineGridLayout`; the shared `MachineFrameworkBlockEntity` uses it to allocate and address three related pieces of state:
 
-- A 27-slot module grid (`GRID_SIZE`), arranged as three rows by nine columns.
-- A 27-slot internal item inventory, with module-aware constraints.
+- A tier-specific 27-slot or 54-slot module grid, arranged as three rows by nine columns or six rows by nine columns.
+- A matching 27-slot or 54-slot internal item inventory, with module-aware constraints.
 - Six integer data channels for each module slot (`NUM_CHANNELS`). Modules use these channels for small per-slot runtime values such as progress and mode state.
 
-Each server tick processes installed modules through the public `IModuleTickHandler` and `IModuleIoHandler` contracts. On due transfer ticks, all IO input callbacks run first. The machine then visits modules in grid order: `shouldParticipateInModuleTick()` gates participation, `tickModuleInput()` runs before redstone gating, and `tickModule()` runs only when `isRedstoneControlSatisfied()` allows it. Redstone circuit modules opt out of per-module ticks and are settled together after module processing. Due IO output callbacks run after processing and circuit evaluation. The normal block-entity ticker only runs when Minecraft ticks the machine's own chunk. IO additionally checks that the adjacent target chunk is inside the block-ticking area before requesting its item capability. The mod does not add chunk loading.
+Each server tick first dispatches optional `IModuleMachineLifecycle` callbacks, then processes installed modules through the public `IModuleTickHandler` and `IModuleIoHandler` contracts. On due transfer ticks, all IO input callbacks run first. The machine then visits modules in grid order: `shouldParticipateInModuleTick()` gates participation, `tickModuleInput()` runs before redstone gating, and `tickModule()` runs only when `isRedstoneControlSatisfied()` allows it. Redstone circuit modules opt out of per-module ticks and are settled together after module processing. Due IO output callbacks run after processing and circuit evaluation. I/O callbacks can transfer both items and fluids. The normal block-entity ticker only runs when Minecraft ticks the machine's own chunk. IO additionally checks that the adjacent target chunk is inside the block-ticking area before requesting its item or fluid capability. The mod does not add chunk loading.
 
-Machine state is serialized by `saveAdditional` and restored by `loadAdditional`. The saved data includes module stacks, the 27-slot internal inventory, six data channels per module slot, owner UUID/name, and the public/private flag. Module configuration is normally stored in each installed module stack's `CustomData`; some modules also store their private inventory there. `getOrCreateModuleInventoryHandler()` caches a live server-side handler per installed module slot and persists its contents through the module's loader/saver callbacks. These stack-owned inventories are distinct from the machine-wide 27-slot inventory.
+Machine state is serialized by `saveAdditional` and restored by `loadAdditional`. The saved data includes module stacks, the tier-specific 27- or 54-slot internal inventory, six data channels per module slot, owner UUID/name, and the public/private flag. Module configuration is normally stored in each installed module stack's `CustomData`; some modules also store their private item or fluid inventory there. `getOrCreateModuleInventoryHandler()` and `getOrCreateModuleFluidHandler()` cache live server-side handlers per installed module slot and persist contents through their module-owned storage. These stack-owned handlers are distinct from the machine-wide paired item inventory.
 
-The Machine Framework registers NeoForge's block item-handler capability and delegates it to the sided handlers exposed by installed modules implementing `IItemHandlerModule`. This is distinct from I/O Module transfers, which discover external block or entity inventories through `MachineInventoryTransfer`; neither path adds chunk loading.
+The Machine Framework registers NeoForge's block item-handler and fluid-handler capabilities. Item handlers are delegated to installed modules implementing `IItemHandlerModule`; fluid handlers are exposed through configured I/O faces and installed modules implementing `IFluidHandlerModule`. This is distinct from I/O Module transfers, which discover external block or entity item inventories through `MachineInventoryTransfer` and external fluid handlers through `FluidTransfer`; neither path adds chunk loading.
+
+### Current responsibility and dependency boundaries
+
+The intended direction is for the machine to own shared invariants and scheduling, while each module or focused service owns its feature policy. The current implementation has these boundaries and known exceptions:
+
+| Concern | Current owner | Boundary notes |
+|---|---|---|
+| Module registration and composition | `PraeteritumFuturumMod`, `ModItems`, `ModBlocks` | These entry points intentionally know concrete built-in types to register them. This is composition, not runtime policy. |
+| Machine state and lifecycle invariants | `MachineFrameworkBlockEntity` | Owns tier capacity, paired handlers, status channels, permissions, persistence, caches, cleanup dispatch, capability exposure, and ordered tick phases. |
+| Module behavior | Module items and feature services | Modules opt in through `api.module` contracts; built-ins may use shared base classes, but an add-on can implement contracts directly. `StandaloneModuleLifecycleGameTests` covers a direct `Item` implementation, including callbacks in Advanced Framework slot 53. |
+| Grid geometry | `MachineGridLayout`, machine blocks | Each machine block supplies an immutable layout; the block entity allocates its paired handlers from it, and menus, overlays, and `GridDirection` delegate dimensions and adjacency to it. Row-count compatibility overloads remain for existing callers but route through the same layout rules. |
+| Apiary lifecycle | `ApiaryModuleItem`, `ApiaryBeeHome`, `IModuleMachineLifecycle` | The machine dispatches generic lifecycle hooks; the Apiary module selects its once-per-machine tick, owns legacy-key migration, and delegates bee policy to `ApiaryBeeHome`. |
+| Redstone scheduling and machine output | `IModuleMachineRedstone`, `RedstoneModuleItem`, `MachineFrameworkBlockEntity` | The machine dispatches redstone lifecycle hooks by interface; the Redstone feature owns whole-grid settlement. Adjacent I/O output detects any module implementing the circuit-provider contract. |
+| Fluid capability aggregation | `IFluidHandlerModule`, `MachineFrameworkBlockEntity` | The machine aggregates provider-declared handler identities and delegates stale-view validation and durable recovery to the module; Tank-specific bank topology remains in `TankModuleItem`. |
+| Inventory filtering | `MachineInventoryTransfer`, `ModuleItemFilterResolver`, `IModuleItemTransferFilter` | Generic transfer code asks the resolver to apply any adjacent module policy; the built-in Filter Module owns its whitelist/blacklist implementation. |
+| Public module callbacks | `api.module` interfaces | Behavior callbacks that inspect machine state still expose `MachineFrameworkBlockEntity` where required; `ModuleObserverEvents` uses the narrower `IModuleObserverEventContext` because it only needs the installed stack and a synchronization hook. |
+
+The direct-implementation lifecycle and the 27/54-slot behavior are covered by GameTests before structural changes. Refactors should preserve those contracts and remove only the runtime dependencies called out above; registration code may continue to refer to concrete built-in modules.
 
 ### Private-machine access (work in progress)
 
@@ -278,6 +327,7 @@ Keep client-only classes and APIs in the client entry point or client packages s
 - Network payload registration: `PraeteritumFuturumMod.java`; payload implementations are in `network/`. Shared handling: `network/ModulePacketHandler.java`.
 - Client rendering and UI registration: `client/`, `api/module/client/`, and `screen/`.
 - Redstone circuit system: `redstone/RedstoneCircuit.java`, `redstone/RedstoneComponent.java`, `item/custom/RedstoneModuleItem.java`.
+- Fluid integration and transfer recovery: `fluid/FluidTransfer.java`, `fluid/TankBankFluidHandler.java`, `fluid/MachineFluidHandler.java`, and `api/fluid/`.
 - Block Manipulator: `item/custom/BlockManipulatorModuleItem.java` and `blockmanipulator/`; see [BLOCK-MANIPULATOR-ENGINE.md](BLOCK-MANIPULATOR-ENGINE.md).
 - Piston integration: `mixin/PistonBaseBlockMixin.java`, `mixin/PistonBlockEntityMixin.java`, and `accessor/PistonBlockEntityPatch.java`; see [PISTON_TROUBLESHOOTING.md](PISTON_TROUBLESHOOTING.md) and [PISTON_TEST_SCENARIOS.md](PISTON_TEST_SCENARIOS.md).
 - GameTests: `gametest/` sources and `PraeteritumFuturumMod.java` registrations.

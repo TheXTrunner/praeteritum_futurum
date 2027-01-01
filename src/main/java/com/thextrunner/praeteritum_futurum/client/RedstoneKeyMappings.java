@@ -18,6 +18,7 @@ import org.lwjgl.glfw.GLFW;
  */
 @EventBusSubscriber(modid = PraeteritumFuturumMod.MODID, value = Dist.CLIENT)
 public final class RedstoneKeyMappings {
+    /** Client key mapping used to configure components while preserving normal inventory clicks. */
     public static final Lazy<KeyMapping> CONFIGURE_COMPONENT = Lazy.of(() -> new KeyMapping(
             "key.praeteritum_futurum.configure_redstone_component",
             KeyConflictContext.GUI,
@@ -27,9 +28,14 @@ public final class RedstoneKeyMappings {
             "key.categories.praeteritum_futurum"
     ));
 
+    /** Prevents construction of this static client key-mapping holder. */
     private RedstoneKeyMappings() {
     }
 
+    /** Checks whether the configure key is currently held and bound.
+     *
+     * @return whether the key mapping is bound and physically down
+     */
     public static boolean isConfigureComponentDown() {
         KeyMapping keyMapping = CONFIGURE_COMPONENT.get();
         if (keyMapping.isUnbound()) return false;
@@ -42,6 +48,10 @@ public final class RedstoneKeyMappings {
         return keyMapping.isDown();
     }
 
+    /** Registers the configure-component key with the client input system.
+     *
+     * @param event key mapping registration event
+     */
     @SubscribeEvent
     public static void registerKeyMappings(RegisterKeyMappingsEvent event) {
         event.register(CONFIGURE_COMPONENT.get());

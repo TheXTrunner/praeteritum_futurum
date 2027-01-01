@@ -29,11 +29,20 @@ import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.items.ItemStackHandler;
 
+/** GameTests for block, item, and entity detectors and their I/O boundary signal routes. */
 @PrefixGameTestTemplate(false)
 public class RedstoneBlockDetectorGameTests {
     private static final String TEST_TEMPLATE = "ruined_outpost";
     private static final String TEST_NAMESPACE = "praeteritum_futurum";
 
+    /** Creates the Redstone Block Detector GameTest suite. */
+    public RedstoneBlockDetectorGameTests() {
+    }
+
+    /** Checks a matching block powers the circuit through an adjacent I/O Module without powering the sensing edge.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockDetectorReadsMatchingBlockThroughAdjacentIo(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -67,6 +76,10 @@ public class RedstoneBlockDetectorGameTests {
         helper.succeed();
     }
 
+    /** Checks an unset Block Detector matches non-air blocks but not air.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockDetectorWithoutTargetMatchesAnyNonAirBlock(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -100,6 +113,10 @@ public class RedstoneBlockDetectorGameTests {
         helper.succeed();
     }
 
+    /** Checks an Item Detector reads the slot exposed by its adjacent Inventory Module.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void itemDetectorReadsOnlyAdjacentInventoryModuleSlot(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -134,6 +151,10 @@ public class RedstoneBlockDetectorGameTests {
         helper.succeed();
     }
 
+    /** Checks an Entity Detector matches selected living entity types and the any-living target, including players.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void entityDetectorMatchesSelectedAndAnyLivingEntityIncludingPlayers(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -209,6 +230,10 @@ public class RedstoneBlockDetectorGameTests {
     }
 
 
+    /** Checks Item Detector target filters persist and affect the computed output.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void itemDetectorCanFilterAndPersistItsTarget(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -260,6 +285,10 @@ public class RedstoneBlockDetectorGameTests {
         helper.succeed();
     }
 
+    /** Checks a detector does not power its sensing I/O face while its circuit carries the signal inward.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockDetectorDoesNotPowerItsSensingIoButPowersCircuitInward(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -298,6 +327,10 @@ public class RedstoneBlockDetectorGameTests {
         helper.succeed();
     }
 
+    /** Checks Block Detector output requires both a matching block and an adjacent enabled I/O face.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockDetectorRequiresAnAdjacentEnabledIoAndMatchingBlock(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -350,6 +383,10 @@ public class RedstoneBlockDetectorGameTests {
         helper.succeed();
     }
 
+    /** Checks the configured block target persists while the detector match is recomputed from world state.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockDetectorTargetPersistsButMatchIsRecomputed(GameTestHelper helper) {
         int detectorSlot = slot(RedstoneCircuit.GRID_WIDTH - 1, 2);
@@ -420,6 +457,10 @@ public class RedstoneBlockDetectorGameTests {
         helper.succeed();
     }
 
+    /** Checks a corner Block Detector selects one sensing route when adjacent I/O options are available.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void cornerBlockDetectorSelectsOneSensingRoute(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -528,6 +569,10 @@ public class RedstoneBlockDetectorGameTests {
         helper.succeed();
     }
 
+    /** Checks a corner detector routes only through its selected I/O face, with OPEN allowing intentional output.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE,
             batch = "redstonePortIsolation", timeoutTicks = 20)
     public static void cornerBlockDetectorRoutesToSelectedIoAndOpenCanRouteBack(GameTestHelper helper) {
@@ -624,6 +669,11 @@ public class RedstoneBlockDetectorGameTests {
         });
     }
 
+    /** Places the standard machine fixture used by detector tests.
+     *
+     * @param helper GameTest fixture and assertion context
+     * @return placed machine, or {@code null} if its block entity was not created
+     */
     private static MachineFrameworkBlockEntity createMachine(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(2, 1, 2));
         helper.getLevel().setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
@@ -634,6 +684,12 @@ public class RedstoneBlockDetectorGameTests {
         return null;
     }
 
+    /** Creates a Redstone Module stack containing the supplied circuit design.
+     *
+     * @param registries registry access used to serialize circuit data
+     * @param circuit circuit design to store
+     * @return configured Redstone Module stack
+     */
     private static ItemStack createRedstoneModule(HolderLookup.Provider registries, RedstoneCircuit circuit) {
         ItemStack moduleStack = new ItemStack(ModItems.REDSTONE_MODULE.get());
         ItemStackHandler inventory = RedstoneModuleItem.getRedstoneInventory(moduleStack, registries);
@@ -648,6 +704,10 @@ public class RedstoneBlockDetectorGameTests {
         return moduleStack;
     }
 
+    /** Creates an I/O Module stack with every face initially disabled.
+     *
+     * @return configured I/O Module stack
+     */
     private static ItemStack createConfiguredIoModule() {
         ItemStack moduleStack = new ItemStack(ModItems.IO_MODULE.get());
         for (RelativeSide side : RelativeSide.values()) {
@@ -656,6 +716,11 @@ public class RedstoneBlockDetectorGameTests {
         return moduleStack;
     }
 
+    /** Resolves the representative inventory item used to configure a circuit component.
+     *
+     * @param component circuit component to represent
+     * @return item corresponding to the component, or air when it has no item representation
+     */
     private static Item componentItem(RedstoneComponent component) {
         return switch (component) {
             case WIRE -> Items.REDSTONE;
@@ -674,14 +739,32 @@ public class RedstoneBlockDetectorGameTests {
         };
     }
 
+    /** Checks whether the west circuit boundary currently carries detector output.
+     *
+     * @param machine machine whose Redstone Module output is inspected
+     * @return whether the detector boundary signal is nonzero
+     */
     private static boolean isDetectorPowered(MachineFrameworkBlockEntity machine) {
         return machine.getModuleData(0, RedstoneCircuit.getBoundarySideIndex(Direction.WEST)) > 0;
     }
 
+    /** Reads one circuit boundary signal from a Redstone Module.
+     *
+     * @param machine machine containing the Redstone Module
+     * @param redstoneModuleSlot Redstone Module grid slot
+     * @param direction circuit boundary direction
+     * @return signal strength recorded for the requested boundary
+     */
     private static int getEdgeSignal(MachineFrameworkBlockEntity machine, int redstoneModuleSlot, Direction direction) {
         return machine.getModuleData(redstoneModuleSlot, RedstoneCircuit.getBoundarySideIndex(direction));
     }
 
+    /** Converts circuit grid coordinates into a row-major component slot index.
+     *
+     * @param x zero-based circuit column
+     * @param y zero-based circuit row
+     * @return row-major circuit slot index
+     */
     private static int slot(int x, int y) {
         return y * RedstoneCircuit.GRID_WIDTH + x;
     }

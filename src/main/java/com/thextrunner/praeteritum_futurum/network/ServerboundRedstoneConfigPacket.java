@@ -3,6 +3,7 @@ package com.thextrunner.praeteritum_futurum.network;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.redstone.RedstoneCircuit;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
+import com.thextrunner.praeteritum_futurum.block.MachineGridLayout;
 import com.thextrunner.praeteritum_futurum.item.custom.RedstoneModuleItem;
 import com.thextrunner.praeteritum_futurum.screen.GenericModuleConfigMenu;
 import net.minecraft.core.BlockPos;
@@ -25,6 +26,14 @@ import org.jetbrains.annotations.NotNull;
  * <p>
  * Flow: Player configures a component in the screen → client sends this packet
  * → server performs the configuration action (toggle lever, rotate component, etc.).
+ *
+ * @param moduleSlotIndex module-grid slot containing the Redstone Module
+ * @param gridSlotIndex component slot in the Redstone circuit grid
+ * @param action action identifier from this packet's {@code ACTION_*} constants
+ * @param signalSourceStrength requested analog source strength, or {@code -1} when unused
+ * @param detectorTarget block or item registry ID, or an empty string when unused
+ * @param entityDetectorTarget entity type registry ID, or an empty string when unused
+ * @param blockPos position of the Machine Framework
  */
 public record ServerboundRedstoneConfigPacket(int moduleSlotIndex, int gridSlotIndex, int action,
                                               int signalSourceStrength, String detectorTarget,
@@ -45,15 +54,39 @@ public record ServerboundRedstoneConfigPacket(int moduleSlotIndex, int gridSlotI
     public static final int ACTION_SET_ITEM_DETECTOR_TARGET = 11;
     public static final int ACTION_SET_ENTITY_DETECTOR_TARGET = 12;
 
+    /** Creates a component action packet without target-specific data.
+     *
+     * @param moduleSlotIndex module-grid slot containing the Redstone Module
+     * @param gridSlotIndex component slot in its circuit
+     * @param action action identifier
+     * @param blockPos machine block position
+     */
     public ServerboundRedstoneConfigPacket(int moduleSlotIndex, int gridSlotIndex, int action, BlockPos blockPos) {
         this(moduleSlotIndex, gridSlotIndex, action, -1, "", "", blockPos);
     }
 
+    /** Creates a component action packet carrying an analog source strength.
+     *
+     * @param moduleSlotIndex module-grid slot containing the Redstone Module
+     * @param gridSlotIndex component slot in its circuit
+     * @param action action identifier
+     * @param signalSourceStrength requested analog strength
+     * @param blockPos machine block position
+     */
     public ServerboundRedstoneConfigPacket(int moduleSlotIndex, int gridSlotIndex, int action,
                                            int signalSourceStrength, BlockPos blockPos) {
         this(moduleSlotIndex, gridSlotIndex, action, signalSourceStrength, "", "", blockPos);
     }
 
+    /** Creates a component action packet carrying a block or item registry target.
+     *
+     * @param moduleSlotIndex module-grid slot containing the Redstone Module
+     * @param gridSlotIndex component slot in its circuit
+     * @param action action identifier
+     * @param signalSourceStrength analog strength, or {@code -1} when unused
+     * @param detectorTarget block or item registry ID, or empty when unused
+     * @param blockPos machine block position
+     */
     public ServerboundRedstoneConfigPacket(int moduleSlotIndex, int gridSlotIndex, int action,
                                            int signalSourceStrength, String detectorTarget, BlockPos blockPos) {
         this(moduleSlotIndex, gridSlotIndex, action, signalSourceStrength, detectorTarget, "", blockPos);
@@ -63,6 +96,11 @@ public record ServerboundRedstoneConfigPacket(int moduleSlotIndex, int gridSlotI
             ResourceLocation.fromNamespaceAndPath(PraeteritumFuturumMod.MODID, "redstone_config")
     );
 
+    /** Paired target strings encoded as one optional packet field.
+     *
+     * @param detectorTarget block or item registry ID
+     * @param entityDetectorTarget entity-type registry ID
+     */
     private record DetectorTargets(String detectorTarget, String entityDetectorTarget) {
     }
 
@@ -93,8 +131,12 @@ public record ServerboundRedstoneConfigPacket(int moduleSlotIndex, int gridSlotI
                             signalSourceStrength, targets.detectorTarget(), targets.entityDetectorTarget(), blockPos)
     );
 
+    /** Checks module/circuit bounds and validates fields required by the selected action.
+     *
+     * @return whether the packet contains a supported action and well-formed action data
+     */
     public boolean isValid() {
-        return moduleSlotIndex >= 0 && moduleSlotIndex < MachineFrameworkBlockEntity.GRID_SIZE
+        return moduleSlotIndex >= 0 && moduleSlotIndex < MachineGridLayout.ADVANCED_FRAMEWORK.slotCount()
                 && gridSlotIndex >= 0 && gridSlotIndex < RedstoneCircuit.GRID_SIZE
                 && isKnownAction(action)
                 && (action == ACTION_SET_SIGNAL_SOURCE_STRENGTH
@@ -111,6 +153,11 @@ public record ServerboundRedstoneConfigPacket(int moduleSlotIndex, int gridSlotI
                                 : detectorTarget.isEmpty() && entityDetectorTarget.isEmpty());
     }
 
+    /** Checks whether an action ID is one of the protocol's supported action constants.
+     *
+     * @param action received action ID
+     * @return whether the action ID is recognized
+     */
     private static boolean isKnownAction(int action) {
         return switch (action) {
             case ACTION_TOGGLE_LEVER,
@@ -130,11 +177,17 @@ public record ServerboundRedstoneConfigPacket(int moduleSlotIndex, int gridSlotI
         };
     }
 
+    /** Returns the registered payload discriminator for this packet. */
     @Override
     public @NotNull Type<ServerboundRedstoneConfigPacket> type() {
         return TYPE;
     }
 
+    /** Validates and applies a client circuit edit on the server for the matching open module menu.
+     *
+     * @param packet requested circuit action
+     * @param context network context providing the sender and server work queue
+     */
     public static void handle(ServerboundRedstoneConfigPacket packet, IPayloadContext context) {
         if (!packet.isValid()) return;
 

@@ -32,6 +32,7 @@ import net.minecraft.nbt.StringTag;
  */
 public class RedstoneCircuitState {
 
+    /** Number of component slots stored in each circuit snapshot. */
     public static final int GRID_SIZE = RedstoneCircuit.GRID_SIZE; // 54 slots
 
     /** RedstoneComponent ID per grid slot; -1 means the slot is empty. */
@@ -160,7 +161,9 @@ public class RedstoneCircuitState {
 
     /**
      * Returns the component type at the given slot index.
-     * @return The component type, or null if empty
+     *
+     * @param slotIndex circuit grid slot to inspect
+     * @return component type, or {@code null} when the slot is invalid or empty
      */
     public RedstoneComponent getComponent(int slotIndex) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return null;
@@ -171,6 +174,9 @@ public class RedstoneCircuitState {
 
     /**
      * Returns the rotation at the given slot index.
+     *
+     * @param slotIndex circuit grid slot to inspect
+     * @return component rotation, or zero when the slot is invalid
      */
     public int getRotation(int slotIndex) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return 0;
@@ -179,6 +185,9 @@ public class RedstoneCircuitState {
 
     /**
      * Returns the lever state at the given slot index.
+     *
+     * @param slotIndex circuit grid slot to inspect
+     * @return whether the lever is on, or {@code false} when the slot is invalid
      */
     public boolean getLeverState(int slotIndex) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return false;
@@ -187,6 +196,9 @@ public class RedstoneCircuitState {
 
     /**
      * Returns whether the repeater at the given slot index is locked.
+     *
+     * @param slotIndex circuit grid slot to inspect
+     * @return whether the repeater is locked, or {@code false} when the slot is invalid
      */
     public boolean isRepeaterLocked(int slotIndex) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return false;
@@ -195,13 +207,20 @@ public class RedstoneCircuitState {
 
     /**
      * Returns the frozen output value of a locked repeater.
+     *
+     * @param slotIndex circuit grid slot to inspect
+     * @return frozen repeater output, or {@code false} when the slot is invalid
      */
     public boolean getRepeaterLockOutput(int slotIndex) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return false;
         return repeaterLockOutput[slotIndex];
     }
 
-    /** Returns the repeater delay setting in redstone ticks (1-4). */
+    /** Returns the repeater delay setting in redstone ticks (1-4).
+     *
+     * @param slotIndex circuit grid slot to inspect
+     * @return configured delay, or one tick when the slot is invalid
+     */
     public int getRepeaterDelay(int slotIndex) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return 1;
         return repeaterDelays[slotIndex];
@@ -209,6 +228,9 @@ public class RedstoneCircuitState {
 
     /**
      * Returns the torch rotation at the given slot index.
+     *
+     * @param slotIndex circuit grid slot to inspect
+     * @return torch attachment rotation, or zero when the slot is invalid
      */
     public int getTorchRotation(int slotIndex) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return 0;
@@ -217,6 +239,9 @@ public class RedstoneCircuitState {
 
     /**
      * Returns the lever attachment rotation at the given slot index.
+     *
+     * @param slotIndex circuit grid slot to inspect
+     * @return lever attachment rotation, or the default floor value when the slot is invalid
      */
     public int getLeverRotation(int slotIndex) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return 4;
@@ -225,13 +250,21 @@ public class RedstoneCircuitState {
 
     /**
      * Returns the signal strength at the given slot index.
+     *
+     * @param slotIndex circuit grid slot to inspect
+     * @return current signal strength, or zero when the slot is invalid
      */
     public int getSignalStrength(int slotIndex) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return 0;
         return signalStrengths[slotIndex];
     }
 
-    /** Returns whether the rendered wire has a connection arm in the given direction. */
+    /** Checks whether the rendered wire has a connection arm in the given direction.
+     *
+     * @param slotIndex circuit grid slot to inspect
+     * @param direction direction of the connection arm
+     * @return whether the wire connects that way, or {@code false} for invalid input
+     */
     public boolean isWireConnected(int slotIndex, Direction direction) {
         return slotIndex >= 0 && slotIndex < GRID_SIZE && direction != null &&
                 (wireConnectionMasks[slotIndex] & (1 << direction.get3DDataValue())) != 0;
@@ -240,6 +273,9 @@ public class RedstoneCircuitState {
     /**
      * Returns the output signal strength at the given slot index.
      * Only meaningful for REPEATER and COMPARATOR (0=off, >0=on).
+     *
+     * @param slotIndex circuit grid slot to inspect
+     * @return component output strength, or zero when the slot is invalid
      */
     public int getOutputSignal(int slotIndex) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return 0;
@@ -248,71 +284,117 @@ public class RedstoneCircuitState {
 
     /**
      * Returns whether the comparator at the given slot index is in subtract mode.
+     *
+     * @param slotIndex circuit grid slot to inspect
+     * @return whether subtract mode is active, or {@code false} when the slot is invalid
      */
     public boolean getComparatorSubtract(int slotIndex) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return false;
         return comparatorSubtract[slotIndex];
     }
 
-    /** Returns the button pulse duration in game ticks. */
+    /** Returns the button pulse duration in game ticks.
+     *
+     * @param slotIndex circuit grid slot to inspect
+     * @return configured pulse duration, or the stone-button duration when the slot is invalid
+     */
     public int getButtonDurationGameTicks(int slotIndex) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return RedstoneCircuit.STONE_BUTTON_DURATION_GAME_TICKS;
         return buttonDurations[slotIndex];
     }
 
-    /** Returns the button attachment rotation at the given slot index. */
+    /** Returns the button attachment rotation at the given slot index.
+     *
+     * @param slotIndex circuit grid slot to inspect
+     * @return attachment rotation, or the default floor value when the slot is invalid
+     */
     public int getButtonRotation(int slotIndex) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return 4;
         return buttonRotations[slotIndex];
     }
 
-    /** Returns the configured output strength for a SIGNAL_SOURCE slot. */
+    /** Returns the configured output strength for a Signal Source slot.
+     *
+     * @param slotIndex circuit grid slot to inspect
+     * @return configured output strength, or zero when the slot is invalid
+     */
     public int getSignalSourceStrength(int slotIndex) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return 0;
         return signalSourceStrengths[slotIndex];
     }
 
-    /** Returns the configured target block registry ID for a detector slot. */
+    /** Returns the configured target block registry ID for a detector slot.
+     *
+     * @param slotIndex circuit grid slot to inspect
+     * @return block registry ID, or an empty string when the target is unset or slot is invalid
+     */
     public String getBlockDetectorTarget(int slotIndex) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return "";
         return blockDetectorTargets[slotIndex] == null ? "" : blockDetectorTargets[slotIndex];
     }
 
-    /** Returns the configured target item registry ID for a detector slot. */
+    /** Returns the configured target item registry ID for a detector slot.
+     *
+     * @param slotIndex circuit grid slot to inspect
+     * @return item registry ID, or an empty string when the target is unset or slot is invalid
+     */
     public String getItemDetectorTarget(int slotIndex) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return "";
         return itemDetectorTargets[slotIndex] == null ? "" : itemDetectorTargets[slotIndex];
     }
 
-    /** Returns the configured target entity-type registry ID for an entity detector slot. */
+    /** Returns the configured target entity-type registry ID for an Entity Detector slot.
+     *
+     * @param slotIndex circuit grid slot to inspect
+     * @return entity-type registry ID, or an empty string when the target is unset or slot is invalid
+     */
     public String getEntityDetectorTarget(int slotIndex) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return "";
         return entityDetectorTargets[slotIndex] == null ? "" : entityDetectorTargets[slotIndex];
     }
 
-    /** Returns the selected sensing edge for a detector, or an unset/legacy sentinel. */
+    /** Returns the selected sensing edge for a detector, or an unset/legacy sentinel.
+     *
+     * @param slotIndex circuit grid slot to inspect
+     * @return selected edge index or sentinel, defaulting to unselected for an invalid slot
+     */
     public int getBlockDetectorSensingSide(int slotIndex) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return RedstoneCircuit.BLOCK_DETECTOR_SIDE_UNSELECTED;
         return blockDetectorSensingSides[slotIndex];
     }
 
-    /** Returns whether the detector currently matches a block through its linked I/O Module. */
+    /** Checks whether the detector currently matches a block through its linked I/O Module.
+     *
+     * @param slotIndex circuit grid slot to inspect
+     * @return whether the detector is powered by a matching block
+     */
     public boolean isBlockDetectorPowered(int slotIndex) {
         return slotIndex >= 0 && slotIndex < GRID_SIZE && blockDetectorPowered[slotIndex];
     }
 
-    /** Returns whether the item detector currently matches its adjacent Inventory Module. */
+    /** Checks whether the Item Detector currently matches its adjacent Inventory Module.
+     *
+     * @param slotIndex circuit grid slot to inspect
+     * @return whether the detector is powered by a matching item
+     */
     public boolean isItemDetectorPowered(int slotIndex) {
         return slotIndex >= 0 && slotIndex < GRID_SIZE && itemDetectorPowered[slotIndex];
     }
 
-    /** Returns whether the entity detector currently matches a living entity. */
+    /** Checks whether the Entity Detector currently matches a living entity.
+     *
+     * @param slotIndex circuit grid slot to inspect
+     * @return whether the detector is powered by a matching entity
+     */
     public boolean isEntityDetectorPowered(int slotIndex) {
         return slotIndex >= 0 && slotIndex < GRID_SIZE && entityDetectorPowered[slotIndex];
     }
 
     /**
      * Returns the rear input strength used during the latest propagation pass.
+     *
+     * @param slotIndex circuit grid slot to inspect
+     * @return latest component input strength, or zero when the slot is invalid
      */
     public int getInputStrength(int slotIndex) {
         if (slotIndex < 0 || slotIndex >= GRID_SIZE) return 0;
@@ -320,13 +402,22 @@ public class RedstoneCircuitState {
     }
 
 
-    /** Kept for callers using the former direction-derived accessor. */
+    /** Kept for callers using the former direction-derived accessor; {@code rotation} is ignored.
+     *
+     * @param slotIndex circuit grid slot to inspect
+     * @param rotation legacy argument retained for source compatibility
+     * @return latest component input strength
+     */
     public int getInputStrength(int slotIndex, int rotation) {
         return getInputStrength(slotIndex);
     }
 
     /**
      * Converts a 2D grid coordinate to a slot index.
+     *
+     * @param x zero-based grid column
+     * @param y zero-based grid row
+     * @return row-major slot index
      */
     public static int slotIndex(int x, int y) {
         return y * RedstoneCircuit.GRID_WIDTH + x;
@@ -406,39 +497,17 @@ public class RedstoneCircuitState {
     public static RedstoneCircuitState deserializeNBT(CompoundTag tag) {
         RedstoneCircuitState state = new RedstoneCircuitState();
 
-        if (tag.contains("ComponentIds")) {
-            System.arraycopy(tag.getIntArray("ComponentIds"), 0, state.componentIds, 0, GRID_SIZE);
-        }
-        if (tag.contains("Rotations")) {
-            System.arraycopy(tag.getIntArray("Rotations"), 0, state.rotations, 0, GRID_SIZE);
-        }
-        if (tag.contains("TorchRotations")) {
-            System.arraycopy(tag.getIntArray("TorchRotations"), 0, state.torchRotations, 0, GRID_SIZE);
-        }
-        if (tag.contains("LeverRotations")) {
-            System.arraycopy(tag.getIntArray("LeverRotations"), 0, state.leverRotations, 0, GRID_SIZE);
-        }
-        if (tag.contains("SignalStrengths")) {
-            System.arraycopy(tag.getIntArray("SignalStrengths"), 0, state.signalStrengths, 0, GRID_SIZE);
-        }
-        if (tag.contains("WireConnectionMasks")) {
-            System.arraycopy(tag.getIntArray("WireConnectionMasks"), 0, state.wireConnectionMasks, 0, GRID_SIZE);
-        }
-        if (tag.contains("OutputSignals")) {
-            System.arraycopy(tag.getIntArray("OutputSignals"), 0, state.outputSignals, 0, GRID_SIZE);
-        }
-        if (tag.contains("InputStrengths")) {
-            System.arraycopy(tag.getIntArray("InputStrengths"), 0, state.inputStrengths, 0, GRID_SIZE);
-        }
-        if (tag.contains("RepeaterDelays")) {
-            System.arraycopy(tag.getIntArray("RepeaterDelays"), 0, state.repeaterDelays, 0, GRID_SIZE);
-        }
-        if (tag.contains("ButtonDurations")) {
-            System.arraycopy(tag.getIntArray("ButtonDurations"), 0, state.buttonDurations, 0, GRID_SIZE);
-        }
-        if (tag.contains("ButtonRotations")) {
-            System.arraycopy(tag.getIntArray("ButtonRotations"), 0, state.buttonRotations, 0, GRID_SIZE);
-        }
+        copyAvailableIntArray(tag, "ComponentIds", state.componentIds);
+        copyAvailableIntArray(tag, "Rotations", state.rotations);
+        copyAvailableIntArray(tag, "TorchRotations", state.torchRotations);
+        copyAvailableIntArray(tag, "LeverRotations", state.leverRotations);
+        copyAvailableIntArray(tag, "SignalStrengths", state.signalStrengths);
+        copyAvailableIntArray(tag, "WireConnectionMasks", state.wireConnectionMasks);
+        copyAvailableIntArray(tag, "OutputSignals", state.outputSignals);
+        copyAvailableIntArray(tag, "InputStrengths", state.inputStrengths);
+        copyAvailableIntArray(tag, "RepeaterDelays", state.repeaterDelays);
+        copyAvailableIntArray(tag, "ButtonDurations", state.buttonDurations);
+        copyAvailableIntArray(tag, "ButtonRotations", state.buttonRotations);
         if (tag.contains("SignalSourceStrengths")) {
             int[] strengths = tag.getIntArray("SignalSourceStrengths");
             for (int i = 0; i < Math.min(strengths.length, GRID_SIZE); i++) {
@@ -516,5 +585,17 @@ public class RedstoneCircuitState {
         }
 
         return state;
+    }
+
+    /** Copies an available serialized integer array without reading beyond either array's length.
+     *
+     * @param tag source NBT compound
+     * @param key array key to read
+     * @param destination fixed-size snapshot array to populate
+     */
+    private static void copyAvailableIntArray(CompoundTag tag, String key, int[] destination) {
+        if (!tag.contains(key)) return;
+        int[] source = tag.getIntArray(key);
+        System.arraycopy(source, 0, destination, 0, Math.min(source.length, destination.length));
     }
 }

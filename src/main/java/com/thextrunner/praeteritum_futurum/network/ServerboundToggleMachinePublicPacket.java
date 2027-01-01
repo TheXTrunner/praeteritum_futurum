@@ -21,6 +21,8 @@ import org.jetbrains.annotations.NotNull;
  * <p>
  * Flow: Player clicks the lock button in either machine screen → client sends this packet
  * → server toggles the isPublic flag and updates every open machine screen.
+ *
+ * @param blockPos position of the Machine Framework whose access mode is toggled
  */
 public record ServerboundToggleMachinePublicPacket(BlockPos blockPos) implements CustomPacketPayload {
     public static final Type<ServerboundToggleMachinePublicPacket> TYPE = new Type<>(
@@ -33,6 +35,7 @@ public record ServerboundToggleMachinePublicPacket(BlockPos blockPos) implements
             ServerboundToggleMachinePublicPacket::new
     );
 
+    /** Returns the registered payload discriminator for this packet. */
     @Override
     public @NotNull Type<ServerboundToggleMachinePublicPacket> type() {
         return TYPE;
@@ -41,6 +44,9 @@ public record ServerboundToggleMachinePublicPacket(BlockPos blockPos) implements
     /**
      * Handles the packet on the server side, toggling the public/private state.
      * Validates that the player is within reach distance of the target block.
+     *
+     * @param packet access-mode toggle request
+     * @param context server payload context
      */
     public static void handle(ServerboundToggleMachinePublicPacket packet, IPayloadContext context) {
         context.enqueueWork(() -> {

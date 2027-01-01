@@ -4,7 +4,9 @@ import com.mojang.logging.LogUtils;
 import com.thextrunner.praeteritum_futurum.block.ModBlocks;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.block.entity.ModBlockEntities;
+import com.thextrunner.praeteritum_futurum.entity.ModEntities;
 import com.thextrunner.praeteritum_futurum.api.module.ModulePanelRegistry;
+import com.thextrunner.praeteritum_futurum.fluid.VanillaFluidContainerAdapter;
 import com.thextrunner.praeteritum_futurum.gametest.blueprint.BlueprintItemGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.machine.MachineFrameworkBlockEntityGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.machine.ModuleMenuProviderGameTests;
@@ -18,11 +20,16 @@ import com.thextrunner.praeteritum_futurum.gametest.modules.blockmanipulator.Blo
 import com.thextrunner.praeteritum_futurum.gametest.modules.EjectionModuleGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.EjectionInventoryRoutingGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.ApiaryModuleGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.ExperienceSiphonGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.FishingModuleGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.TankModuleGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.CatcherModuleGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.ForesterModuleGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.FeederModuleGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.GrinderModuleGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.IoEntityInventoryGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.CrafterModuleGameTests;
+import com.thextrunner.praeteritum_futurum.gametest.modules.CartographyModuleGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.LogisticsFilterGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.ModuleFlowIndicatorGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.ProcessingModuleGameTests;
@@ -41,12 +48,14 @@ import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstoneMod
 import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstoneModuleObserverGameTests;
 import com.thextrunner.praeteritum_futurum.gametest.modules.redstone.RedstonePistonGameTests;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
+import com.thextrunner.praeteritum_futurum.fluid.ModFluids;
 import com.thextrunner.praeteritum_futurum.item.custom.GrinderModuleItem;
 import com.thextrunner.praeteritum_futurum.loot.ModLootModifiers;
 import com.thextrunner.praeteritum_futurum.network.*;
 import com.thextrunner.praeteritum_futurum.recipe.DataCleaningRecipe;
 import com.thextrunner.praeteritum_futurum.recipe.ModRecipeSerializers;
 import com.thextrunner.praeteritum_futurum.screen.CrafterModulePanel;
+import com.thextrunner.praeteritum_futurum.screen.CatcherModulePanel;
 import com.thextrunner.praeteritum_futurum.screen.FeederModulePanel;
 import com.thextrunner.praeteritum_futurum.screen.GrinderModulePanel;
 import com.thextrunner.praeteritum_futurum.screen.ModMenuTypes;
@@ -77,9 +86,12 @@ import org.slf4j.Logger;
  */
 @Mod(PraeteritumFuturumMod.MODID)
 public class PraeteritumFuturumMod {
+    /** Mod namespace used for registries and resource locations. */
     public static final String MODID = "praeteritum_futurum";
+    /** Reserved development string retained for the decompiler easter egg. */
     @SuppressWarnings("unused")
     public static final String DECOMPILER_EASTER_EGG = "Hey, the repo is public, just google it bro";
+    /** Logger shared by mod initialization and runtime systems. */
     public static final Logger LOGGER = LogUtils.getLogger();
 
     /**
@@ -88,9 +100,14 @@ public class PraeteritumFuturumMod {
      * NeoForge injects both parameters:
      * - modEventBus: used to register content and listen for mod lifecycle events
      * - modContainer: provides mod metadata and config handling (kept for lifecycle management)
+     *
+     * @param modEventBus mod lifecycle event bus
+     * @param modContainer metadata and configuration access for this mod
      */
     public PraeteritumFuturumMod(IEventBus modEventBus, ModContainer modContainer) {
+        VanillaFluidContainerAdapter.register();
         ModulePanelRegistry.register(CrafterModulePanel.INSTANCE);
+        ModulePanelRegistry.register(CatcherModulePanel.INSTANCE);
         ModulePanelRegistry.register(FeederModulePanel.INSTANCE);
         ModulePanelRegistry.register(GrinderModulePanel.INSTANCE);
 
@@ -104,6 +121,8 @@ public class PraeteritumFuturumMod {
         // items, etc. are created and registered at the correct startup phase.
         ModBlocks.BLOCKS.register(modEventBus);
         ModBlockEntities.register(modEventBus);
+        ModEntities.register(modEventBus);
+        ModFluids.register(modEventBus);
         ModItems.ITEMS.register(modEventBus);
         ModCreativeTabs.CREATIVE_MODE_TABS.register(modEventBus);
         ModMenuTypes.register(modEventBus);
@@ -203,6 +222,12 @@ public class PraeteritumFuturumMod {
         );
 
         registrar.playToServer(
+                ServerboundTankModuleActionPacket.TYPE,
+                ServerboundTankModuleActionPacket.STREAM_CODEC,
+                ServerboundTankModuleActionPacket::handle
+        );
+
+        registrar.playToServer(
                 ServerboundSetCrafterRecipeFilterPacket.TYPE,
                 ServerboundSetCrafterRecipeFilterPacket.STREAM_CODEC,
                 ServerboundSetCrafterRecipeFilterPacket::handle
@@ -250,6 +275,10 @@ public class PraeteritumFuturumMod {
         );
     }
 
+    /** Registers the mod's GameTest suites with NeoForge's test runner.
+     *
+     * @param event registration event that receives test classes
+     */
     private void registerGameTests(RegisterGameTestsEvent event) {
         event.register(BlueprintItemGameTests.class);
 
@@ -261,9 +290,14 @@ public class PraeteritumFuturumMod {
 
         event.register(ApiaryModuleGameTests.class);
         event.register(CrafterModuleGameTests.class);
+        event.register(CartographyModuleGameTests.class);
         event.register(EjectionModuleGameTests.class);
         event.register(EjectionInventoryRoutingGameTests.class);
+        event.register(ExperienceSiphonGameTests.class);
         event.register(FeederModuleGameTests.class);
+        event.register(FishingModuleGameTests.class);
+        event.register(TankModuleGameTests.class);
+        event.register(CatcherModuleGameTests.class);
         event.register(ForesterModuleGameTests.class);
         event.register(GrinderModuleGameTests.class);
         event.register(IoEntityInventoryGameTests.class);
@@ -305,6 +339,12 @@ public class PraeteritumFuturumMod {
                 Capabilities.ItemHandler.BLOCK,           // The capability type: item handler on block faces
                 ModBlockEntities.MACHINE_FRAMEWORK_BE.get(), // The block entity class to apply it to
                 MachineFrameworkBlockEntity::getItemHandlerForSide // Method that returns the item handler for a given face
+        );
+
+        event.registerBlockEntity(
+                Capabilities.FluidHandler.BLOCK,
+                ModBlockEntities.MACHINE_FRAMEWORK_BE.get(),
+                MachineFrameworkBlockEntity::getFluidHandlerForSide
         );
     }
 

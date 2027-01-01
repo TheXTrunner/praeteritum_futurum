@@ -24,12 +24,21 @@ import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+/** GameTests for redstone pulse controls on the Block Manipulator. */
 @PrefixGameTestTemplate(false)
 public class BlockManipulatorPulseGameTests {
     private static final String TEST_TEMPLATE = "ruined_outpost";
     private static final String TEST_NAMESPACE = "praeteritum_futurum";
     private static final int MANIPULATOR_SLOT = 13;
 
+    /** Creates the stateless GameTest suite instance. */
+    public BlockManipulatorPulseGameTests() {
+    }
+
+    /** Verifies pulse mode is available without tying pulse activation to a specific action.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorSupportsActionNeutralPulseControl(GameTestHelper helper) {
         BlockManipulatorModuleItem module = ModItems.BLOCK_MANIPULATOR_MODULE.get();
@@ -53,6 +62,10 @@ public class BlockManipulatorPulseGameTests {
         helper.succeed();
     }
 
+    /** Verifies selecting a redstone source does not alter the adjacent I/O mode.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorCanSelectRedstoneSourcesWithoutChangingIoModes(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -84,6 +97,10 @@ public class BlockManipulatorPulseGameTests {
         helper.succeed();
     }
 
+    /** Verifies each rising edge triggers one operation and a sustained signal does not repeat it.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorPulseRunsOncePerRisingEdge(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -156,6 +173,10 @@ public class BlockManipulatorPulseGameTests {
         });
     }
 
+    /** Verifies a blocked placement consumes its pulse and requires a fresh rising edge to retry.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 360)
     public static void blockedPlacementPulseIsConsumedAndRequiresAnotherRisingEdge(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -230,6 +251,10 @@ public class BlockManipulatorPulseGameTests {
         });
     }
 
+    /** Verifies the pending pulse queue caps at 64 and survives module item serialization.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 400)
     public static void pendingPulseQueueCapsAt64AndSurvivesItemSerialization(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -276,6 +301,14 @@ public class BlockManipulatorPulseGameTests {
                 helper, machine, inventorySlot, module, targetPos));
     }
 
+    /** Waits for the restored module to consume one queued pulse, then checks the break result and remaining count.
+     *
+     * @param helper active GameTest helper
+     * @param machine machine containing the restored module
+     * @param inventorySlot destination inventory slot for the broken block
+     * @param module restored Block Manipulator implementation
+     * @param targetPos block expected to be broken by the first restored pulse
+     */
     private static void verifyFirstRestoredPulsePass(GameTestHelper helper,
                                                       MachineFrameworkBlockEntity machine,
                                                       int inventorySlot,
@@ -303,6 +336,11 @@ public class BlockManipulatorPulseGameTests {
         helper.succeed();
     }
 
+    /** Places the machine fixture and reports a test failure if its block entity is missing.
+     *
+     * @param helper active GameTest helper
+     * @return placed machine, or {@code null} if placement did not create its block entity
+     */
     private static MachineFrameworkBlockEntity createMachine(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
         helper.getLevel().setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
@@ -313,6 +351,15 @@ public class BlockManipulatorPulseGameTests {
         return machine;
     }
 
+    /** Installs a Block Manipulator, adjacent inventory, and front-face I/O routing for a test case.
+     *
+     * @param machine machine receiving the module and support modules
+     * @param module Block Manipulator implementation to install
+     * @param inventorySlot adjacent Inventory Module slot used by the operation
+     * @param mode configured PLACE or BREAK operation
+     * @param faceMode I/O mode assigned to the front face
+     * @return configured module stack installed in the machine
+     */
     private static ItemStack configureModule(MachineFrameworkBlockEntity machine,
                                              BlockManipulatorModuleItem module,
                                              int inventorySlot,
@@ -332,6 +379,15 @@ public class BlockManipulatorPulseGameTests {
         return moduleStack;
     }
 
+    /** Checks that the target is air and the destination contains the expected stone drop count.
+     *
+     * @param machine machine whose destination inventory is checked
+     * @param helper active GameTest helper for world state access
+     * @param targetPos block position expected to have been broken
+     * @param inventorySlot destination inventory slot
+     * @param expectedCount expected number of recovered stone blocks
+     * @return whether both world and inventory state match the expected break result
+     */
     private static boolean targetIsBroken(MachineFrameworkBlockEntity machine, GameTestHelper helper,
                                           BlockPos targetPos, int inventorySlot, int expectedCount) {
         ItemStack stored = machine.getInventoryHandler().getStackInSlot(inventorySlot);
@@ -339,6 +395,11 @@ public class BlockManipulatorPulseGameTests {
                 && stored.getItem() == Items.STONE && stored.getCount() == expectedCount;
     }
 
+    /** Reads the queued redstone pulse count saved in the module's custom data.
+     *
+     * @param stack Block Manipulator stack to inspect
+     * @return saved pending pulse count, or zero when no custom data is present
+     */
     private static int getPendingManipulatorPulses(ItemStack stack) {
         var customData = stack.get(DataComponents.CUSTOM_DATA);
         return customData == null

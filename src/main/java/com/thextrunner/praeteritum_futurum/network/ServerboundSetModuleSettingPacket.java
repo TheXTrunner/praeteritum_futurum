@@ -34,6 +34,7 @@ public record ServerboundSetModuleSettingPacket(
                     ByteBufCodecs.COMPOUND_TAG, ServerboundSetModuleSettingPacket::value,
                     ServerboundSetModuleSettingPacket::new);
 
+    /** Returns the registered payload discriminator for this packet. */
     @Override
     public @NotNull Type<ServerboundSetModuleSettingPacket> type() {
         return TYPE;

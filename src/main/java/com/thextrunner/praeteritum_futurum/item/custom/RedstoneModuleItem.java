@@ -7,6 +7,7 @@ import com.thextrunner.praeteritum_futurum.api.module.IModuleMenuProvider;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleAnalogOutput;
 import com.thextrunner.praeteritum_futurum.api.module.RedstoneControlMode;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleObserverOutput;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleMachineRedstone;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleFlowIndicator;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.RelativeSide;
@@ -103,12 +104,25 @@ import java.util.function.Consumer;
  * {@link #propagateAndSendState(Level, BlockPos)}. This provides visual feedback without waiting
  * for the next periodic or scheduled evaluation.
  */
-public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMenuProvider, IModuleAnalogOutput {
+public class RedstoneModuleItem extends LogisticsModuleItem
+        implements IModuleMenuProvider, IModuleAnalogOutput, IModuleMachineRedstone {
+    /** Returns no overview text when no machine context is available to inspect the circuit inventory.
+     *
+     * @param stack Redstone Module stack
+     * @return an empty list; use the contextual overload to report configured components
+     */
     @Override
     public List<Component> getMachineOverviewTooltip(ItemStack stack) {
         return List.of();
     }
 
+    /** Reports how many circuit positions contain components when the module is installed in a machine.
+     *
+     * @param stack Redstone Module stack
+     * @param blockEntity machine containing the module
+     * @param slotIndex installed module slot
+     * @return one status line, or no lines when the machine context is unavailable
+     */
     @Override
     public List<Component> getMachineOverviewTooltip(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
                                                      int slotIndex) {
@@ -119,6 +133,13 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
                 ? ChatFormatting.GREEN : ChatFormatting.GRAY));
     }
 
+    /** Checks whether the module's component inventory contains any installed circuit parts.
+     *
+     * @param stack Redstone Module stack
+     * @param blockEntity machine containing the module
+     * @param slotIndex installed module slot
+     * @return whether the machine-context overview can report at least one configured component
+     */
     @Override
     public boolean isMachineOverviewConfigured(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
                                                int slotIndex) {
@@ -126,6 +147,12 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
                 && getCircuitComponentCount(stack, blockEntity.getLevel().registryAccess()) > 0;
     }
 
+    /** Counts occupied positions in the saved circuit component inventory.
+     *
+     * @param stack Redstone Module stack to inspect
+     * @param registries registry access used to load saved item stacks
+     * @return number of occupied component positions
+     */
     private static int getCircuitComponentCount(ItemStack stack, HolderLookup.Provider registries) {
         ItemStackHandler inventory = getRedstoneInventory(stack, registries);
         int componentCount = 0;
@@ -135,35 +162,55 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
         return componentCount;
     }
 
+    /** Circuit component inventory size, matching {@link RedstoneCircuit#GRID_SIZE}. */
     public static final int GRID_SIZE = RedstoneCircuit.GRID_SIZE; // 54 slots
     private static final ResourceLocation REDSTONE_LINK_ICON = ResourceLocation.fromNamespaceAndPath(
             PraeteritumFuturumMod.MODID, "textures/gui/redstone/control_bolt.png");
 
-    // Shared-wall signals advance one module-grid edge per round; allow one round per slot and
-    // one extra round to observe stability. Feedback can still prevent the outputs from settling.
-    private static final int MAX_BOUNDARY_SETTLE_ROUNDS = MachineFrameworkBlockEntity.GRID_SIZE + 1;
 
+    /** Creates a Redstone Module with the supplied item properties.
+     *
+     * @param properties item registration properties
+     */
     public RedstoneModuleItem(Properties properties) {
         super(properties);
     }
 
+    /** Excludes this module from per-module ticking because the machine redstone callback evaluates
+     * all circuits together, once per machine evaluation.
+     *
+     * @param level world containing the machine
+     * @param pos machine block position
+     * @param blockEntity machine containing this module
+     * @param slotIndex installed module slot
+     * @param stack Redstone Module stack
+     * @return always {@code false}; circuit work is scheduled at machine scope
+     */
     @Override
     public boolean shouldParticipateInModuleTick(Level level, BlockPos pos,
                                                   MachineFrameworkBlockEntity blockEntity,
                                                   int slotIndex, ItemStack stack) {
+        // Circuits are evaluated once through machine-level redstone callbacks, not per module tick.
         return false;
     }
 
+    /** Shows adjacent redstone links and modules whose redstone controls consume this circuit's output.
+     *
+     * @param stack Redstone Module stack
+     * @param blockEntity machine containing the module
+     * @param slotIndex circuit module slot
+     * @return directional indicators for connected circuits, I/O faces, and controlled modules
+     */
     @Override
     public List<ModuleFlowIndicator> getModuleFlowIndicators(
             ItemStack stack, MachineFrameworkBlockEntity blockEntity, int slotIndex) {
-        if (blockEntity == null || slotIndex < 0 || slotIndex >= MachineFrameworkBlockEntity.GRID_SIZE) {
+        if (blockEntity == null || slotIndex < 0 || slotIndex >= blockEntity.getGridSize()) {
             return List.of();
         }
 
         List<ModuleFlowIndicator> indicators = new ArrayList<>();
         for (GridDirection direction : GridDirection.VALUES) {
-            int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex);
+            int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex, blockEntity.getGridRows());
             if (adjacentSlot < 0) continue;
 
             ItemStack adjacentStack = blockEntity.getModuleHandler().getStackInSlot(adjacentSlot);
@@ -191,16 +238,23 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
      * Returns the live adjacent-module input shown by the Machine Mode connector indicator.
      * A value is present only when an analog-output module is directly beside this Redstone Module and a
      * comparator on that matching circuit edge points its rear input toward the module.
+     *
+     * @param level world containing the machine
+     * @param machinePos machine block position
+     * @param blockEntity machine containing this Redstone Module and its neighbor
+     * @param redstoneModuleSlot Redstone Module grid slot
+     * @param direction direction from the Redstone Module toward the adjacent module
+     * @return adjacent analog output strength, clamped to 0-15, or zero when no matching input applies
      */
     public int getAdjacentComparatorInputSignal(Level level, BlockPos machinePos,
                                                 MachineFrameworkBlockEntity blockEntity,
                                                 int redstoneModuleSlot, GridDirection direction) {
         if (level == null || blockEntity == null || direction == null
-                || redstoneModuleSlot < 0 || redstoneModuleSlot >= MachineFrameworkBlockEntity.GRID_SIZE) {
+                || redstoneModuleSlot < 0 || redstoneModuleSlot >= blockEntity.getGridSize()) {
             return 0;
         }
 
-        int adjacentSlot = direction.getAdjacentSlotIndex(redstoneModuleSlot);
+        int adjacentSlot = direction.getAdjacentSlotIndex(redstoneModuleSlot, blockEntity.getGridRows());
         if (adjacentSlot < 0) return 0;
         ItemStack adjacentStack = blockEntity.getModuleHandler().getStackInSlot(adjacentSlot);
         if (!(adjacentStack.getItem() instanceof IModuleAnalogOutput analogOutput)) return 0;
@@ -229,6 +283,11 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
                 level, machinePos, blockEntity, adjacentSlot, adjacentStack), 0, 15);
     }
 
+    /** Checks whether an adjacent I/O Module has a face participating in redstone routing.
+     *
+     * @param stack adjacent module stack
+     * @return whether any face is configured as INPUT, OUTPUT, or OPEN
+     */
     private static boolean hasEnabledRedstoneIoFace(ItemStack stack) {
         if (!(stack.getItem() instanceof IoModuleItem ioModule)) return false;
         return ioModule.getFaceModes(stack).values().stream()
@@ -237,6 +296,13 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
                         || mode == IoModuleItem.FaceMode.OPEN);
     }
 
+    /** Draws the circuit-grid overlay on the module's inventory slot.
+     *
+     * @param graphics screen graphics
+     * @param slot displayed module slot
+     * @param stack Redstone Module stack
+     * @param blockEntity machine containing the module
+     */
     @Override
     public void renderModuleOverlay(GuiGraphics graphics, Slot slot, ItemStack stack, MachineFrameworkBlockEntity blockEntity) {
         graphics.blit(
@@ -249,6 +315,13 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
         super.renderModuleOverlay(graphics, slot, stack, blockEntity);
     }
 
+    /** Opens the circuit editor with the installed module and machine slot encoded for the menu.
+     *
+     * @param player player opening the configuration menu
+     * @param moduleStack Redstone Module stack to edit
+     * @param slotIndex installed module slot
+     * @param blockPos machine block position
+     */
     @Override
     public void openConfiguration(ServerPlayer player, ItemStack moduleStack, int slotIndex, BlockPos blockPos) {
         SimpleMenuProvider provider = new SimpleMenuProvider(
@@ -265,6 +338,17 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
         });
     }
 
+    /** Adds one component-only slot for each position in the circuit's 9-by-6 grid.
+     *
+     * <p>When installed, the inventory handler is backed by the machine's module-inventory cache;
+     * otherwise the module stack's saved inventory is edited directly.
+     *
+     * @param playerInventory player inventory used to resolve the current world and registry access
+     * @param moduleStack Redstone Module stack whose component inventory is displayed
+     * @param blockPos machine position, if installed
+     * @param slotAdder consumer that adds each generated menu slot
+     * @param moduleSlotIndex installed machine slot, or a negative value when not installed
+     */
     @Override
     public void addModuleSlots(Inventory playerInventory, ItemStack moduleStack, BlockPos blockPos,
                                Consumer<Slot> slotAdder, int moduleSlotIndex) {
@@ -282,18 +366,33 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
             for (int col = 0; col < RedstoneCircuit.GRID_WIDTH; col++) {
                 int index = row * RedstoneCircuit.GRID_WIDTH + col;
                 slotAdder.accept(new SlotItemHandler(inventory, index, 8 + col * 18, 18 + row * 18) {
+                    /** Accepts only items registered as redstone circuit components.
+                     *
+                     * @param stack item offered to this component slot
+                     * @return whether the item can occupy this circuit position
+                     */
                     @Override
                     public boolean mayPlace(@NotNull ItemStack stack) {
                         // Only allow redstone component items
                         return isRedstoneComponentItem(stack);
                     }
 
+                    /** Limits each circuit position to one component item.
+                     *
+                     * @param stack item being placed
+                     * @return one item
+                     */
                     @Override
                     public int getMaxStackSize(@NotNull ItemStack stack) {
                         // Max 1 item per slot, like modules in the config screen
                         return 1;
                     }
 
+                    /** Allows players to remove components from the circuit grid.
+                     *
+                     * @param player player attempting to take the item
+                     * @return always {@code true}
+                     */
                     @Override
                     public boolean mayPickup(@NotNull Player player) {
                         return true; // Allow picking up components
@@ -303,6 +402,11 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
         }
     }
 
+    /** Copies the menu's component slots back into the module's saved inventory data.
+     *
+     * @param menu open module menu context
+     * @param registries registry access used to serialize component stacks
+     */
     @Override
     public void saveMenuData(IModuleMenuContext menu, HolderLookup.Provider registries) {
         ItemStackHandler inventory = getRedstoneInventory(menu.getModuleStack(), registries);
@@ -312,6 +416,14 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
         saveRedstoneInventory(menu.getModuleStack(), inventory, registries);
     }
 
+    /** Applies normal inventory clicks, then immediately persists and propagates server-side edits.
+     *
+     * @param menu open module menu context
+     * @param slotId clicked menu slot
+     * @param button mouse button or click-specific button value
+     * @param clickType vanilla menu click type
+     * @param player player performing the click
+     */
     @Override
     public void handleMenuClick(IModuleMenuContext menu, int slotId, int button, ClickType clickType, Player player) {
         // All clicks use vanilla slot handling (place, remove, swap, quick-craft drag, etc.).
@@ -332,6 +444,9 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
     /**
      * Recomputes the machine's redstone circuits after a player changes a component.
      * This provides immediate visual feedback without waiting for the next tick.
+     *
+     * @param level world containing the machine
+     * @param pos machine block position
      */
     private void propagateAndSendState(Level level, BlockPos pos) {
         if (level.getBlockEntity(pos) instanceof MachineFrameworkBlockEntity blockEntity) {
@@ -342,6 +457,10 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
     /**
      * Evaluates all redstone modules in a machine together so adjacent modules behave as
      * one extended circuit instead of depending on module slot tick order.
+     *
+     * @param level world containing the machine
+     * @param pos machine block position
+     * @param blockEntity machine whose circuit modules are evaluated
      */
     public static void tickMachineCircuits(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity) {
         if (level.isClientSide()) return;
@@ -364,21 +483,101 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
         recomputeMachineCircuits(level, pos, blockEntity);
     }
 
-    /**
-     * Handles a machine scheduled block tick in Minecraft's block-tick phase. Timed circuit
-     * transitions are processed here so they share the same world scheduler as vanilla redstone.
+    /** Recalculates the machine's circuits from the first installed redstone provider's tick callback.
+     *
+     * <p>Only one provider is allowed to perform machine-wide circuit work so multiple Redstone Modules
+     * do not duplicate a tick's evaluation.
      */
-    public static void tickScheduledMachineCircuits(ServerLevel level, BlockPos pos) {
-        if (level.getBlockEntity(pos) instanceof MachineFrameworkBlockEntity blockEntity) {
-            recomputeMachineCircuits(level, pos, blockEntity, true);
+    @Override
+    public void tickMachineRedstone(Level level, BlockPos machinePos, MachineFrameworkBlockEntity machine,
+                                    int moduleSlot, ItemStack moduleStack) {
+        if (isPrimaryCircuitProvider(machine, moduleSlot)) {
+            tickMachineCircuits(level, machinePos, machine);
         }
     }
 
-    /** Recomputes and syncs all redstone circuits in the machine immediately. */
+    /** Recomputes circuits after a neighboring block changes, on the server and through one provider.
+     *
+     * @param level world containing the machine
+     * @param machinePos machine block position
+     * @param machine machine whose circuits may receive changed world inputs
+     * @param moduleSlot callback provider's module slot
+     * @param moduleStack callback provider's stack
+     */
+    @Override
+    public void onMachineRedstoneNeighborChanged(Level level, BlockPos machinePos,
+                                                 MachineFrameworkBlockEntity machine,
+                                                 int moduleSlot, ItemStack moduleStack) {
+        if (!level.isClientSide() && isPrimaryCircuitProvider(machine, moduleSlot)) {
+            recomputeMachineCircuits(level, machinePos, machine);
+        }
+    }
+
+    /** Processes transitions due at a scheduled machine tick through the primary provider.
+     *
+     * @param level server world containing the machine
+     * @param machinePos machine block position
+     * @param machine machine whose scheduled circuit transitions are processed
+     * @param moduleSlot callback provider's module slot
+     * @param moduleStack callback provider's stack
+     */
+    @Override
+    public void onMachineRedstoneScheduledTick(ServerLevel level, BlockPos machinePos,
+                                               MachineFrameworkBlockEntity machine,
+                                               int moduleSlot, ItemStack moduleStack) {
+        if (isPrimaryCircuitProvider(machine, moduleSlot)) {
+            recomputeMachineCircuits(level, machinePos, machine, true);
+        }
+    }
+
+    /** Checks whether this slot is the first module that provides machine-level circuit behavior.
+     *
+     * @param machine machine containing the module grid
+     * @param moduleSlot module grid slot to check
+     * @return whether no earlier slot contains a machine redstone provider
+     */
+    private static boolean isPrimaryCircuitProvider(MachineFrameworkBlockEntity machine, int moduleSlot) {
+        for (int slot = 0; slot < moduleSlot; slot++) {
+            if (machine.getModuleHandler().getStackInSlot(slot).getItem() instanceof IModuleMachineRedstone) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Handles a machine scheduled block tick in Minecraft's block-tick phase. Timed circuit
+     * transitions are processed here so they share the same world scheduler as vanilla redstone.
+     *
+     * @param level server world containing the machine
+     * @param pos machine block position
+     */
+    public static void tickScheduledMachineCircuits(ServerLevel level, BlockPos pos) {
+        if (level.getBlockEntity(pos) instanceof MachineFrameworkBlockEntity blockEntity) {
+            blockEntity.tickScheduledModuleRedstoneCircuits(level, pos);
+        }
+    }
+
+    /** Recomputes and syncs all redstone circuits in the machine immediately.
+     *
+     * @param level world containing the machine
+     * @param pos machine block position
+     * @param blockEntity machine whose circuit modules are recomputed
+     */
     public static void recomputeMachineCircuits(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity) {
         recomputeMachineCircuits(level, pos, blockEntity, false);
     }
 
+    /** Rebuilds circuit inputs, settles shared-wall feedback, applies due transitions, and syncs results.
+     *
+     * <p>Client worlds are ignored. When requested, due component transitions are processed in event-time
+     * order, settling the machine again after any transition changes output.
+     *
+     * @param level world containing the machine
+     * @param pos machine block position
+     * @param blockEntity machine whose circuit modules are evaluated
+     * @param processDueTicks whether due repeater, comparator, torch, button, and observer events are processed
+     */
     private static void recomputeMachineCircuits(Level level, BlockPos pos,
                                                   MachineFrameworkBlockEntity blockEntity,
                                                   boolean processDueTicks) {
@@ -402,7 +601,7 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
             }
         }
 
-        int[][] aggregateOutputs = settleMachineCircuits(circuits, worldCircuitInputs);
+        int[][] aggregateOutputs = settleMachineCircuits(blockEntity, circuits, worldCircuitInputs);
         for (RedstoneCircuit circuit : circuits) {
             if (circuit != null) circuit.updateObserverInputs(gameTime);
         }
@@ -448,7 +647,7 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
                     }
                 }
                 if (outputChanged) {
-                    aggregateOutputs = settleMachineCircuits(circuits, worldCircuitInputs);
+                    aggregateOutputs = settleMachineCircuits(blockEntity, circuits, worldCircuitInputs);
                     for (RedstoneCircuit circuit : circuits) {
                         if (circuit != null) {
                             circuit.updateObserverInputs(gameTime);
@@ -510,6 +709,12 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
         }
     }
 
+    /** Selects a vanilla machine-tick priority that favors transitions turning a powered output off.
+     *
+     * @param circuits evaluated circuits containing pending component transitions
+     * @param nextGameTime game time being scheduled
+     * @return normal when no transition is due, very high for a due turn-off, otherwise high
+     */
     private static TickPriority getNextScheduledTickPriority(RedstoneCircuit[] circuits, long nextGameTime) {
         boolean hasDueTransition = false;
         boolean hasTurnOffTransition = false;
@@ -544,10 +749,19 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
         return hasTurnOffTransition ? TickPriority.VERY_HIGH : TickPriority.HIGH;
     }
 
+    /** Exposes the strongest of the machine's four redstone output channels to an adjacent comparator.
+     *
+     * @param level world containing the machine
+     * @param pos machine position
+     * @param blockEntity machine whose output channels are read
+     * @param slotIndex Redstone Module slot
+     * @param moduleStack Redstone Module stack
+     * @return strongest output channel, clamped to 0 through 15, or zero for an invalid slot/context
+     */
     @Override
     public int getComparatorOutputSignal(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity,
                                          int slotIndex, ItemStack moduleStack) {
-        if (blockEntity == null || slotIndex < 0 || slotIndex >= MachineFrameworkBlockEntity.GRID_SIZE) return 0;
+        if (blockEntity == null || slotIndex < 0 || slotIndex >= blockEntity.getGridSize()) return 0;
         int strongestSignal = 0;
         for (int channel = 0; channel < 4; channel++) {
             strongestSignal = Math.max(strongestSignal, blockEntity.getModuleData(slotIndex, channel));
@@ -560,16 +774,18 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
      * weak and strong outputs for stability. If feedback keeps them changing through the safety
      * limit, returns the outputs from the final bounded pass.
      */
-    private static int[][] settleMachineCircuits(RedstoneCircuit[] circuits, int[][] worldCircuitInputs) {
+    private static int[][] settleMachineCircuits(MachineFrameworkBlockEntity blockEntity,
+                                                 RedstoneCircuit[] circuits, int[][] worldCircuitInputs) {
         int[][][] boundaryOutputs = readBoundaryWallOutputs(circuits);
         int[][][] boundaryStrongOutputs = readBoundaryStrongWallOutputs(circuits);
         int[][] aggregateOutputs = new int[circuits.length][];
-        for (int round = 0; round < MAX_BOUNDARY_SETTLE_ROUNDS; round++) {
+        for (int round = 0; round <= blockEntity.getGridSize(); round++) {
             for (int slot = 0; slot < circuits.length; slot++) {
                 RedstoneCircuit circuit = circuits[slot];
                 if (circuit == null) continue;
-                int[][] boundaryInputs = gatherSharedWallInputs(slot, boundaryOutputs);
-                int[][] boundaryStrongInputs = gatherSharedWallInputs(slot, boundaryStrongOutputs);
+                int[][] boundaryInputs = gatherSharedWallInputs(slot, boundaryOutputs, blockEntity.getGridRows());
+                int[][] boundaryStrongInputs = gatherSharedWallInputs(
+                        slot, boundaryStrongOutputs, blockEntity.getGridRows());
                 aggregateOutputs[slot] = circuit.propagateSignals(
                         worldCircuitInputs[slot], boundaryInputs, boundaryStrongInputs, round == 0);
             }
@@ -585,10 +801,16 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
         return aggregateOutputs;
     }
 
+    /** Samples strong world redstone inputs from I/O Modules adjacent to the circuit's four edges.
+     *
+     * @param blockEntity machine containing the circuit and adjacent I/O Modules
+     * @param redstoneModuleSlot circuit module slot
+     * @return four strongest edge inputs ordered north, south, west, and east
+     */
     private static int[] gatherWorldCircuitInputs(MachineFrameworkBlockEntity blockEntity, int redstoneModuleSlot) {
         int[] inputs = new int[4];
         for (GridDirection direction : GridDirection.VALUES) {
-            int ioModuleSlot = BaseModuleItem.getAdjacentSlotIndex(redstoneModuleSlot, direction);
+            int ioModuleSlot = BaseModuleItem.getAdjacentSlotIndex(redstoneModuleSlot, direction, blockEntity);
             if (ioModuleSlot < 0) continue;
 
             ItemStack ioStack = blockEntity.getModuleHandler().getStackInSlot(ioModuleSlot);
@@ -607,6 +829,18 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
         return inputs;
     }
 
+    /** Updates block, item, and entity detector states from their linked adjacent module and configured target.
+     *
+     * <p>Block detectors inspect enabled I/O faces without loading chunks; item detectors inspect linked
+     * inventory contents, and entity detectors query eligible nearby entities. Sensing-side selection is
+     * applied when a detector borders multiple compatible modules.
+     *
+     * @param level world used for target and entity queries
+     * @param machinePos machine position used to resolve I/O face targets
+     * @param blockEntity machine containing the detector circuit
+     * @param redstoneModuleSlot circuit module slot
+     * @param circuit circuit whose detector component states are updated
+     */
     private static void updateDetectorStates(Level level, BlockPos machinePos,
                                              MachineFrameworkBlockEntity blockEntity,
                                              int redstoneModuleSlot, RedstoneCircuit circuit) {
@@ -627,7 +861,7 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
             List<Direction> adjacentEdges = new ArrayList<>(2);
             for (Direction circuitEdge : RedstoneCircuit.getBoundaryDirections(detectorSlot)) {
                 int adjacentSlot = BaseModuleItem.getAdjacentSlotIndex(redstoneModuleSlot,
-                        getGridDirectionForCircuitEdge(circuitEdge));
+                        getGridDirectionForCircuitEdge(circuitEdge), blockEntity);
                 if (adjacentSlot < 0) continue;
                 ItemStack adjacentModule = blockEntity.getModuleHandler().getStackInSlot(adjacentSlot);
                 if ((blockDetector && adjacentModule.getItem() instanceof IoModuleItem) ||
@@ -659,7 +893,7 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
                 if (!hasTarget || targetBlock != null && targetBlock != Blocks.AIR) {
                     for (Direction circuitEdge : sensingEdges) {
                         int ioSlot = BaseModuleItem.getAdjacentSlotIndex(redstoneModuleSlot,
-                                getGridDirectionForCircuitEdge(circuitEdge));
+                                getGridDirectionForCircuitEdge(circuitEdge), blockEntity);
                         ItemStack ioStack = blockEntity.getModuleHandler().getStackInSlot(ioSlot);
                         if (!(ioStack.getItem() instanceof IoModuleItem ioModule)) continue;
 
@@ -687,7 +921,7 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
                 if (!hasTarget || targetItem != null) {
                     for (Direction circuitEdge : sensingEdges) {
                         int inventorySlot = BaseModuleItem.getAdjacentSlotIndex(redstoneModuleSlot,
-                                getGridDirectionForCircuitEdge(circuitEdge));
+                                getGridDirectionForCircuitEdge(circuitEdge), blockEntity);
                         ItemStack storedStack = blockEntity.getInventoryHandler().getStackInSlot(inventorySlot);
                         if (!storedStack.isEmpty() && (!hasTarget || storedStack.is(targetItem))) {
                             powered = true;
@@ -705,7 +939,7 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
                 if (!hasTarget || targetType != null) {
                     for (Direction circuitEdge : sensingEdges) {
                         int ioSlot = BaseModuleItem.getAdjacentSlotIndex(redstoneModuleSlot,
-                                getGridDirectionForCircuitEdge(circuitEdge));
+                                getGridDirectionForCircuitEdge(circuitEdge), blockEntity);
                         ItemStack ioStack = blockEntity.getModuleHandler().getStackInSlot(ioSlot);
                         if (!(ioStack.getItem() instanceof IoModuleItem ioModule)) continue;
 
@@ -742,7 +976,7 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
             if (!RedstoneCircuit.getBoundaryDirections(comparatorSlot).contains(inputDirection)) continue;
 
             int adjacentSlot = BaseModuleItem.getAdjacentSlotIndex(redstoneModuleSlot,
-                    getGridDirectionForCircuitEdge(inputDirection));
+                    getGridDirectionForCircuitEdge(inputDirection), blockEntity);
             if (adjacentSlot < 0) continue;
             ItemStack adjacentModule = blockEntity.getModuleHandler().getStackInSlot(adjacentSlot);
             if (adjacentModule.isEmpty() || !(adjacentModule.getItem() instanceof IModuleAnalogOutput analogOutput)) {
@@ -766,7 +1000,7 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
                 case LEFT -> Direction.WEST;
                 case RIGHT -> Direction.EAST;
             };
-            int adjacentSlot = BaseModuleItem.getAdjacentSlotIndex(redstoneModuleSlot, direction);
+            int adjacentSlot = BaseModuleItem.getAdjacentSlotIndex(redstoneModuleSlot, direction, blockEntity);
             if (adjacentSlot < 0) continue;
 
             boolean hasFacingObserver = false;
@@ -797,6 +1031,12 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
         }
     }
 
+    /** Converts a horizontal circuit edge to its direction in the machine's module grid.
+     *
+     * @param circuitEdge horizontal side of the circuit
+     * @return matching module-grid direction
+     * @throws IllegalArgumentException when {@code circuitEdge} is vertical
+     */
     private static GridDirection getGridDirectionForCircuitEdge(Direction circuitEdge) {
         return switch (circuitEdge) {
             case NORTH -> GridDirection.UP;
@@ -822,7 +1062,7 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
             if (circuit == null) continue;
 
             for (GridDirection direction : GridDirection.VALUES) {
-                int ioSlot = BaseModuleItem.getAdjacentSlotIndex(redstoneSlot, direction);
+                int ioSlot = BaseModuleItem.getAdjacentSlotIndex(redstoneSlot, direction, blockEntity);
                 if (ioSlot < 0 || !(blockEntity.getModuleHandler().getStackInSlot(ioSlot).getItem()
                         instanceof IoModuleItem ioModule)) {
                     continue;
@@ -864,7 +1104,14 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
         }
     }
 
-    private static int[][] gatherSharedWallInputs(int moduleSlot, int[][][] boundaryOutputs) {
+    /** Collects per-position outputs from each neighboring module's shared wall.
+     *
+     * @param moduleSlot receiving circuit's machine-grid slot
+     * @param boundaryOutputs neighboring modules' boundary outputs indexed by module and side
+     * @param gridRows machine grid row count used to resolve neighboring module slots
+     * @return inputs indexed by this circuit's boundary side and edge position
+     */
+    private static int[][] gatherSharedWallInputs(int moduleSlot, int[][][] boundaryOutputs, int gridRows) {
         int[][] inputs = new int[][]{
                 new int[RedstoneCircuit.GRID_WIDTH],
                 new int[RedstoneCircuit.GRID_WIDTH],
@@ -872,17 +1119,27 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
                 new int[RedstoneCircuit.GRID_HEIGHT]
         };
 
-        addAdjacentWallSignals(moduleSlot, GridDirection.UP, Direction.SOUTH, Direction.NORTH, boundaryOutputs, inputs);
-        addAdjacentWallSignals(moduleSlot, GridDirection.DOWN, Direction.NORTH, Direction.SOUTH, boundaryOutputs, inputs);
-        addAdjacentWallSignals(moduleSlot, GridDirection.LEFT, Direction.EAST, Direction.WEST, boundaryOutputs, inputs);
-        addAdjacentWallSignals(moduleSlot, GridDirection.RIGHT, Direction.WEST, Direction.EAST, boundaryOutputs, inputs);
+        addAdjacentWallSignals(moduleSlot, GridDirection.UP, Direction.SOUTH, Direction.NORTH, boundaryOutputs, inputs, gridRows);
+        addAdjacentWallSignals(moduleSlot, GridDirection.DOWN, Direction.NORTH, Direction.SOUTH, boundaryOutputs, inputs, gridRows);
+        addAdjacentWallSignals(moduleSlot, GridDirection.LEFT, Direction.EAST, Direction.WEST, boundaryOutputs, inputs, gridRows);
+        addAdjacentWallSignals(moduleSlot, GridDirection.RIGHT, Direction.WEST, Direction.EAST, boundaryOutputs, inputs, gridRows);
         return inputs;
     }
 
+    /** Copies one adjacent circuit edge's output into the corresponding receiving edge input.
+     *
+     * @param moduleSlot receiving circuit's machine-grid slot
+     * @param neighborDirection direction to the neighboring module
+     * @param neighborOutputDirection side of the neighboring circuit that faces this module
+     * @param thisInputDirection receiving circuit side facing the neighbor
+     * @param boundaryOutputs neighboring modules' boundary outputs
+     * @param inputs receiving circuit's boundary input arrays
+     * @param gridRows machine grid row count used to resolve the neighboring slot
+     */
     private static void addAdjacentWallSignals(int moduleSlot, GridDirection neighborDirection,
                                                Direction neighborOutputDirection, Direction thisInputDirection,
-                                               int[][][] boundaryOutputs, int[][] inputs) {
-        int neighborSlot = BaseModuleItem.getAdjacentSlotIndex(moduleSlot, neighborDirection);
+                                               int[][][] boundaryOutputs, int[][] inputs, int gridRows) {
+        int neighborSlot = neighborDirection.getAdjacentSlotIndex(moduleSlot, gridRows);
         if (neighborSlot < 0 || boundaryOutputs[neighborSlot] == null) return;
 
         int outputSide = RedstoneCircuit.getBoundarySideIndex(neighborOutputDirection);
@@ -893,14 +1150,30 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
         }
     }
 
+    /** Snapshots weak boundary outputs from every present circuit.
+     *
+     * @param circuits circuits indexed by machine module slot
+     * @return boundary outputs indexed by module, side, and edge position
+     */
     private static int[][][] readBoundaryWallOutputs(RedstoneCircuit[] circuits) {
         return readBoundaryWallOutputs(circuits, false);
     }
 
+    /** Snapshots strong boundary outputs, used for wall power and I/O routing.
+     *
+     * @param circuits circuits indexed by machine module slot
+     * @return strong boundary outputs indexed by module, side, and edge position
+     */
     private static int[][][] readBoundaryStrongWallOutputs(RedstoneCircuit[] circuits) {
         return readBoundaryWallOutputs(circuits, true);
     }
 
+    /** Reads either weak or strong edge outputs from every circuit into a stable per-module snapshot.
+     *
+     * @param circuits circuits indexed by machine module slot
+     * @param strongOnly whether to read only strong boundary outputs
+     * @return boundary outputs indexed by module, side, and edge position; absent circuits remain {@code null}
+     */
     private static int[][][] readBoundaryWallOutputs(RedstoneCircuit[] circuits, boolean strongOnly) {
         int[][][] outputs = new int[circuits.length][][];
         Direction[] directions = {Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST};
@@ -923,6 +1196,13 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
         return outputs;
     }
 
+    /** Uses vanilla menu shift-click routing, with component acceptance enforced by the grid slots.
+     *
+     * @param menu open module menu context
+     * @param player player moving the stack
+     * @param index clicked menu slot index
+     * @return stack returned by vanilla quick-move handling
+     */
     @Override
     public ItemStack handleQuickMove(IModuleMenuContext menu, Player player, int index) {
         // Delegate to vanilla shift-click handling — works like a normal double chest.
@@ -932,8 +1212,11 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
 
     // --- Item Inventory Storage (NBT-backed, like a real chest) ---
 
-    /**
-     * Loads the 54-slot item inventory from the module's NBT data.
+    /** Loads the 54-slot item inventory from the module's saved custom data.
+     *
+     * @param stack Redstone Module stack containing the serialized inventory
+     * @param registries registry lookup used to deserialize item stacks
+     * @return new handler populated from saved inventory data
      */
     public static ItemStackHandler getRedstoneInventory(ItemStack stack, HolderLookup.Provider registries) {
         ItemStackHandler handler = new ItemStackHandler(GRID_SIZE);
@@ -944,6 +1227,15 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
         return handler;
     }
 
+    /** Copies persistent circuit configuration into blueprint data but strips active runtime state.
+     *
+     * <p>Components, orientation, and configuration are retained; powered states, scheduled transitions,
+     * burnout history, observer baselines, and cached boundary outputs are removed so a placed copy starts
+     * without inheriting the source machine's live circuit timing.
+     *
+     * @param stack Redstone Module stack to copy
+     * @return blueprint data with transient circuit state removed, or the superclass result when no circuit data exists
+     */
     @Override
     public CompoundTag getBlueprintData(ItemStack stack) {
         CompoundTag blueprintData = super.getBlueprintData(stack);
@@ -972,8 +1264,11 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
         return blueprintData;
     }
 
-    /**
-     * Saves the 54-slot item inventory to the module's NBT data.
+    /** Saves the 54-slot item inventory to the module's custom data.
+     *
+     * @param stack Redstone Module stack to update
+     * @param handler inventory contents to serialize
+     * @param registries registry lookup used to serialize item stacks
      */
     public static void saveRedstoneInventory(ItemStack stack, ItemStackHandler handler, HolderLookup.Provider registries) {
         CompoundTag serialized = handler.serializeNBT(registries);
@@ -1044,6 +1339,9 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
 
     /**
      * Checks if an item stack is a valid redstone component (vanilla items).
+     *
+     * @param stack item stack to inspect
+     * @return whether its item maps to a circuit component
      */
     private boolean isRedstoneComponentItem(ItemStack stack) {
         if (stack.isEmpty()) return false;
@@ -1060,6 +1358,9 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
      * - Vanilla buttons → Button
      * - Redstone Block → Redstone Block
      * - Signal Source → configurable analog source
+     *
+     * @param stack item stack to map
+     * @return corresponding circuit component, or {@code null} when the item is unsupported
      */
     public static RedstoneComponent getComponentFromItem(ItemStack stack) {
         return switch (BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath()) {
@@ -1082,7 +1383,11 @@ public class RedstoneModuleItem extends LogisticsModuleItem implements IModuleMe
         };
     }
 
-    /** Returns the vanilla button pulse duration for a button item stack. */
+    /** Returns the configured game-tick pulse duration associated with a button item stack.
+     *
+     * @param stack button item stack to inspect
+     * @return stone-button duration for stone buttons, otherwise wooden-button duration
+     */
     public static int getButtonPulseDurationGameTicks(ItemStack stack) {
         String path = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
         return switch (path) {

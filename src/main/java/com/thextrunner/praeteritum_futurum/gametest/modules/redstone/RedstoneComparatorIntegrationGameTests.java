@@ -17,11 +17,20 @@ import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.items.ItemStackHandler;
 
+/** GameTest for routing adjacent Inventory Module fullness into a circuit comparator. */
 @PrefixGameTestTemplate(false)
 public class RedstoneComparatorIntegrationGameTests {
     private static final String TEST_TEMPLATE = "ruined_outpost";
     private static final String TEST_NAMESPACE = "praeteritum_futurum";
 
+    /** Creates the comparator integration GameTest suite. */
+    public RedstoneComparatorIntegrationGameTests() {
+    }
+
+    /** Checks an edge comparator reads inventory fullness and clears after its source inventory becomes empty.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void boundaryComparatorReadsAndClearsInventoryFullness(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(2, 1, 2));
@@ -64,6 +73,16 @@ public class RedstoneComparatorIntegrationGameTests {
         });
     }
 
+    /** Checks a machine's stored circuit-edge strength against the expected value.
+     *
+     * @param helper GameTest fixture and assertion context
+     * @param machine machine containing the Redstone Module
+     * @param redstoneModuleSlot Redstone Module grid slot
+     * @param direction circuit boundary direction
+     * @param expected expected edge signal strength
+     * @param message failure message when the signal differs
+     * @return whether the stored strength matches the expected value
+     */
     private static boolean assertEdgeSignal(GameTestHelper helper, MachineFrameworkBlockEntity machine,
                                             int redstoneModuleSlot, Direction direction, int expected, String message) {
         int actual = machine.getModuleData(redstoneModuleSlot, RedstoneCircuit.getBoundarySideIndex(direction));
@@ -74,6 +93,12 @@ public class RedstoneComparatorIntegrationGameTests {
         return true;
     }
 
+    /** Creates a Redstone Module stack populated from the supplied circuit design.
+     *
+     * @param registries registry access used to serialize component items
+     * @param circuit circuit whose components are installed into the module
+     * @return configured Redstone Module stack
+     */
     private static ItemStack createRedstoneModule(HolderLookup.Provider registries, RedstoneCircuit circuit) {
         ItemStack moduleStack = new ItemStack(ModItems.REDSTONE_MODULE.get());
         ItemStackHandler inventory = RedstoneModuleItem.getRedstoneInventory(moduleStack, registries);
@@ -88,6 +113,12 @@ public class RedstoneComparatorIntegrationGameTests {
         return moduleStack;
     }
 
+    /** Resolves the vanilla item representing a circuit component used by this test.
+     *
+     * @param component component to represent
+     * @return matching vanilla component item
+     * @throws IllegalArgumentException if the component has no representation in this fixture
+     */
     private static Item componentItem(RedstoneComponent component) {
         return switch (component) {
             case WIRE -> Items.REDSTONE;
@@ -97,6 +128,12 @@ public class RedstoneComparatorIntegrationGameTests {
         };
     }
 
+    /** Converts circuit grid coordinates into a row-major slot index.
+     *
+     * @param x zero-based circuit column
+     * @param y zero-based circuit row
+     * @return row-major component slot index
+     */
     private static int slot(int x, int y) {
         return y * RedstoneCircuit.GRID_WIDTH + x;
     }

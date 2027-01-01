@@ -45,6 +45,13 @@ public class MachineFrameworkRenderer implements BlockEntityRenderer<MachineFram
      * <p>
      * Called every render frame by Minecraft's block entity rendering system.
      * Delegates to {@link #renderIOOverlays} to draw the port models on each face.
+     *
+     * @param blockEntity machine whose configured I/O faces are rendered
+     * @param partialTick progress through the current client tick
+     * @param poseStack block-local transformation stack
+     * @param bufferSource render buffers used for overlay vertices
+     * @param packedLight packed light value passed to overlay vertices
+     * @param packedOverlay packed overlay value passed to overlay vertices
      */
     @Override
     public void render(MachineFrameworkBlockEntity blockEntity, float partialTick, PoseStack poseStack,

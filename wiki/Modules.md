@@ -1,18 +1,28 @@
 # Modules
 
-Browse the modules you can install in the Machine Framework's 27-slot grid.
+Browse the modules you can install in either Machine Framework tier.
+
+## Machine Framework Tiers
+
+The base **Machine Framework** has 27 module positions in a 3×9 grid. The **[Advanced Framework](Advanced-Framework)** has 54 positions in one 6×9 grid, all visible together in its configuration and information screens. Each position has its matching item slot, and the Advanced Framework uses the same module behavior and processing speed as the base tier.
+
+The Advanced Framework is a separate machine item, not an upgrade to a placed Machine Framework. Its temporary shapeless recipe uses one Machine Framework and one Strange Artifact.
 
 ## Inventory source order
 
 Linked Inventory Modules are scanned in machine-grid reading order: **top to bottom, then left to right**. These are positions in the machine interface, not physical directions in the world. For a module in the center of the grid, the adjacent order is **Up, Left, Right, Down**.
 
-This priority applies to I/O transfers and combined I/O handlers, as well as processing inputs, Feeder food links, Ejector `DISPENSE` or `DROP` sources, and the Block Manipulator's `PLACE` and `BREAK` pools. When an operation needs one item, the first linked inventory with a suitable item is used. Other operations can draw from multiple sources in that order. For example, the Apiary uses the first input with a usable harvesting tool whose product can be stored; see the [[Apiary]] guide.
+This priority applies to I/O transfers and combined I/O handlers, as well as processing inputs, Tank container links, Catcher item outputs, Feeder food links, the Ejection Module's `DISPENSE` or `DROP` sources, and the Block Manipulator's `PLACE` and `BREAK` pools. When an operation needs one item, the first linked inventory with a suitable item is used. Other operations can draw from multiple sources in that order. For example, the Apiary uses the first input with a usable harvesting tool whose product can be stored; see the [[Apiary]] guide.
 
 When multiple I/O Modules pull from the same external inventory, they take turns being checked first on each transfer pass. Each I/O Module also rotates through its adjacent inventory destinations after a successful pull, so a scarce item is not always sent to the same first inventory. Full or filter-rejected destinations are skipped.
 
 ## Processing Modules
 
 Processing Modules perform defined operations on supplied inputs. Some transform items using recipes; others perform a task over time, such as playing queued music discs. Most connect to neighboring Inventory Modules; the Jukebox connects to a neighboring I/O Module instead.
+
+Smelting, Blast, and Smoker Modules can also connect one Tank Module as an additional `OUTPUT` for recipe experience. They still need an Inventory Module `OUTPUT` for the crafted item result.
+
+The Grindstone Module can also connect one Tank Module as an additional `OUTPUT` for its vanilla XP reward. When the Tank accepts the full reward, XP is stored as fluid instead of spawning orbs; otherwise, vanilla XP orbs remain available for the Catcher.
 
 | Module | What it does | Modes |
 |--------|-------------|-----------------|
@@ -22,9 +32,9 @@ Processing Modules perform defined operations on supplied inputs. Some transform
 | **Stonecutter Module** | Instant stonecutter recipes | INPUT, OUTPUT |
 | **Crafter Module** | Automated vanilla crafting with a configurable 3×3 recipe grid | INPUT, OUTPUT |
 | **Composter Module** | Turn items into bone meal | INPUT, OUTPUT |
-| **Grindstone Module** | Disenchant items or repair equipment | INPUT, OUTPUT |
+| **Grindstone Module** | Disenchant items or repair equipment; route its XP reward to a Tank | INPUT, OUTPUT |
 | **Cartography Module** | Use cartography table recipes | INPUT, OUTPUT |
-| **Anvil Module** | Use anvil recipes | INPUT, OUTPUT |
+| **[Anvil Module](Anvil)** | Apply vanilla anvil repairs, renames, and enchantment combinations for XP-fluid cost | INPUT, OUTPUT |
 | **Brewing Module** | Use brewing stand recipes | POTION, INGREDIENT |
 | **[Jukebox Module](Jukebox)** | Play music discs from a connected inventory | QUEUE, SHUFFLE |
 | **Apiary Module** | House up to three bees and automatically harvest honey | INPUT, OUTPUT |
@@ -43,9 +53,11 @@ Each processing module has its own slot modes. Common modes include `INPUT` and 
 
 An adjacent slot without an assigned mode is ignored.
 
+Smelting, Blast, and Smoker Modules can use one additional `OUTPUT` link to a Tank Module for recipe experience. Their item results still require an Inventory Module `OUTPUT` link.
+
 In the machine overview, arrows show configured routes, not live item transfers. I/O Module arrows summarize its world-facing settings: `INPUT` points toward a neighboring machine inventory, while `OUTPUT` points toward the I/O Module. `OPEN`, or a mix of input and output faces, appears bidirectional. These overview arrows are separate from the physical face buttons in the I/O configuration.
 
-Hover over an installed module in the normal machine overview to see the summary it provides. Depending on the module, this can include its configuration and live status such as progress, fuel, queued items, or the Apiary's bee and honey levels. Hovering a center button inside a configuration overlay still explains that button's action.
+Hover over an installed module in the normal machine overview to see the summary it provides. Depending on the module, this can include its configuration and live status such as progress, fuel, queued items, stored Tank fluid, Catcher mode and range, or the Apiary's bee and honey levels. Hovering a center button inside a configuration overlay still explains that button's action.
 
 ### Jukebox Module
 
@@ -57,33 +69,74 @@ Click the center `#` button in the Crafter Module's machine overlay to open its 
 
 Set adjacent Inventory Module links to **INPUT** to supply ingredients and **OUTPUT** to collect results. The Crafter draws only items that match its recipe filters, spreading repeated ingredients across the matching cells. Unused items stay in their source inventories. Ingredient collection continues even when redstone pauses crafting.
 
-The Crafter uses Minecraft's crafting recipes and works automatically when its grid is ready. It waits if it cannot safely store the result or any crafting remainders, rather than consuming ingredients. Recipe filters and the real contents are saved on the module item. Set its redstone control to **PULSE** to attempt one processing pass on each off-to-on signal edge.
+The Crafter uses Minecraft's crafting recipes and works automatically when its grid is ready. It waits if it cannot safely store the result or any crafting remainders, rather than consuming ingredients. Bucket and bottle remainders, including milk buckets and glass bottles, return to their grid cells or configured outputs; a craft does not consume ingredients if the remainder cannot be stored. Recipe filters and the real contents are saved on the module item. A boundary Observer detects when its result buffer changes between empty and occupied. Set its redstone control to **PULSE** to attempt one processing pass on each off-to-on signal edge.
+
+### Anvil Module
+
+The Anvil Module applies vanilla anvil operations to items from linked Inventory Modules. Set an adjacent Tank Module to `INPUT` to pay the operation's exact vanilla level cost from experience fluid at 20 mB per level; adjacent compatible Tanks share their capacity. The default bypasses the vanilla `Too Expensive!` ceiling, but the full XP-fluid cost must be available. The operation waits without consuming inputs or XP if the Tank bank is short or the result output is blocked. A boundary Observer pulses after a successful operation. See the [[Anvil]] guide for link setup and the separate configurable repair-cost threshold.
+
+### Grindstone Module
+
+Connect up to three Inventory Modules as `INPUT` sources and one Inventory Module as `OUTPUT` for the ground item. You can also configure one adjacent Tank Module as an additional `OUTPUT` for the Grindstone's vanilla XP reward. If the Tank accepts the whole reward, the module stores it as experience fluid instead of spawning XP orbs; if there is no Tank, or it cannot accept the full amount, vanilla orbs spawn and remain available to a Catcher. A boundary Observer pulses after the Grindstone successfully processes a result, including when its XP falls back to world orbs.
 
 ## Logistics Modules
 
-Logistics Modules handle utility tasks such as storage, item movement, filtering, redstone control, and interactions with blocks or entities. Their workflows and controls vary by module.
+Logistics Modules handle utility tasks such as item and fluid storage, item movement, filtering, redstone control, and interactions with blocks or entities. Their workflows and controls vary by module.
 
 | Module | What it does | Modes |
 |--------|-------------|-----------------|
 | **Inventory Module** | Internal item storage within the framework | None (simple storage) |
-| **I/O Module** | Transfers items to and from nearby block or entity inventories, and exchanges world redstone signals | INPUT, OUTPUT, OPEN, DISABLED |
-| **Filter Module** | Whitelist or blacklist item types; item components and block-entity data are ignored | Configured in its screen |
+| **Tank Module** | Store one fluid type at a time and transfer it through containers, pipes, or I/O Modules | INPUT, OUTPUT |
+| **Catcher Module** | Vacuum dropped items, XP orbs, or both into linked storage | ITEMS, XP, BOTH |
+| **I/O Module** | Transfers items and fluids to or from nearby handlers, and exchanges world redstone signals | INPUT, OUTPUT, OPEN, DISABLED |
+| **Filter Module** | Whitelist or blacklist item types and sampled fluid identities; item components and block-entity data are ignored | Configured in its screen |
 | **[Ejection Module](Ejection)** | Use items through dispenser-style actions or drop them through I/O faces; collect eligible returns | DISPENSE, DROP, CATCH |
-| **Feeder Module** | Attract and feed selected livestock | Food inventory and I/O feeding-point links |
+| **Feeder Module** | Attract and feed selected livestock; can also breed Axolotls with Tropical Fish Buckets | Food inventory and I/O feeding-point links |
 | **Grinder Module** | Process selected mobs and queue their drops | Target settings, I/O processing points, Inventory `CATCH` link |
 | **Block Manipulator** | Place blocks from configured inventories and break blocks through a selected I/O Module | PLACE, BREAK (inventory links) |
 | **Forester Module** | Harvest recognized trees at linked I/O `INPUT` or `OPEN` faces and queue ordinary drops for linked inventories | INPUT, OUTPUT |
+| **[Fishing Module](Fishing)** | Automate fishing with a stored rod and vanilla fishing loot | INPUT, OUTPUT |
+
+### Boundary Observer outputs
+
+An Observer at the edge of a Redstone Module can watch a directly adjacent module that exposes Observer state. The Apiary signals honey readiness; Inventory and Crafter signal empty/non-empty storage transitions; Forester, Ejection, Fishing, and Grinder signal when their output queues become occupied or empty. Composter signals compost-level changes, Jukebox signals playback starting or stopping, and Tank signals fluid identity or pooled fullness-level changes. Catcher signals accepted item/XP collections. Feeder signals successful feeding; Block Manipulator signals a changed target block; Smelting, Blast, and Smoker signal completed recipes; Brewing signals transformed potions; Stonecutter signals committed output; Cartography signals completed map operations; Anvil and Grindstone signal successful operations. Failed or blocked actions do not trigger these event signals. See [[Redstone]] for the complete behavior.
+
+### Filter Module
+
+Filter slots can contain item types or fluid samples. Left-click an item carried by the cursor into a filter slot to add its item type, including a filled fluid container. To sample fluid from the cursor, right-click a filled fluid container; the container remains unchanged, and the slot shows the fluid's animated texture and a tooltip with its name. Water Bottles sample water, and Bottles o' Enchanting sample experience fluid. Shift-clicking any item from your inventory, including a filled fluid container, adds that item type as a filter rather than sampling its fluid. Click a filter slot with an empty cursor to clear its entry. Existing item filters still match item type only.
+
+For Tank Modules, a Filter Module beside any Tank in a connected bank controls fluid intake. In whitelist mode, only sampled fluids can enter; in blacklist mode, sampled fluids are rejected. This applies to containers, I/O transfers, external fluid handlers, and module XP routing. Filters never prevent draining stored fluid.
 
 ### I/O Module modes
 
 The six buttons represent the Machine Framework's physical faces: Up, Down, Left, Right, Front, and Back. Left and Right are relative to the machine's front, while Front is the side the block faces. Each face has an independent setting:
 
-- **INPUT** - Pull items from the adjacent inventory and read redstone from that world face.
-- **OUTPUT** - Push items to the adjacent inventory and emit circuit output as weak redstone power.
-- **OPEN** - Allow item and redstone signals in both directions.
-- **DISABLED** - Block item and redstone transfers on that face.
+- **INPUT** - Pull items or fluid from the adjacent handler and read redstone from that world face. Its machine-side item capability allows external insertion into linked Inventory Modules, but not extraction.
+- **OUTPUT** - Push items or fluid to the adjacent handler and emit circuit output as weak redstone power. Its machine-side item capability allows external extraction from linked Inventory Modules, but not insertion.
+- **OPEN** - Allow item and redstone signals in both directions; external item handlers can insert into or extract from linked Inventory Modules, and fluid handlers can fill or drain connected Tank Modules.
+- **DISABLED** - Block item and fluid transfers and redstone signals on that face.
 
-For item transfers, the I/O Module checks for a block inventory first, then an automation-accessible entity inventory at that position, such as a chest minecart, hopper minecart, or chest boat. A block inventory takes priority when both are present.
+![io-setting.png](images/io-setting.png)
+
+For item transfers, the I/O Module checks for a block inventory first, then an automation-accessible entity inventory at that position, such as a chest minecart, hopper minecart, or chest boat. A block inventory takes priority when both are present. Fluid transfers use the standard NeoForge fluid handler capability and move up to one bucket per transfer pass.
+
+### Tank Module
+
+The Cauldron-crafted Tank Module stores up to **8,960 mB** of one fluid type at a time. Adjacent Tanks containing the same fluid share a bank with summed capacity; Tanks containing different fluids remain individually accessible and never mix. Container handling, manual transfers, module routing, and I/O fluid capabilities use the shared bank. The Tank can store water, lava, experience fluid, and other fluids supported by compatible handlers. Its storage is available through the standard fluid-handler capability for compatible pipes and machines. The mod's experience fluid uses the shared `c:experience` tag and standard **20 mB per XP point** convention. A boundary Observer detects when the bank's fluid identity or pooled comparator fullness changes; transfers within one comparator level do not pulse it.
+
+Use the Tank Module's directional links to connect Inventory Modules. `INPUT` inventories supply fluid containers; `OUTPUT` inventories receive drained or filled containers. Standard fluid-handler containers, such as water and lava buckets, use their normal capabilities. Bottles o' Enchanting are a special XP conversion at the vanilla average of 7 XP, or 140 mB, per bottle; individual throws still award a random amount. The module checks filters and output capacity before changing fluid or consuming a container.
+
+For player XP, hold the **Experience Siphon** on the GUI cursor while the Tank inline menu is open. Left-click the center to deposit and right-click to withdraw; normal clicks transfer up to 7 XP, while shift-clicks transfer as much as possible. Deposits respect fluid filters, and withdrawals exchange only the mod's experience fluid. Craft the Siphon with one Diamond, two Lapis Lazuli, and two Refined Scrap.
+
+The Tank Module recipe uses one Cauldron and four Advanced Salvage. See the [[Tank]] guide for container handling, capacity, I/O faces, and XP conversions.
+
+### Catcher Module
+
+The Catcher has three modes: `ITEMS`, `XP`, and `BOTH`. Configure a directional `INPUT` link to an adjacent I/O Module, then set the I/O Module's world-facing side to `INPUT` or `OPEN` to mark a collection area. Set directional `OUTPUT` links to adjacent Inventory Modules for items and Tank Modules for XP fluid.
+
+XP attraction follows the vanilla player-like 8-block range. Item collection has a separate configurable range. Linked Filter Modules apply to dropped items, and the Catcher respects item pickup delay and owner restrictions. It leaves items or XP orbs in the world when linked storage is full or unavailable. It can collect any nearby XP orb, not only ones created by this machine. A boundary Observer pulses only when item or XP storage succeeds, not while entities are being attracted or rejected.
+
+The current provisional recipe uses four Lapis Lazuli and one Advanced Salvage. See the [[Catcher]] guide for modes, linking, filters, range, and output behavior.
 
 ### Ejection Module
 
@@ -91,15 +144,19 @@ Configure neighboring Inventory Module links as `DISPENSE` or `DROP` sources, wi
 
 ### Feeder Module
 
-The Feeder attracts selected livestock to configured feeding points and supplies their compatible food from adjacent Inventory Modules. No species are selected by default. See [[Mob-Farm-Automation]] for setup, settings, limits, and troubleshooting.
+The Feeder attracts selected livestock to configured feeding points and supplies their compatible food from adjacent Inventory Modules. No species are selected by default. It can also feed Axolotls with Tropical Fish Buckets; after successful feeding, the returned Water Bucket is routed to a linked `FOOD` inventory. Feeding will not begin if a filter or full inventory prevents storing that remainder. Ordinary fish such as cod are not breedable Feeder targets. See [[Mob-Farm-Automation]] for livestock setup, settings, limits, and troubleshooting.
 
 ### Grinder Module
 
-The Grinder processes selected adult livestock at configured `OPEN` faces or processes selected hostile mobs delivered by a farm; its drops go to a linked `CATCH` inventory. No targets are selected by default. See [[Mob-Farm-Automation]] for target lists, setup, backlog behavior, and troubleshooting.
+The Grinder processes selected adult livestock at configured `OPEN` faces or processes selected hostile mobs delivered by a farm; its drops go to a linked `CATCH` inventory, while mob XP appears as world orbs for the Catcher to collect. No targets are selected by default. See [[Mob-Farm-Automation]] for target lists, setup, backlog behavior, and troubleshooting.
 
 ### Forester Module
 
 The Forester harvests recognized trees through an I/O Module aimed at one of their logs. It stores ordinary drops in its queue for linked output inventories. See the [[Forester]] guide for setup and mangrove farm examples.
+
+### Fishing Module
+
+Link a rod inventory as `INPUT`, a catch inventory as `OUTPUT`, and optionally a Tank Module as another `OUTPUT`. The module searches nearby source water, uses the vanilla fishing loot table and rod enchantments, buffers catches until output storage is available, and routes XP to the Tank when it can accept it. Otherwise, experience appears as world orbs. It preserves rod components and durability. See [[Fishing]] for water targeting, timing, and output details.
 
 ### Apiary Module
 

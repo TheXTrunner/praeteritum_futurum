@@ -82,7 +82,17 @@ In the Machine Mode screen, a small cyan marker appears on the connector between
 
 ### Boundary Observer Outputs
 
-An Observer at the outer edge of a Redstone Module can watch the directly adjacent machine module when it faces outward across that edge. The observed module must expose Observer state; modules that do not opt in remain invisible to boundary Observers. An Apiary changes its observed state when honey becomes ready or is harvested. The Forester, Ejection, and Grinder Modules change state when their output queue becomes occupied or empties. Adding or removing items while one of these queues remains occupied does not create another pulse. The Observer still uses its usual delayed pulse, while a Comparator remains the right component for reading an analog value such as fullness.
+An Observer at the outer edge of a Redstone Module can watch the directly adjacent machine module when it faces outward across that edge. The observed module must expose Observer state; modules that do not opt in remain invisible to boundary Observers. Built-in observations are:
+
+- Apiary honey becoming ready or being harvested.
+- Forester, Ejection, Fishing, and Grinder output queues changing between empty and occupied. Changing queue contents while the queue stays occupied does not pulse again.
+- Inventory storage and the Crafter result buffer changing between empty and occupied.
+- Composter compost-level changes and Jukebox playback starting or stopping.
+- Tank bank fluid identity or pooled comparator-fullness changes. Small fluid transfers that do not change the bank's comparator level do not pulse.
+- Catcher item/XP collection, and successful Anvil or Grindstone operations. Attraction alone, rejected collection, or a failed operation does not count.
+- Successful Feeder interactions, changed Block Manipulator targets, completed Smelting/Blast/Smoker recipes, Brewing potion transformations, Stonecutter outputs, and Cartography map operations. A blocked or failed operation does not count.
+
+Each observed state change uses the Observer's usual delay and pulse. A Comparator remains the right component for reading a continuously useful analog value such as fullness.
 
 For a corner Block Detector with two adjacent I/O Modules, configure the detector to choose which I/O face to sense. Set that face to `INPUT` and the other to `OUTPUT`, then connect the detector through the circuit to the output edge. Place a repeater or comparator at that edge facing the output I/O Module; a border wire alone does not send a signal through the I/O Module. The detector's tooltip shows its selected sensing side. An `OPEN` face can still participate in feedback. Weak outside dust is ignored at the Redstone Module port, while a repeater or comparator aimed into the face deliberately carries its signal to the matching circuit edge.
 

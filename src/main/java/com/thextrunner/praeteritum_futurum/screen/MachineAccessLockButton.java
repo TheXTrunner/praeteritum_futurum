@@ -15,6 +15,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
+/** Builds and updates the lock control shared by machine configuration and information screens. */
 final class MachineAccessLockButton {
     private static final String PUBLIC_ICON = "\uD83D\uDD13";
     private static final String PRIVATE_ICON = "\uD83D\uDD12";
@@ -23,6 +24,13 @@ final class MachineAccessLockButton {
     private final Minecraft minecraft;
     private final Button button;
 
+    /** Creates the lock button for the supplied machine menu.
+     *
+     * @param menu menu providing synchronized access state and machine position
+     * @param minecraft client instance used for feedback
+     * @param x button left coordinate
+     * @param y button top coordinate
+     */
     MachineAccessLockButton(MachineAccessMenu menu, Minecraft minecraft, int x, int y) {
         this.menu = menu;
         this.minecraft = minecraft;
@@ -32,16 +40,29 @@ final class MachineAccessLockButton {
         update(true);
     }
 
+    /** Returns the widget to install in the host screen. */
     Button button() {
         return button;
     }
 
+    /** Refreshes the button icon, visibility, and edit permission.
+     *
+     * @param visible whether the host screen currently allows the control to be shown
+     */
     void update(boolean visible) {
         button.setMessage(getIcon());
         button.visible = visible;
         button.active = visible && menu.canChangeAccessForDisplay();
     }
 
+    /** Draws the owner, access state, and permission hint while the pointer is over the button.
+     *
+     * @param graphics screen rendering context
+     * @param font font used for tooltip rendering
+     * @param mouseX pointer x-coordinate
+     * @param mouseY pointer y-coordinate
+     * @param blockEntity machine supplying its owner name, when available
+     */
     void renderTooltip(GuiGraphics graphics, Font font, int mouseX, int mouseY,
                        @Nullable MachineFrameworkBlockEntity blockEntity) {
         if (!button.visible || !button.isMouseOver(mouseX, mouseY)) return;
@@ -64,10 +85,12 @@ final class MachineAccessLockButton {
         ), mouseX, mouseY);
     }
 
+    /** Returns the icon corresponding to the synchronized public/private state. */
     private Component getIcon() {
         return Component.literal(menu.isPublicForDisplay() ? PUBLIC_ICON : PRIVATE_ICON);
     }
 
+    /** Plays click feedback and asks the server to toggle machine access. */
     private void toggleAccess() {
         if (minecraft != null && minecraft.player != null) {
             minecraft.player.playNotifySound(SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS,

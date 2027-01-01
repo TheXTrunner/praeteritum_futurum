@@ -54,6 +54,10 @@ public class RedstoneConfigMenu extends GenericModuleConfigMenu {
         super(menuType, containerId, playerInventory, moduleStack, slotIndexInMachine, blockPos);
     }
 
+    /** Returns the player inventory rows beneath the redstone circuit's 54 slots.
+     *
+     * @return y coordinates for the main inventory and hotbar rows
+     */
     @Override
     protected int[] getInventoryYPositions() {
         // Double-chest layout: 54 slots (9×6 grid) start at y=18 and end at y=122

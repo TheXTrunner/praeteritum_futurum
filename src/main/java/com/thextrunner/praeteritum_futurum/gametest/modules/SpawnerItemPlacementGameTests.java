@@ -22,21 +22,39 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+/** GameTests for placing Spawner and Trial Spawner items with saved block-entity data. */
 @PrefixGameTestTemplate(false)
 public class SpawnerItemPlacementGameTests {
     private static final String TEST_TEMPLATE = "ruined_outpost";
     private static final String TEST_NAMESPACE = "praeteritum_futurum";
 
+    /** Creates the spawner item placement GameTest suite. */
+    public SpawnerItemPlacementGameTests() {
+    }
+
+    /** Checks a Survival player can place a Spawner item and restore its saved data.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void survivalPlayerCanPlaceSpawnerWithStoredData(GameTestHelper helper) {
         assertSurvivalPlacementPreservesData(helper, Blocks.SPAWNER);
     }
 
+    /** Checks a Survival player can place a Trial Spawner item and restore its saved data.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void survivalPlayerCanPlaceTrialSpawnerWithStoredData(GameTestHelper helper) {
         assertSurvivalPlacementPreservesData(helper, Blocks.TRIAL_SPAWNER);
     }
 
+    /** Places a configured spawner item as a Survival player and verifies its data and consumption.
+     *
+     * @param helper GameTest fixture and assertion context
+     * @param block spawner block type used to create the item and expected result
+     */
     private static void assertSurvivalPlacementPreservesData(GameTestHelper helper, Block block) {
         var level = helper.getLevel();
         BlockPos sourcePos = helper.absolutePos(new BlockPos(1, 1, 1));

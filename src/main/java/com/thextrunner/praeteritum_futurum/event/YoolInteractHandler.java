@@ -41,12 +41,18 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 @EventBusSubscriber(modid = PraeteritumFuturumMod.MODID)
 public class YoolInteractHandler {
 
+    /** Creates the Yool interaction event subscriber. */
+    public YoolInteractHandler() {
+    }
+
     /**
      * Handles right-clicking blocks while holding a Yool.
      * <p>
      * Rotates the targeted block's facing direction. For hoppers, cycles through
      * all 6 directions. For other directional blocks, rotates 90° counterclockwise.
      * Runs on both client and server, but only modifies the world on the server.
+     *
+     * @param event right-click event containing the player, hand, and targeted block
      */
     @SuppressWarnings("deprecation")
     @SubscribeEvent
@@ -103,6 +109,11 @@ public class YoolInteractHandler {
         }
     }
 
+    /** Checks whether the state belongs to a paired block or a piston structure that must rotate atomically.
+     *
+     * @param state block state being considered for rotation
+     * @return whether the block is a paired chest, bed/door, piston head/moving piston, or extended piston
+     */
     private static boolean isPartOfPairedStructure(BlockState state) {
         if (state.is(Blocks.PISTON_HEAD) || state.is(Blocks.MOVING_PISTON)) {
             return true;
@@ -117,6 +128,14 @@ public class YoolInteractHandler {
                 && state.getValue(PistonBaseBlock.EXTENDED);
     }
 
+    /** Searches cyclically for the next supported orientation of a directional block.
+     *
+     * @param level world containing the block
+     * @param pos block position
+     * @param state current block state
+     * @param cycleHopperFacings whether to cycle hopper facing values instead of horizontal rotation
+     * @return next distinct state that can survive at the position, or {@code null} if none exists
+     */
     private static BlockState findNextSurvivableState(Level level, BlockPos pos, BlockState state,
                                                        boolean cycleHopperFacings) {
         int orientationsToCheck = cycleHopperFacings
@@ -134,6 +153,13 @@ public class YoolInteractHandler {
         return null;
     }
 
+    /** Places a candidate state only when its support requirements are satisfied.
+     *
+     * @param level world containing the block
+     * @param pos target block position
+     * @param newState candidate state to place
+     * @return whether the state survived and was placed
+     */
     private static boolean setBlockStateIfSurvivable(Level level, BlockPos pos, BlockState newState) {
         if (!newState.canSurvive(level, pos)) {
             return false;

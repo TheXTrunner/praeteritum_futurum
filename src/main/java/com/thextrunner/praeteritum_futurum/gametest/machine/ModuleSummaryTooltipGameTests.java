@@ -41,11 +41,20 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.List;
 
+/** GameTests for module overview, inline-control, live-status, and item tooltips. */
 @PrefixGameTestTemplate(false)
 public class ModuleSummaryTooltipGameTests {
     private static final String TEST_TEMPLATE = "ruined_outpost";
     private static final String TEST_NAMESPACE = "praeteritum_futurum";
 
+    /** Creates the module summary tooltip GameTest suite. */
+    public ModuleSummaryTooltipGameTests() {
+    }
+
+    /** Checks module summaries show configuration and center controls explain their actions.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void overviewSummariesShowConfigurationAndCenterTooltipsDescribeActions(GameTestHelper helper) {
         FeederModuleItem feeder = ModItems.FEEDER_MODULE.get();
@@ -170,6 +179,10 @@ public class ModuleSummaryTooltipGameTests {
         helper.succeed();
     }
 
+    /** Checks Jukebox overlay hit areas suppress covered slot tooltips without making button edges clickable.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void jukeboxOverlaySuppressesHiddenSlotTooltipsAtButtonEdges(GameTestHelper helper) {
         JukeboxModuleItem jukebox = ModItems.JUKEBOX_MODULE.get();
@@ -190,6 +203,10 @@ public class ModuleSummaryTooltipGameTests {
         helper.succeed();
     }
 
+    /** Checks overview tooltips can include live fuel, progress, queued-item, and Apiary details.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void overviewTooltipsCanShowLiveModuleStatus(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
@@ -283,10 +300,21 @@ public class ModuleSummaryTooltipGameTests {
         helper.succeed();
     }
 
+    /** Checks whether any tooltip line has the requested translation key and leading arguments.
+     *
+     * @param components tooltip lines to inspect
+     * @param key expected translation key
+     * @param args expected leading translation arguments
+     * @return whether a line matches the key and supplied argument prefix
+     */
     private static boolean containsTranslation(List<Component> components, String key, Object... args) {
         return components.stream().anyMatch(component -> hasTranslation(component, key, args));
     }
 
+    /** Checks machine-mode summaries report configured state and useful module-specific details.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void overviewTooltipsReportConfigurationAndUsefulModuleDetails(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
@@ -413,6 +441,10 @@ public class ModuleSummaryTooltipGameTests {
         helper.succeed();
     }
 
+    /** Checks Filter machine tooltips show mode/count details while item tooltips use shared configured status.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void filterTooltipShowsDetailsInMachineModeAndConfiguredOnItem(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
@@ -485,6 +517,10 @@ public class ModuleSummaryTooltipGameTests {
         helper.succeed();
     }
 
+    /** Checks configurable module items show the shared status only when saved data marks them configured.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void configurableModuleItemsUseConfiguredTooltipForSavedData(GameTestHelper helper) {
         List<Item> configurableItems = List.of(
@@ -544,6 +580,13 @@ public class ModuleSummaryTooltipGameTests {
         helper.succeed();
     }
 
+    /** Checks a component's translation key and leading arguments.
+     *
+     * @param component component to inspect
+     * @param key expected translation key
+     * @param args expected leading translation arguments
+     * @return whether the component matches the key and supplied argument prefix
+     */
     private static boolean hasTranslation(Component component, String key, Object... args) {
         if (!(component.getContents() instanceof TranslatableContents contents)
                 || !contents.getKey().equals(key)) {

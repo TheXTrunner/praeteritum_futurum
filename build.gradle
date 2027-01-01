@@ -159,6 +159,7 @@ configurations {
 dependencies {
     // Add JEI for your dev/runtime environment
     localRuntime "curse.maven:jei-238222:8932766"
+    compileOnly "mezz.jei:jei-1.21.1-neoforge-api:19.76.1.480"
 
     // Add MezzConfig and its GUI for your dev/runtime environment
     localRuntime "net.mezzdev.config:mezz_config-1.21.1-neoforge:0.7.1"

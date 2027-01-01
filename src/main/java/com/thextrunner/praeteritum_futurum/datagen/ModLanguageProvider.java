@@ -20,10 +20,16 @@ import net.neoforged.neoforge.common.data.LanguageProvider;
  * </ul>
  */
 public class ModLanguageProvider extends LanguageProvider {
+    /** Creates the language-file provider for the requested locale.
+     *
+     * @param output generated-resource output location
+     * @param locale language code written by this provider
+     */
     public ModLanguageProvider(PackOutput output, String locale) {
         super(output, PraeteritumFuturumMod.MODID, locale);
     }
 
+    /** Registers translated names and text used by the mod's items, screens, and configuration. */
     @Override
     protected void addTranslations() {
         // Item names: tools, materials, and artifacts
@@ -31,11 +37,14 @@ public class ModLanguageProvider extends LanguageProvider {
         addItem(ModItems.SALVAGE_SCRAP, "Salvage Scrap");
         addItem(ModItems.YOOL, "Yool");
         addItem(ModItems.SALVAGE_CUTTER, "Salvage Cutter");
+        addItem(ModItems.EXPERIENCE_SIPHON, "Experience Siphon");
         addItem(ModItems.REFINED_SCRAP, "Refined Scrap");
         addItem(ModItems.STRANGE_ARTIFACT, "Strange Artifact");
 
         // Item names: modules
         addItem(ModItems.INVENTORY_MODULE, "Inventory Module");
+        addItem(ModItems.TANK_MODULE, "Tank Module");
+        addItem(ModItems.CATCHER_MODULE, "Catcher Module");
         addItem(ModItems.IO_MODULE, "IO Module");
         addItem(ModItems.FILTER_MODULE, "Filter Module");
         addItem(ModItems.SMELTING_MODULE, "Smelting Module");
@@ -52,14 +61,23 @@ public class ModLanguageProvider extends LanguageProvider {
         addItem(ModItems.FEEDER_MODULE, "Feeder Module");
         addItem(ModItems.APIARY_MODULE, "Apiary Module");
         addItem(ModItems.FORESTER_MODULE, "Forester Module");
+        addItem(ModItems.FISHING_MODULE, "Fishing Module");
         addItem(ModItems.GRINDER_MODULE, "Grinder Module");
         addItem(ModItems.BLOCK_MANIPULATOR_MODULE, "Block Manipulator Module");
         addItem(ModItems.JUKEBOX_MODULE, "Jukebox Module");
+
+        add("module.praeteritum_futurum.tank_module.mode.disabled", "Disabled");
+        add("module.praeteritum_futurum.tank_module.mode.input", "Input");
+        add("module.praeteritum_futurum.tank_module.mode.output", "Output");
+        add("module.praeteritum_futurum.tank_module.mode.disabled.description", "This slot is ignored");
+        add("module.praeteritum_futurum.tank_module.mode.input.description", "Pull fluid containers from this inventory");
+        add("module.praeteritum_futurum.tank_module.mode.output.description", "Return emptied or filled containers to this inventory");
         addItem(ModItems.REDSTONE_MODULE, "Redstone Module");
         addItem(ModItems.SIGNAL_SOURCE, "Signal Source");
         addItem(ModItems.BLOCK_DETECTOR, "Block Detector");
         addItem(ModItems.ITEM_DETECTOR, "Item Detector");
         addItem(ModItems.ENTITY_DETECTOR, "Entity Detector");
+        add("fluid.praeteritum_futurum.experience", "Experience");
 
         // Item names: blueprint
         addItem(ModItems.BLUEPRINT, "Blueprint");
@@ -68,6 +86,7 @@ public class ModLanguageProvider extends LanguageProvider {
         addBlock(ModBlocks.SALVAGE_FRAMING, "Salvage Framing");
         addBlock(ModBlocks.ADVANCED_SALVAGE, "Advanced Salvage");
         addBlock(ModBlocks.MACHINE_FRAMEWORK, "Machine Framework");
+        addBlock(ModBlocks.ADVANCED_FRAMEWORK, "Advanced Framework");
         addBlock(ModBlocks.SCRAP_BLOCK, "Scrap Block");
 
         // Creative tab name
@@ -106,6 +125,7 @@ public class ModLanguageProvider extends LanguageProvider {
         add("tooltip.praeteritum_futurum.redstone_control.mode.pulse", "Activate on pulse");
         add("tooltip.praeteritum_futurum.redstone_control.pulse_description", "Runs one operation on redstone pulse");
         add("tooltip.praeteritum_futurum.redstone_control.signal_description", "Uses enabled I/O input faces and adjacent Redstone Module signals");
+        add("tooltip.praeteritum_futurum.fishing_module.summary", "Stores fishing rods and queues vanilla fishing loot");
         add("tooltip.praeteritum_futurum.jukebox.pulse_description", "Each rising edge queues one disc; a playing disc finishes first");
         add("tooltip.praeteritum_futurum.jukebox.signal_description", "Redstone gates queued discs; a playing disc always finishes");
         add("tooltip.praeteritum_futurum.redstone_control.source_hint", "Right-click a red badge to include or ignore its signal");
@@ -165,6 +185,9 @@ public class ModLanguageProvider extends LanguageProvider {
         add("tooltip.praeteritum_futurum.module_status.jukebox_mode_shuffle", "Playback mode: Shuffle");
         add("tooltip.praeteritum_futurum.module_status.jukebox_loaded", "Loaded: %s");
         add("tooltip.praeteritum_futurum.module_status.jukebox_playing", "Playing: %s");
+        add("tooltip.praeteritum_futurum.module_status.fishing_not_open_water", "Open water: No");
+        add("tooltip.praeteritum_futurum.module_status.fishing_open_water", "Open water: Yes");
+        add("tooltip.praeteritum_futurum.module_status.fishing_target_none", "Open water: No target selected");
 
         // Anvil module: custom-name controls
         add("tooltip.praeteritum_futurum.edit_anvil_name", "Edit the custom name");
@@ -202,6 +225,7 @@ public class ModLanguageProvider extends LanguageProvider {
         // Filter module: filter status; Redstone module: circuit capacity
         add("tooltip.praeteritum_futurum.filter_mode", "Mode: %s");
         add("tooltip.praeteritum_futurum.filter_items", "Filter items: %s / %s");
+        add("tooltip.praeteritum_futurum.filter_fluids", "Filter fluids: %s / %s");
         add("tooltip.praeteritum_futurum.redstone.circuit_slots", "Circuit: %s / %s slots");
 
         // Processing module inventory modes
@@ -212,7 +236,7 @@ public class ModLanguageProvider extends LanguageProvider {
         addBrewingModes();
         addStandardProcessingModes("cartography_module");
         addStandardProcessingModes("composter_module");
-        addStandardProcessingModes("grindstone_module");
+        addGrindstoneModes();
         addFuelProcessingModes("smelting_module");
         addFuelProcessingModes("smoker_module");
         addStandardProcessingModes("stonecutter_module");
@@ -257,6 +281,10 @@ public class ModLanguageProvider extends LanguageProvider {
         add("screen.praeteritum_futurum.filter.mode", "Mode: %s");
         add("screen.praeteritum_futurum.filter.title", "Filter mode");
         add("screen.praeteritum_futurum.filter.toggle_hint", "Click to switch modes");
+        add("screen.praeteritum_futurum.filter.fluid_sample", "Fluid: %s");
+        add("screen.praeteritum_futurum.filter.item_filter_hint", "Left-click with held item: item filter");
+        add("screen.praeteritum_futurum.filter.fluid_sample_hint",
+                "Right-click held fluid container: sample fluid");
 
         // Text input screen controls
         add("screen.praeteritum_futurum.text_input.clear_name", "Clear name");
@@ -463,6 +491,7 @@ public class ModLanguageProvider extends LanguageProvider {
             "Allow the Block Manipulator to place blocks without valid support; disabled by default");
 
         addFeederTranslations();
+        addCatcherTranslations();
         addGrinderTranslations();
 
 
@@ -515,6 +544,7 @@ public class ModLanguageProvider extends LanguageProvider {
         add("message.praeteritum_futurum.machine_pickup_locked", "This private machine can only be picked up by its owner.");
     }
 
+    /** Registers Feeder Module status, controls, and configuration translations. */
     private void addFeederTranslations() {
         add("tooltip.praeteritum_futurum.feeder_module.source_mode", "Food source: ");
         add("module.praeteritum_futurum.feeder_module.source_mode.disabled", "Disabled");
@@ -529,7 +559,7 @@ public class ModLanguageProvider extends LanguageProvider {
         add("module.praeteritum_futurum.feeder_module.io_mode.enabled", "Enabled");
         add("module.praeteritum_futurum.feeder_module.io_mode.enabled.description",
             "Use OUTPUT/OPEN faces as feeding points");
-        add("module.praeteritum_futurum.feeder_module.species.enabled_count", "%s of 6 species selected");
+        add("module.praeteritum_futurum.feeder_module.species.enabled_count", "%s of 7 species selected");
         add("module.praeteritum_futurum.feeder_module.species.click_hint", "Click to configure animal selection");
         add("module.praeteritum_futurum.feeder_module.species.enabled", "Attracted");
         add("module.praeteritum_futurum.feeder_module.species.disabled", "Ignored");
@@ -539,6 +569,7 @@ public class ModLanguageProvider extends LanguageProvider {
         add("module.praeteritum_futurum.feeder_module.species.chicken", "Chicken");
         add("module.praeteritum_futurum.feeder_module.species.goat", "Goat");
         add("module.praeteritum_futurum.feeder_module.species.rabbit", "Rabbit");
+        add("module.praeteritum_futurum.feeder_module.species.axolotl", "Axolotl");
         add("screen.praeteritum_futurum.feeder.species.title", "Animals");
         add("screen.praeteritum_futurum.feeder.species.cow", "Cow");
         add("screen.praeteritum_futurum.feeder.species.pig", "Pig");
@@ -546,6 +577,7 @@ public class ModLanguageProvider extends LanguageProvider {
         add("screen.praeteritum_futurum.feeder.species.chicken", "Chicken");
         add("screen.praeteritum_futurum.feeder.species.goat", "Goat");
         add("screen.praeteritum_futurum.feeder.species.rabbit", "Rabbit");
+        add("screen.praeteritum_futurum.feeder.species.axolotl", "Axolotl");
         add("screen.praeteritum_futurum.feeder.range", "Range: %s/%s");
         add("screen.praeteritum_futurum.feeder.range.tooltip",
             "Attraction range: %s blocks. Server-configured maximum: %s blocks.");
@@ -571,6 +603,44 @@ public class ModLanguageProvider extends LanguageProvider {
             "Ticks between livestock attraction and feeding checks; higher values reduce server load; default: 8 ticks");
     }
 
+    /** Registers Catcher and Tank Module status and configuration translations. */
+    private void addCatcherTranslations() {
+        add("module.praeteritum_futurum.catcher_module.mode.disabled", "Disabled");
+        add("module.praeteritum_futurum.catcher_module.mode.disabled.description", "Ignore this adjacent module");
+        add("module.praeteritum_futurum.catcher_module.mode.input", "Input");
+        add("module.praeteritum_futurum.catcher_module.mode.input.description", "Use this I/O Module as a collection anchor");
+        add("module.praeteritum_futurum.catcher_module.mode.output", "Output");
+        add("module.praeteritum_futurum.catcher_module.mode.output.description", "Route collected resources to this storage module");
+        add("tooltip.praeteritum_futurum.catcher.mode", "Collection mode: %s");
+        add("tooltip.praeteritum_futurum.catcher.item_range", "Item range: %s blocks");
+        add("screen.praeteritum_futurum.catcher.title", "Catcher");
+        add("screen.praeteritum_futurum.catcher.mode.items", "Items");
+        add("screen.praeteritum_futurum.catcher.mode.xp", "XP");
+        add("screen.praeteritum_futurum.catcher.mode.both", "Both");
+        add("screen.praeteritum_futurum.catcher.item_range", "Items: %s/%s blocks");
+        add("tooltip.praeteritum_futurum.catcher.configure", "Configure Catcher");
+        add("tooltip.praeteritum_futurum.catcher.configure_hint", "Click to choose what this module collects");
+
+        add("text.autoconfig.praeteritum_futurum.option.machine.catcherMaxItemRange",
+                "Catcher Maximum Item Collection Range");
+        add("text.autoconfig.praeteritum_futurum.option.machine.catcherMaxItemRange.@",
+                "Maximum item collection distance in blocks. Each Catcher can use a lower range. Default: 16; range: 4-16.");
+        add("text.autoconfig.praeteritum_futurum.option.machine.catcherMaxItemRange.tooltip",
+                "Server maximum item collection distance for Catcher Modules; individual Catchers can be set lower; default: 16 blocks");
+
+        add("tooltip.praeteritum_futurum.tank.empty", "Fluid: Empty");
+        add("tooltip.praeteritum_futurum.tank.fluid", "Fluid: %s");
+        add("tooltip.praeteritum_futurum.tank.amount", "Storage: %s / %s mB");
+        add("tooltip.praeteritum_futurum.tank.container", "Transfer Fluid");
+        add("tooltip.praeteritum_futurum.tank.container_hint",
+                "Tap the center with a compatible fluid container to fill or drain the Tank");
+        add("tooltip.praeteritum_futurum.tank.discard_hint",
+                "Shift-right-click with an empty cursor to discard all stored fluid");
+        add("tooltip.praeteritum_futurum.tank.siphon_hint",
+                "With an Experience Siphon: left-click deposits XP, right-click withdraws; Shift-click transfers as much as possible");
+    }
+
+    /** Registers Grinder Module status, target controls, and configuration translations. */
     private void addGrinderTranslations() {
         add("module.praeteritum_futurum.grinder_module.inventory_mode.disabled", "Disabled");
         add("module.praeteritum_futurum.grinder_module.inventory_mode.disabled.description",
@@ -680,6 +750,10 @@ public class ModLanguageProvider extends LanguageProvider {
             "Ticks between Grinder attraction, processing, and output checks; higher values reduce server load; default: 20 ticks");
     }
 
+    /** Registers disabled, input, and output labels for a standard processing module.
+     *
+     * @param moduleId translation-key module identifier
+     */
     private void addStandardProcessingModes(String moduleId) {
         String prefix = processingModePrefix(moduleId);
         add(prefix + "disabled", "Disabled");
@@ -690,6 +764,22 @@ public class ModLanguageProvider extends LanguageProvider {
         add(prefix + "output.description", "Sends processed items to the adjacent inventory");
     }
 
+    /** Registers Grindstone direction-mode labels and descriptions. */
+    private void addGrindstoneModes() {
+        String prefix = processingModePrefix("grindstone_module");
+        add(prefix + "disabled", "Disabled");
+        add(prefix + "disabled.description", "This slot is ignored");
+        add(prefix + "input", "Input");
+        add(prefix + "input.description", "Pulls items from the adjacent inventory for processing");
+        add(prefix + "output", "Output");
+        add(prefix + "output.description",
+                "Sends the result to an Inventory Module; sends Grindstone XP to a linked Tank when accepted");
+    }
+
+    /** Registers input, fuel, and output labels for a fuel-using processing module.
+     *
+     * @param moduleId translation-key module identifier
+     */
     private void addFuelProcessingModes(String moduleId) {
         String prefix = processingModePrefix(moduleId);
         add(prefix + "disabled", "Disabled");
@@ -702,6 +792,7 @@ public class ModLanguageProvider extends LanguageProvider {
         add(prefix + "output.description", "Sends processed items to the adjacent inventory");
     }
 
+    /** Registers Forester direction-mode labels and descriptions. */
     private void addForesterModes() {
         String prefix = processingModePrefix("forester_module");
         add(prefix + "disabled", "Disabled");
@@ -710,6 +801,7 @@ public class ModLanguageProvider extends LanguageProvider {
         add(prefix + "output.description", "Sends harvested items to the adjacent inventory");
     }
 
+    /** Registers Potion and Ingredient link-mode labels for Brewing Modules. */
     private void addBrewingModes() {
         String prefix = processingModePrefix("brewing_module");
         add(prefix + "disabled", "Disabled");
@@ -720,6 +812,7 @@ public class ModLanguageProvider extends LanguageProvider {
         add(prefix + "ingredient.description", "Pulls brewing ingredients from the adjacent inventory");
     }
 
+    /** Registers Crafter input and output link-mode labels. */
     private void addCrafterModes() {
         String prefix = processingModePrefix("crafter_module");
         add(prefix + "disabled", "Disabled");
@@ -730,6 +823,7 @@ public class ModLanguageProvider extends LanguageProvider {
         add(prefix + "output.description", "Sends crafted items and excess remainders to the adjacent inventory");
     }
 
+    /** Registers the four I/O face-mode labels and behavior descriptions. */
     private void addIoFaceModes() {
         String prefix = "module." + PraeteritumFuturumMod.MODID + ".io_module.face_mode.";
         add(prefix + "disabled", "Disabled");
@@ -742,6 +836,11 @@ public class ModLanguageProvider extends LanguageProvider {
         add(prefix + "open.description", "Allows item transfers in both directions, reads redstone signals, and can output signals from a connected Redstone Module");
     }
 
+    /** Builds the common translation-key prefix for a module's processing modes.
+     *
+     * @param moduleId translation-key module identifier
+     * @return prefix shared by that module's mode names and descriptions
+     */
     private String processingModePrefix(String moduleId) {
         return "module." + PraeteritumFuturumMod.MODID + "." + moduleId + ".mode.";
     }

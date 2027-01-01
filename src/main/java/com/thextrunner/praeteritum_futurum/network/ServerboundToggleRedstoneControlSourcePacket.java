@@ -13,7 +13,12 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.NotNull;
 
-/** Toggles an adjacent IO or Redstone Module as an independent control input. */
+/** Toggles an adjacent IO or Redstone Module as an independent control input.
+ *
+ * @param slotIndex module-grid slot containing the controlled module
+ * @param direction neighboring grid direction whose signal selection changes
+ * @param blockPos position of the Machine Framework
+ */
 public record ServerboundToggleRedstoneControlSourcePacket(
         int slotIndex, GridDirection direction, BlockPos blockPos) implements CustomPacketPayload {
     public static final Type<ServerboundToggleRedstoneControlSourcePacket> TYPE = new Type<>(
@@ -34,11 +39,17 @@ public record ServerboundToggleRedstoneControlSourcePacket(
                     ServerboundToggleRedstoneControlSourcePacket::new
             );
 
+    /** Returns the registered payload discriminator for this packet. */
     @Override
     public @NotNull Type<ServerboundToggleRedstoneControlSourcePacket> type() {
         return TYPE;
     }
 
+    /** Toggles whether the selected adjacent module contributes to redstone control.
+     *
+     * @param packet control-source selection request
+     * @param context server payload context
+     */
     public static void handle(ServerboundToggleRedstoneControlSourcePacket packet, IPayloadContext context) {
         context.enqueueWork(() -> {
             ServerPlayer player = (ServerPlayer) context.player();

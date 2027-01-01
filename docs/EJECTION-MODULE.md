@@ -14,7 +14,7 @@ The current custom-data groups in `EjectionModuleItem` are `EjectionModes` for I
 
 ## Neighbor configuration
 
-The overlay configures only cardinally adjacent positions in the Machine Framework's 3-by-9 module grid. The same direction button has different settings depending on the neighbor:
+The overlay configures only cardinally adjacent positions in the machine's tier-dependent module grid: the Machine Framework uses 3-by-9, and the Advanced Framework uses 6-by-9. The same direction button has different settings depending on the neighbor:
 
 | Adjacent module | Setting | Runtime role |
 |---|---|---|
@@ -62,7 +62,10 @@ Buckets, bowls, and suspicious-stew-effect items have explicit entity-interactio
 
 When a catch slot is configured, the module snapshots nearby item entities before invoking the behavior, then considers only newly created item entities for catch insertion. Existing nearby drops are not swept up. Eligible items that do not fit in the catch slot are stored in the Ejection Module's persistent 27-slot buffer; filter-rejected items and overflow that cannot fit in that buffer remain as world entities.
 
-If the temporary dispenser produces container remainders in its other slots, the module tries to insert them into the machine's internal inventory. Any remainder that still cannot fit is dispensed using the default item-drop behavior. The original source slot is updated from the behavior's remaining stack.
+Returned buckets follow one of two paths, depending on how the dispenser behavior produces them:
+
+- If the behavior transforms the source item, such as using a water bucket to place water and return an empty bucket, that returned item goes to the configured `CATCH` slot and persistent buffer when present, applying linked filters. Without a `CATCH` route, it stays in the source inventory slot.
+- If the behavior creates a container remainder in another temporary dispenser slot, such as an empty bucket picking up water and producing a water bucket, the remainder goes to `CATCH` and its buffer when configured. Without a `CATCH` route, it is inserted into available machine inventory slots; any remainder that still cannot be stored is dispensed using the default item-drop behavior.
 
 ### `DROP`
 

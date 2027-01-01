@@ -4,11 +4,14 @@ import com.thextrunner.praeteritum_futurum.api.module.ProcessingMode;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleFlowIndicator;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleAmbientSound;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleRedstoneControl;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleObserverActionEvents;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleSoundHelper;
+import com.thextrunner.praeteritum_futurum.api.module.ModuleObserverEvents;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
+import com.thextrunner.praeteritum_futurum.module.links.ModuleFluidLinks;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -36,26 +39,35 @@ import java.util.Optional;
  * <p>
  * Renders a custom overlay showing burn time (orange bar) and cook progress (cyan bar).
  */
-public class BlastModuleItem extends ProcessingModuleItem implements IModuleAmbientSound, IModuleRedstoneControl {
+public class BlastModuleItem extends ProcessingModuleItem
+        implements IModuleAmbientSound, IModuleRedstoneControl, IModuleObserverActionEvents {
+    /** Returns the configured input, fuel, and output direction summary. */
     @Override
     public List<Component> getMachineOverviewTooltip(ItemStack stack) {
         return getConfiguredDirectionSummary(stack);
     }
 
+    /** Shows the live burn and blasting progress percentages in the machine overview. */
     @Override
     protected List<Component> getMachineOverviewStatus(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
                                                        int slotIndex) {
         return getBurnAndCookStatus(blockEntity, slotIndex);
     }
 
+    /** Direction modes supported by Blast input, fuel, and output links. */
     public enum SlotMode implements ProcessingMode {
+        /** Ignores this grid direction. */
         DISABLED("D", 0xFF555555, "This slot is ignored", Role.DISABLED),
+        /** Pulls items from the adjacent inventory for cooking. */
         INPUT("I", 0xFF3366CC, "Pull items from the adjacent inventory for processing", Role.INPUT),
+        /** Pulls fuel from the adjacent inventory. */
         FUEL("F", 0xFFCC9933, "Use items from the adjacent inventory as fuel", Role.OTHER) {
+            /** Marks fuel as traveling from the linked inventory into the module. */
             @Override public ModuleFlowIndicator.FlowDirection getFlowDirection() {
                 return ModuleFlowIndicator.FlowDirection.INTO_MODULE;
             }
         },
+        /** Sends cooked items to the adjacent inventory. */
         OUTPUT("O", 0xFFCC3333, "Send processed items to the adjacent inventory", Role.OUTPUT);
 
         private final String labelChar;
@@ -63,6 +75,7 @@ public class BlastModuleItem extends ProcessingModuleItem implements IModuleAmbi
         private final String description;
         private final Role role;
 
+        /** Creates a direction mode with its label, color, tooltip, and transfer role. */
         SlotMode(String labelChar, int color, String description, Role role) {
             this.labelChar = labelChar;
             this.color = color;
@@ -70,9 +83,13 @@ public class BlastModuleItem extends ProcessingModuleItem implements IModuleAmbi
             this.role = role;
         }
 
+        /** Returns the compact label displayed for this direction mode. */
         @Override public String getLabelChar() { return labelChar; }
+        /** Returns the color used to render this direction mode. */
         @Override public int getColor() { return color; }
+        /** Returns the user-facing explanation of this direction mode. */
         @Override public String getDescription() { return description; }
+        /** Returns the transfer role used to select compatible adjacent inventories. */
         @Override public Role getRole() { return role; }
     }
 
@@ -88,6 +105,25 @@ public class BlastModuleItem extends ProcessingModuleItem implements IModuleAmbi
         super(properties);
     }
 
+    /** Allows adjacent Inventory and Tank Modules to provide processing inputs, fuel, and outputs. */
+    @Override
+    public List<AdjacentModuleType> getAllowedAdjacentModuleTypes() {
+        return List.of(AdjacentModuleType.INVENTORY, AdjacentModuleType.TANK);
+    }
+
+    /** Limits this module to one linked Tank output for cooking experience. */
+    @Override
+    public int getMaxTankOutputs() {
+        return 1;
+    }
+
+    /** Draws the blast furnace face overlay in the module's grid slot.
+     *
+     * @param graphics GUI graphics context
+     * @param slot screen slot occupied by this module
+     * @param stack installed module stack
+     * @param blockEntity machine containing the module
+     */
     @Override
     public void renderModuleOverlay(GuiGraphics graphics, Slot slot, ItemStack stack, MachineFrameworkBlockEntity blockEntity) {
         graphics.blit(
@@ -99,6 +135,15 @@ public class BlastModuleItem extends ProcessingModuleItem implements IModuleAmbi
         );
     }
 
+    /** Renders the module's current burn and blasting progress bars.
+     *
+     * @param graphics GUI graphics context
+     * @param slotX left edge of the module slot
+     * @param slotY top edge of the module slot
+     * @param stack installed module stack
+     * @param blockEntity machine containing the module
+     * @param slotIndex module-grid slot containing the module
+     */
     @Override
     public void renderModuleStatusOverlay(GuiGraphics graphics, int slotX, int slotY, ItemStack stack,
                                           MachineFrameworkBlockEntity blockEntity, int slotIndex) {
@@ -113,21 +158,32 @@ public class BlastModuleItem extends ProcessingModuleItem implements IModuleAmbi
         }
     }
 
+    /** Returns the stable CustomData key that stores this module's direction modes. */
     @Override
     public String getModuleConfigKey() {
         return NBT_KEY;
     }
 
+    /** Requires one linked inventory for input items. */
     @Override
     public int getMaxInputs() {
         return 1;
     }
 
+    /** Requires one linked inventory for blasted output. */
     @Override
     public int getMaxOutputs() {
         return 1;
     }
 
+    /** Advances blast-furnace processing using adjacent input, fuel, and output inventories.
+     *
+     * @param level world containing the machine
+     * @param pos machine position
+     * @param blockEntity machine containing this module
+     * @param slotIndex module-grid slot containing this module
+     * @param stack installed module stack with its direction configuration
+     */
     @Override
     protected void processModule(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity, int slotIndex, ItemStack stack) {
         Map<GridDirection, ProcessingMode> modes = getSlotModes(stack, NBT_KEY);
@@ -139,7 +195,7 @@ public class BlastModuleItem extends ProcessingModuleItem implements IModuleAmbi
         int outputSlot = -1;
 
         for (GridDirection dir : GridDirection.VALUES) {
-            int adjSlot = dir.getAdjacentSlotIndex(slotIndex);
+            int adjSlot = dir.getAdjacentSlotIndex(slotIndex, blockEntity.getGridRows());
             if (adjSlot < 0) continue;
 
             ItemStack adjModule = moduleHandler.getStackInSlot(adjSlot);
@@ -184,11 +240,17 @@ public class BlastModuleItem extends ProcessingModuleItem implements IModuleAmbi
                 .getRecipeFor(RecipeType.BLASTING, recipeInput, level);
 
         boolean canBlast = !inputStack.isEmpty() && recipe.isPresent();
+        ItemStack result = canBlast
+                ? recipe.get().value().assemble(recipeInput, level.registryAccess())
+                : ItemStack.EMPTY;
+        ItemStack currentOutput = itemHandler.getStackInSlot(outputSlot);
+        boolean hasSpace = canBlast && !result.isEmpty() && (currentOutput.isEmpty()
+                || (ItemStack.isSameItemSameComponents(currentOutput, result)
+                && currentOutput.getCount() + result.getCount() <= currentOutput.getMaxStackSize()));
 
-        if (!isBurning && canBlast && !fuelStack.isEmpty()) {
+        if (!isBurning && hasSpace && !fuelStack.isEmpty()) {
             int fuelBurnTime = fuelStack.getBurnTime(RecipeType.BLASTING);
-            if (fuelBurnTime > 0) {
-                fuelStack.shrink(1);
+            if (fuelBurnTime > 0 && consumeFuel(itemHandler, fuelSlot)) {
                 burnTime = fuelBurnTime;
                 blockEntity.setModuleData(slotIndex, 0, burnTime);
                 blockEntity.setModuleData(slotIndex, 1, fuelBurnTime);
@@ -196,30 +258,23 @@ public class BlastModuleItem extends ProcessingModuleItem implements IModuleAmbi
             }
         }
 
-        if (isBurning && canBlast) {
-            ItemStack result = recipe.get().value().assemble(recipeInput, level.registryAccess());
-            ItemStack currentOutput = itemHandler.getStackInSlot(outputSlot);
-
-            boolean hasSpace = currentOutput.isEmpty() ||
-                    (ItemStack.isSameItemSameComponents(currentOutput, result) && currentOutput.getCount() + result.getCount() <= currentOutput.getMaxStackSize());
-
-            if (hasSpace) {
-                cookTime++;
-                blockEntity.setModuleData(slotIndex, 2, cookTime);
-                if (cookTime >= cookTimeTotal) {
-                    blockEntity.setModuleData(slotIndex, 2, 0);
-                    itemHandler.extractItem(inputSlot, 1, false);
-                    if (currentOutput.isEmpty()) {
-                        itemHandler.setStackInSlot(outputSlot, result.copy());
-                    } else {
-                        currentOutput.grow(result.getCount());
-                    }
-
-                    GridModuleBase.clearSavedModuleChannels(stack);
+        if (isBurning && hasSpace) {
+            cookTime++;
+            blockEntity.setModuleData(slotIndex, 2, cookTime);
+            if (cookTime >= cookTimeTotal) {
+                blockEntity.setModuleData(slotIndex, 2, 0);
+                itemHandler.extractItem(inputSlot, 1, false);
+                if (currentOutput.isEmpty()) {
+                    itemHandler.setStackInSlot(outputSlot, result.copy());
+                } else {
+                    currentOutput.grow(result.getCount());
                 }
-            } else if (cookTime > 0) {
-                cookTime = Math.max(0, cookTime - 2);
-                blockEntity.setModuleData(slotIndex, 2, cookTime);
+
+                ModuleFluidLinks.routeCookingExperience(level, pos, blockEntity, slotIndex, modes,
+                        recipe.get().value().getExperience());
+
+                GridModuleBase.clearSavedModuleChannels(stack);
+                ModuleObserverEvents.recordSuccessfulEvent(blockEntity, slotIndex);
             }
         } else if (cookTime > 0) {
             cookTime = Math.max(0, cookTime - 2);
@@ -227,6 +282,14 @@ public class BlastModuleItem extends ProcessingModuleItem implements IModuleAmbi
         }
     }
 
+    /** Plays a blast furnace crackle occasionally while the module has remaining burn time.
+     *
+     * @param level world containing the machine
+     * @param pos machine position
+     * @param blockEntity machine containing this module
+     * @param slotIndex module-grid slot containing this module
+     * @param stack installed module stack
+     */
     @Override
     public void tickAmbientSound(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity,
                                  int slotIndex, ItemStack stack) {
@@ -235,11 +298,20 @@ public class BlastModuleItem extends ProcessingModuleItem implements IModuleAmbi
         }
     }
 
+    /** Lists the disabled, input, fuel, and output link modes supported by this module.
+     *
+     * @return supported direction modes
+     */
     @Override
     public SlotMode[] getSupportedModes() {
         return new SlotMode[]{SlotMode.DISABLED, SlotMode.INPUT, SlotMode.FUEL, SlotMode.OUTPUT};
     }
 
+    /** Restricts fuel routing to one adjacent inventory while preserving base limits for other roles.
+     *
+     * @param mode direction mode whose maximum link count is requested
+     * @return maximum supported links for the mode
+     */
     @Override
     protected int getMaxForMode(ProcessingMode mode) {
         if (mode == SlotMode.FUEL) return 1;

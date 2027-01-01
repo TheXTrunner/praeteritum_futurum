@@ -31,14 +31,20 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import java.util.EnumMap;
 import java.util.Map;
 
+/** GameTests for Block Manipulator multi-block, inventory, and edge-of-world behavior. */
 @PrefixGameTestTemplate(false)
 public final class BlockManipulatorEdgeCaseGameTests {
     private static final String TEST_TEMPLATE = "ruined_outpost";
     private static final String TEST_NAMESPACE = "praeteritum_futurum";
 
+    /** Creates the stateless GameTest suite instance. */
     private BlockManipulatorEdgeCaseGameTests() {
     }
 
+    /** Verifies two manipulators can safely share an I/O route and scaffolding inventory.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 20)
     public static void twoManipulatorsShareOneIoAndInventoryWithoutDuplicatingScaffolding(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper, new BlockPos(1, 1, 1));
@@ -87,6 +93,10 @@ public final class BlockManipulatorEdgeCaseGameTests {
         helper.succeed();
     }
 
+    /** Verifies placement and breaking can target a block across a chunk boundary.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 20)
     public static void placementAndBreakingWorkAcrossAChunkBoundary(GameTestHelper helper) {
         Level level = helper.getLevel();
@@ -131,6 +141,10 @@ public final class BlockManipulatorEdgeCaseGameTests {
         helper.succeed();
     }
 
+    /** Verifies a double block that exceeds build height leaves no partial placement.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 20)
     public static void doubleBlockPlacementAtBuildHeightLeavesNoPartialBlock(GameTestHelper helper) {
         Level level = helper.getLevel();
@@ -158,6 +172,10 @@ public final class BlockManipulatorEdgeCaseGameTests {
         helper.succeed();
     }
 
+    /** Verifies a failed upper-door-half write rolls back the lower half and preserves the item.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 20)
     public static void doorPlacementRollsBackWhenSecondHalfWriteFails(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper, new BlockPos(1, 1, 1));
@@ -188,6 +206,10 @@ public final class BlockManipulatorEdgeCaseGameTests {
         helper.succeed();
     }
 
+    /** Verifies a failed bed-half write rolls back the other half and preserves the bed item.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 20)
     public static void bedPlacementRollsBackWhenSecondHalfWriteFails(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper, new BlockPos(1, 1, 1));
@@ -217,6 +239,10 @@ public final class BlockManipulatorEdgeCaseGameTests {
         helper.succeed();
     }
 
+    /** Verifies sand placed without support keeps its normal falling behavior.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 40)
     public static void genericSandPlacementKeepsVanillaFallingBehavior(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper, new BlockPos(1, 2, 1));
@@ -248,6 +274,10 @@ public final class BlockManipulatorEdgeCaseGameTests {
         });
     }
 
+    /** Verifies partial inventory capacity stores kelp loot and drops only the overflow.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 20)
     public static void breakingKelpConservesLootWhenInventoryHasPartialCapacity(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper, new BlockPos(1, 1, 1));
@@ -288,6 +318,10 @@ public final class BlockManipulatorEdgeCaseGameTests {
         helper.succeed();
     }
 
+    /** Verifies one OPEN I/O face supports placement followed by breaking the same target.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 20)
     public static void openIoFacePlacesThenBreaksTheSameTarget(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper, new BlockPos(1, 1, 1));
@@ -335,6 +369,10 @@ public final class BlockManipulatorEdgeCaseGameTests {
         helper.succeed();
     }
 
+    /** Verifies a chiseled bookshelf and its contents preserve mixed loot with partial capacity.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 20)
     public static void breakingChiseledBookshelfConservesMixedLootWithPartialCapacity(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper, new BlockPos(1, 1, 1));
@@ -380,6 +418,10 @@ public final class BlockManipulatorEdgeCaseGameTests {
         helper.succeed();
     }
 
+    /** Verifies breaking an upper door half removes its pair without generating extra loot.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 20)
     public static void breakingUpperDoorHalfUsesItsVanillaLootAndRemovesPair(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper, new BlockPos(4, 2, 4));
@@ -415,6 +457,10 @@ public final class BlockManipulatorEdgeCaseGameTests {
         helper.succeed();
     }
 
+    /** Verifies breaking either bed half removes the pair and uses the expected stored loot.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 20)
     public static void breakingEitherBedHalfUsesItsVanillaLootAndRemovesPair(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper, new BlockPos(4, 1, 4));
@@ -477,6 +523,10 @@ public final class BlockManipulatorEdgeCaseGameTests {
         helper.succeed();
     }
 
+    /** Verifies wall torches face and remain supported for each horizontal output direction.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 20)
     public static void wallTorchesUseSupportedOrientationForEachHorizontalOutput(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper, new BlockPos(4, 2, 4));
@@ -515,6 +565,10 @@ public final class BlockManipulatorEdgeCaseGameTests {
         });
     }
 
+    /** Verifies waterlogged stairs keep their orientation and support on each horizontal output.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 20)
     public static void waterloggedStairsKeepFacingAndSupportForEachHorizontalOutput(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper, new BlockPos(4, 2, 4));
@@ -554,6 +608,12 @@ public final class BlockManipulatorEdgeCaseGameTests {
         });
     }
 
+    /** Creates a north-facing Machine Framework at a relative GameTest position.
+     *
+     * @param helper active GameTest helper
+     * @param relativePos machine position relative to the template
+     * @return created machine, or {@code null} if its block entity was unavailable
+     */
     private static MachineFrameworkBlockEntity createMachine(GameTestHelper helper, BlockPos relativePos) {
         helper.setBlock(relativePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState()
                 .setValue(MachineFrameworkBlock.FACING, Direction.NORTH));
@@ -564,11 +624,20 @@ public final class BlockManipulatorEdgeCaseGameTests {
         return null;
     }
 
+    /** Checks whether a state is either a kelp base or one of its plant segments.
+     *
+     * @param state block state to inspect
+     * @return whether the state belongs to a kelp column
+     */
     private static boolean isKelpColumnBlock(BlockState state) {
         return state.getBlock() instanceof net.minecraft.world.level.block.KelpBlock
                 || state.getBlock() instanceof net.minecraft.world.level.block.KelpPlantBlock;
     }
 
+    /** Creates an I/O Module configured with only its front face set to OUTPUT.
+     *
+     * @return configured I/O Module stack
+     */
     private static ItemStack createOutputIoModule() {
         ItemStack ioStack = new ItemStack(ModItems.IO_MODULE.get());
         for (RelativeSide side : RelativeSide.values()) {
@@ -578,6 +647,11 @@ public final class BlockManipulatorEdgeCaseGameTests {
         return ioStack;
     }
 
+    /** Creates an I/O Module with the requested front-face mode and all other faces disabled.
+     *
+     * @param frontFaceMode mode for the I/O Module's front face
+     * @return configured I/O Module stack
+     */
     private static ItemStack createIoModule(IoModuleItem.FaceMode frontFaceMode) {
         ItemStack ioStack = new ItemStack(ModItems.IO_MODULE.get());
         for (RelativeSide side : RelativeSide.values()) {
@@ -587,6 +661,12 @@ public final class BlockManipulatorEdgeCaseGameTests {
         return ioStack;
     }
 
+    /** Builds a mode map with two enabled PLACE directions and every other direction disabled.
+     *
+     * @param ioDirection configured I/O route direction
+     * @param inventoryDirection configured inventory route direction
+     * @return complete mode map for the module
+     */
     private static Map<Direction, BlockManipulatorModuleItem.ManipulatorMode> moduleModes(
             Direction ioDirection, Direction inventoryDirection) {
         EnumMap<Direction, BlockManipulatorModuleItem.ManipulatorMode> modes =
@@ -599,6 +679,14 @@ public final class BlockManipulatorEdgeCaseGameTests {
         return modes;
     }
 
+    /** Runs one placement pass for a configured test manipulator.
+     *
+     * @param level level containing the machine
+     * @param machine machine whose manipulator is processed
+     * @param moduleSlot grid slot containing the manipulator
+     * @param ioDirection configured I/O route direction
+     * @param inventoryDirection configured inventory route direction
+     */
     private static void processManipulator(Level level, MachineFrameworkBlockEntity machine,
                                             int moduleSlot, Direction ioDirection,
                                             Direction inventoryDirection) {

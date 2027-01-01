@@ -21,6 +21,7 @@ import java.util.*;
 
 /** Recognizes bounded tree candidates and harvests their ordinary drops into a persistent item buffer. */
 public final class ForesterHarvestEngine {
+    /** Number of item slots available for staged tree drops. */
     public static final int OUTPUT_BUFFER_SIZE = 27;
     private static final int MAX_FEEDBACK_PARTICLE_BLOCKS = 64;
 
@@ -29,12 +30,18 @@ public final class ForesterHarvestEngine {
                 "praeteritum_futurum", "vanilla_tree"), new VanillaTreeDefinition());
     }
 
+    /** Prevents instances of this static tree-harvesting engine. */
     private ForesterHarvestEngine() {
     }
 
     /**
      * Harvests a recognized tree candidate using ordinary block loot. The world is left unchanged if the
      * candidate does not match a registered definition, the output buffer is occupied, or it cannot fit every drop.
+     *
+     * @param level server level containing the candidate tree
+     * @param root log block that anchors the candidate scan
+     * @param outputBuffer empty queue that receives every drop after a successful removal
+     * @return whether a recognized candidate was fully harvested and its drops were stored
      */
     public static boolean harvestTree(ServerLevel level, BlockPos root, ItemStackHandler outputBuffer) {
         if (!isBufferEmpty(outputBuffer)) return false;
@@ -97,6 +104,13 @@ public final class ForesterHarvestEngine {
         return false;
     }
 
+    /** Plays bounded block particles and the root block's break sound after a successful harvest.
+     *
+     * @param level server level where the tree was harvested
+     * @param root position used for the break sound
+     * @param rootState original root state supplying the sound profile
+     * @param treeBlocks removed tree parts supplying particle states and positions
+     */
     private static void playHarvestFeedback(ServerLevel level, BlockPos root, BlockState rootState,
                                              Map<BlockPos, BlockState> treeBlocks) {
         int particleStride = Math.max(1,
@@ -116,6 +130,13 @@ public final class ForesterHarvestEngine {
                 soundType.getVolume(), soundType.getPitch());
     }
 
+    /** Finds the bounded connected logs, leaves, and additional parts for a tree candidate.
+     *
+     * @param level server level being scanned
+     * @param root candidate log anchoring the scan
+     * @param definition tree shape and scan limits to apply
+     * @return collected tree parts, or {@code null} if a required chunk is unavailable or a scan limit is exceeded
+     */
     private static TreeBlocks findTreeBlocks(ServerLevel level, BlockPos root,
                                              ForesterTreeDefinition definition) {
         Map<BlockPos, BlockState> logs = new LinkedHashMap<>();
@@ -177,6 +198,15 @@ public final class ForesterHarvestEngine {
         return new TreeBlocks(logs, leaves, additionalParts);
     }
 
+    /** Collects definition-specific connected parts surrounding the discovered logs and leaves.
+     *
+     * @param level server level being scanned
+     * @param target candidate root used as the bounds origin
+     * @param definition tree shape and scan limits to apply
+     * @param logs discovered log states
+     * @param leaves discovered leaf states
+     * @return collected additional parts, or {@code null} if scanning cannot safely finish within bounds
+     */
     private static Map<BlockPos, BlockState> findAdditionalTreeParts(ServerLevel level, BlockPos target,
                                                                       ForesterTreeDefinition definition,
                                                                       Map<BlockPos, BlockState> logs,
@@ -222,6 +252,14 @@ public final class ForesterHarvestEngine {
         return additionalParts;
     }
 
+    /** Checks registered additional parts and supported moss carpets around Mangrove Roots.
+     *
+     * @param level server level used to inspect the support block
+     * @param pos position of the candidate part
+     * @param state candidate block state
+     * @param definition tree definition that may recognize the state
+     * @return whether the state is an additional part of the tree
+     */
     private static boolean isAdditionalTreePart(ServerLevel level, BlockPos pos, BlockState state,
                                                 ForesterTreeDefinition definition) {
         if (definition.isAdditionalTreePart(state)) return true;
@@ -231,6 +269,18 @@ public final class ForesterHarvestEngine {
         return supportState.is(Blocks.MANGROVE_ROOTS) || supportState.is(Blocks.MUDDY_MANGROVE_ROOTS);
     }
 
+    /** Adds leaves in the 26 adjacent positions to the traversal set and queue.
+     *
+     * @param level server level being scanned
+     * @param current log or leaf whose neighbors are inspected
+     * @param target candidate root used as the bounds origin
+     * @param definition tree shape and scan limits to apply
+     * @param logs discovered log states, excluded from leaf positions
+     * @param leaves discovered leaf states
+     * @param leafPositions positions already accepted as leaves
+     * @param leafQueue queue used to continue the connected-leaf scan
+     * @return whether all candidate positions could be checked without exceeding scan bounds
+     */
     private static boolean addAdjacentLeaves(ServerLevel level, BlockPos current, BlockPos target,
                                              ForesterTreeDefinition definition, Map<BlockPos, BlockState> logs,
                                              Map<BlockPos, BlockState> leaves, Set<BlockPos> leafPositions,
@@ -247,6 +297,18 @@ public final class ForesterHarvestEngine {
         return true;
     }
 
+    /** Searches the definition's leaf radius around one log and queues any discovered leaves.
+     *
+     * @param level server level being scanned
+     * @param log log position around which the radius is searched
+     * @param target candidate root used as the bounds origin
+     * @param definition tree shape and scan limits to apply
+     * @param logs discovered log states, excluded from leaf positions
+     * @param leaves discovered leaf states
+     * @param leafPositions positions already accepted as leaves
+     * @param leafQueue queue used to continue the connected-leaf scan
+     * @return whether the radius could be checked without exceeding scan bounds
+     */
     private static boolean addNearbyLeaves(ServerLevel level, BlockPos log, BlockPos target,
                                            ForesterTreeDefinition definition, Map<BlockPos, BlockState> logs,
                                            Map<BlockPos, BlockState> leaves, Set<BlockPos> leafPositions,
@@ -264,6 +326,18 @@ public final class ForesterHarvestEngine {
         return true;
     }
 
+    /** Adds a valid unvisited leaf to the result maps and traversal queue.
+     *
+     * @param level server level being scanned
+     * @param pos candidate leaf position
+     * @param target candidate root used as the bounds origin
+     * @param definition tree shape and scan limits to apply
+     * @param logs discovered log states, excluded from leaf positions
+     * @param leaves discovered leaf states
+     * @param leafPositions positions already accepted as leaves
+     * @param leafQueue queue used to continue the connected-leaf scan
+     * @return {@code false} when a leaf lies outside safe bounds, its chunk is unavailable, or the total limit is reached
+     */
     private static boolean addLeaf(ServerLevel level, BlockPos pos, BlockPos target,
                                    ForesterTreeDefinition definition, Map<BlockPos, BlockState> logs,
                                    Map<BlockPos, BlockState> leaves, Set<BlockPos> leafPositions,
@@ -285,28 +359,52 @@ public final class ForesterHarvestEngine {
         return true;
     }
 
+    /** Checks horizontal radius and vertical distance relative to the candidate root.
+     *
+     * @param pos position being checked
+     * @param target candidate root used as the bounds origin
+     * @param definition tree definition supplying the maximum scan distances
+     * @return whether the position is within all configured bounds
+     */
     private static boolean isWithinBounds(BlockPos pos, BlockPos target, ForesterTreeDefinition definition) {
         return Math.abs(pos.getX() - target.getX()) <= definition.maximumHorizontalRadius()
                 && Math.abs(pos.getZ() - target.getZ()) <= definition.maximumHorizontalRadius()
                 && Math.abs(pos.getY() - target.getY()) <= definition.maximumVerticalDistance();
     }
 
+    /** Captured states grouped by their role in one candidate tree. */
     private record TreeBlocks(Map<BlockPos, BlockState> logs, Map<BlockPos, BlockState> leaves,
                               Map<BlockPos, BlockState> additionalParts) {
     }
 
+    /** Recognizes vanilla trees with rooted trunks and a modest connected canopy. */
     private static final class VanillaTreeDefinition implements ForesterTreeDefinition {
+        /** Checks the vanilla log block tag.
+         *
+         * @param state block state being classified
+         * @return whether the state is tagged as a log
+         */
         @Override
         public boolean isLog(BlockState state) {
             return state.is(BlockTags.LOGS);
         }
 
+        /** Accepts non-persistent vanilla leaves as natural canopy leaves.
+         *
+         * @param state block state being classified
+         * @return whether the state is a non-persistent leaf block
+         */
         @Override
         public boolean isLeaf(BlockState state) {
             return state.is(BlockTags.LEAVES) && state.hasProperty(LeavesBlock.PERSISTENT)
                     && !state.getValue(LeavesBlock.PERSISTENT);
         }
 
+        /** Recognizes Mangrove Roots and hanging Mangrove Propagules as additional tree parts.
+         *
+         * @param state block state being classified
+         * @return whether the state is a Mangrove root or hanging propagule
+         */
         @Override
         public boolean isAdditionalTreePart(BlockState state) {
             return state.is(Blocks.MANGROVE_ROOTS) || state.is(Blocks.MUDDY_MANGROVE_ROOTS)
@@ -314,6 +412,15 @@ public final class ForesterHarvestEngine {
                     && state.getValue(MangrovePropaguleBlock.HANGING);
         }
 
+        /** Requires a supported lowest log, at least two blocks of vertical separation to the
+         * highest log, and at least three canopy leaves across three horizontal columns.
+         *
+         * @param level server level used to inspect the trunk's support
+         * @param inputLog candidate log supplied by the Forester
+         * @param logs discovered log positions
+         * @param leaves discovered leaf positions
+         * @return whether the candidate has the required rooted trunk and canopy
+         */
         @Override
         public boolean matchesTree(ServerLevel level, BlockPos inputLog,
                                    Set<BlockPos> logs, Set<BlockPos> leaves) {
@@ -352,6 +459,11 @@ public final class ForesterHarvestEngine {
         }
     }
 
+    /** Checks whether every slot in the output buffer is empty.
+     *
+     * @param buffer queue whose slots are inspected
+     * @return whether no stack is present
+     */
     private static boolean isBufferEmpty(ItemStackHandler buffer) {
         for (int slot = 0; slot < buffer.getSlots(); slot++) {
             if (!buffer.getStackInSlot(slot).isEmpty()) return false;

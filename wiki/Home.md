@@ -8,6 +8,8 @@ Praeteritum Futurum is a NeoForge mod for Minecraft that lets you build modular 
 - [[Exploration]] - Discover Ruined Outposts and salvage materials
 - [[First-Machine]] - Build your first machine step by step
 - [[Modules]] - Browse all available modules
+- [[Tank]] - Store and transfer fluids
+- [[Catcher]] - Collect dropped items and XP orbs
 - [[Ejection]] - Configure dispenser-style item use, drops, and returned items
 - [[Apiary]] - Set up the Apiary and automate honey harvesting
 - [[Forester]] - Set up the Forester and plan mangrove tree farms

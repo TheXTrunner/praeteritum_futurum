@@ -26,7 +26,11 @@ import java.util.Map;
  * Third-party mods adding custom potions should create their own module via the API
  * rather than expecting these hardcoded recipes to support mod-added content.
  */
-public class BrewingRecipeItem {
+public final class BrewingRecipeItem {
+
+    /** Prevents instances of this static recipe lookup utility. */
+    private BrewingRecipeItem() {
+    }
 
     private static final Map<BrewingKey, Holder<Potion>> RECIPES = new HashMap<>();
 
@@ -96,34 +100,49 @@ public class BrewingRecipeItem {
         put(Potions.SLOW_FALLING, Items.FERMENTED_SPIDER_EYE, Potions.THICK);
     }
 
+    /** Adds the potion transformation keyed by its input potion and ingredient item.
+     *
+     * @param input potion before brewing
+     * @param ingredient item used to perform the transformation
+     * @param output potion produced by the transformation
+     */
     private static void put(Holder<Potion> input, Item ingredient, Holder<Potion> output) {
         RECIPES.put(new BrewingKey(input, ingredient), output);
     }
 
-    /**
-     * Check if a brewing recipe exists for the given input potion and ingredient.
+    /** Checks whether a brewing recipe exists for the input potion and ingredient.
+     *
+     * @param inputPotion potion before brewing
+     * @param ingredient ingredient stack to apply
+     * @return whether the pair has a registered recipe
      */
     public static boolean hasRecipe(Holder<Potion> inputPotion, ItemStack ingredient) {
         return RECIPES.containsKey(new BrewingKey(inputPotion, ingredient.getItem()));
     }
 
-    /**
-     * Get the output potion for the given input potion and ingredient.
-     * Returns null if no recipe is found.
+    /** Gets the output potion for the input and ingredient, or {@code null} when no recipe exists.
+     *
+     * @param inputPotion potion before brewing
+     * @param ingredient ingredient stack to apply
+     * @return resulting potion, or {@code null} when no recipe matches
      */
     public static Holder<Potion> getOutput(Holder<Potion> inputPotion, ItemStack ingredient) {
         return RECIPES.get(new BrewingKey(inputPotion, ingredient.getItem()));
     }
 
-    /**
-     * Check if the ingredient converts a regular potion to a splash potion.
+    /** Checks whether an ingredient converts a regular potion to a splash potion.
+     *
+     * @param ingredient ingredient stack to inspect
+     * @return whether it is gunpowder
      */
     public static boolean isSplashConversion(ItemStack ingredient) {
         return ingredient.is(Items.GUNPOWDER);
     }
 
-    /**
-     * Check if the ingredient converts a splash potion to a lingering potion.
+    /** Checks whether an ingredient converts a splash potion to a lingering potion.
+     *
+     * @param ingredient ingredient stack to inspect
+     * @return whether it is Dragon's Breath
      */
     public static boolean isLingeringConversion(ItemStack ingredient) {
         return ingredient.is(Items.DRAGON_BREATH);
@@ -137,12 +156,22 @@ public class BrewingRecipeItem {
         private final Item ingredient;
         private final int hashCode;
 
+        /** Creates a key for a potion value and ingredient item pair.
+         *
+         * @param potion input potion holder
+         * @param ingredient ingredient item
+         */
         BrewingKey(Holder<Potion> potion, Item ingredient) {
             this.potion = potion;
             this.ingredient = ingredient;
             this.hashCode = System.identityHashCode(potion.value()) ^ ingredient.hashCode();
         }
 
+        /** Compares keys by potion value identity and ingredient item identity.
+         *
+         * @param obj object to compare with this key
+         * @return whether the object represents the same potion and ingredient pair
+         */
         @Override
         public boolean equals(Object obj) {
             if (this == obj) return true;
@@ -150,6 +179,10 @@ public class BrewingRecipeItem {
             return this.potion.value() == other.potion.value() && this.ingredient == other.ingredient;
         }
 
+        /** Returns the hash computed from the potion value and ingredient item.
+         *
+         * @return hash code consistent with {@link #equals(Object)}
+         */
         @Override
         public int hashCode() {
             return hashCode;

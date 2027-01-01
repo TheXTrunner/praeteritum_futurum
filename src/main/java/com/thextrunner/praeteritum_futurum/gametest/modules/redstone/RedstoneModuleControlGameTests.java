@@ -27,11 +27,20 @@ import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+/** GameTests for module redstone-control policies, indicators, pulse tracking, and overlay bounds. */
 @PrefixGameTestTemplate(false)
 public class RedstoneModuleControlGameTests {
     private static final String TEST_TEMPLATE = "ruined_outpost";
     private static final String TEST_NAMESPACE = "praeteritum_futurum";
 
+    /** Creates the Redstone Module control GameTest suite. */
+    public RedstoneModuleControlGameTests() {
+    }
+
+    /** Checks Redstone Module tags and signal indicators agree with the configured control mode.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void redstoneControlTagAndSignalIndicatorMatchModuleMode(GameTestHelper helper) {
         Item[] modules = {
@@ -84,6 +93,10 @@ public class RedstoneModuleControlGameTests {
         helper.succeed();
     }
 
+    /** Checks optional third-party redstone control defaults and custom implementations are respected.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void addonRedstoneCapabilityProvidesDefaultsAndOverrides(GameTestHelper helper) {
         IModuleRedstoneControl defaults = new IModuleRedstoneControl() {};
@@ -97,11 +110,19 @@ public class RedstoneModuleControlGameTests {
         }
 
         IModuleRedstoneControl custom = new IModuleRedstoneControl() {
+            /** Supplies a custom set of control modes for the test add-on implementation.
+             *
+             * @return the test's IGNORE and PULSE modes
+             */
             @Override
             public RedstoneControlMode[] getRedstoneControlModes() {
                 return new RedstoneControlMode[]{RedstoneControlMode.IGNORE, RedstoneControlMode.PULSE};
             }
 
+            /** Disables world-source selection for the test add-on implementation.
+             *
+             * @return {@code false}
+             */
             @Override
             public boolean canSelectRedstoneControlSources() {
                 return false;
@@ -117,6 +138,10 @@ public class RedstoneModuleControlGameTests {
         helper.succeed();
     }
 
+    /** Checks module control reads the adjacent I/O boundary facing and supports IGNORE, HIGH, and LOW policies.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void moduleRedstoneControlUsesAdjacentFacingBordersAndThreePolicies(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
@@ -176,6 +201,10 @@ public class RedstoneModuleControlGameTests {
         helper.succeed();
     }
 
+    /** Checks the processing-module signal indicator reflects whether its control policy permits running.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void processingModuleRedstoneIndicatorReflectsRunPermission(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
@@ -220,6 +249,10 @@ public class RedstoneModuleControlGameTests {
         helper.succeed();
     }
 
+    /** Checks processing control reads world signals only through enabled adjacent I/O faces.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void processingModuleRedstoneControlReadsEnabledIoWorldInputs(GameTestHelper helper) {
         // Keep the lever's support block away from the framework's adjacent rerun command block.
@@ -278,6 +311,10 @@ public class RedstoneModuleControlGameTests {
         helper.succeed();
     }
 
+    /** Checks control-mode cycling and the run permission of each processing policy.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void processingModuleRedstoneControlCyclesAndChecksPolicies(GameTestHelper helper) {
         Item[] processingModules = {
@@ -383,6 +420,10 @@ public class RedstoneModuleControlGameTests {
         helper.succeed();
     }
 
+    /** Checks Jukebox PULSE mode starts one disc per rising edge and does not replay while signal stays high.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void jukeboxPulseModePlaysOneDiscPerRisingEdge(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
@@ -485,6 +526,10 @@ public class RedstoneModuleControlGameTests {
         helper.succeed();
     }
 
+    /** Checks overlay hit testing includes top/left edges and excludes bottom/right edges.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void moduleOverlayHitTestsUseHalfOpenBounds(GameTestHelper helper) {
         BaseModuleItem processing = (BaseModuleItem) ModItems.SMELTING_MODULE.get();
@@ -547,6 +592,10 @@ public class RedstoneModuleControlGameTests {
         helper.succeed();
     }
 
+    /** Checks a processing module pauses while its I/O-linked redstone policy denies running and resumes when allowed.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void processingModulePausesAndResumesWithIoRedstoneControl(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
@@ -637,6 +686,10 @@ public class RedstoneModuleControlGameTests {
         });
     }
 
+    /** Creates an I/O Module with all faces disabled before a test configures its active side.
+     *
+     * @return configured module stack
+     */
     private static ItemStack createConfiguredIoModule() {
         ItemStack moduleStack = new ItemStack(ModItems.IO_MODULE.get());
         for (RelativeSide side : RelativeSide.values()) {

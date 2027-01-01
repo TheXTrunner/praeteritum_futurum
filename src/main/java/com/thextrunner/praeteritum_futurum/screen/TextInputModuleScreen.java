@@ -25,11 +25,18 @@ public class TextInputModuleScreen extends BaseModuleConfigScreen<TextInputModul
     private Button saveButton;
     private final String existingText;
 
+    /** Creates the generic text editor for the module selected by the menu.
+     *
+     * @param menu text-input module menu
+     * @param playerInventory inventory displayed by the screen
+     * @param title screen title
+     */
     public TextInputModuleScreen(TextInputModuleMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title, menu.getBlockPos());
         this.existingText = menu.getTextInputModule().getExistingText(menu.getModuleStack());
     }
 
+    /** Creates the text field and its Save and Clear controls for the selected module. */
     @Override
     protected void init() {
         super.init();
@@ -73,16 +80,22 @@ public class TextInputModuleScreen extends BaseModuleConfigScreen<TextInputModul
         updateSaveButtonState();
     }
 
+    /** Updates Save-button availability after the edit box value changes.
+     *
+     * @param newText latest edit-box contents
+     */
     private void onTextChanged(String newText) {
         updateSaveButtonState();
     }
 
+    /** Enables Save when the text changed or when a previously nonempty value is cleared. */
     private void updateSaveButtonState() {
         boolean changed = !textField.getValue().equals(existingText);
         boolean clearing = !existingText.isEmpty() && textField.getValue().isEmpty();
         saveButton.active = changed || clearing;
     }
 
+    /** Sends the trimmed text value to the server and closes the screen. */
     private void saveText() {
         String text = textField.getValue().trim();
         PacketDistributor.sendToServer(
@@ -93,6 +106,7 @@ public class TextInputModuleScreen extends BaseModuleConfigScreen<TextInputModul
         }
     }
 
+    /** Sends an empty value to clear existing module text and closes the screen. */
     private void clearText() {
         if (!existingText.isEmpty()) {
             PacketDistributor.sendToServer(
@@ -104,6 +118,7 @@ public class TextInputModuleScreen extends BaseModuleConfigScreen<TextInputModul
         }
     }
 
+    /** Renders the module-provided label above the text editor. */
     @Override
     public void render(@NotNull GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
         super.render(guiGraphics, mouseX, mouseY, partialTick);
@@ -115,6 +130,7 @@ public class TextInputModuleScreen extends BaseModuleConfigScreen<TextInputModul
     }
 
 
+    /** Saves the current value when Enter is typed; otherwise delegates character input to the screen. */
     @Override
     public boolean charTyped(char chr, int modifiers) {
         // Allow Enter key to save
@@ -127,6 +143,10 @@ public class TextInputModuleScreen extends BaseModuleConfigScreen<TextInputModul
         return super.charTyped(chr, modifiers);
     }
 
+    /** Keeps the game running while this text editor is open.
+     *
+     * @return {@code false}, because this screen does not pause the game
+     */
     @Override
     public boolean isPauseScreen() {
         return false;

@@ -20,12 +20,21 @@ import net.minecraft.world.level.GameType;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.items.ItemStackHandler;
 
+/** GameTests for Crafter ingredient handling, recipe completion, and panel integration. */
 @PrefixGameTestTemplate(false)
 public class CrafterModuleGameTests {
     private static final String TEST_TEMPLATE = "ruined_outpost";
     private static final String TEST_NAMESPACE = "praeteritum_futurum";
     private static final int CRAFTER_SLOT = 13;
 
+    /** Creates the Crafter Module GameTest suite. */
+    public CrafterModuleGameTests() {
+    }
+
+    /** Checks repeated ingredients are distributed across matching cells and crafted.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void crafterHandlesRepeatedIngredientsAndCrafts(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -59,6 +68,10 @@ public class CrafterModuleGameTests {
         helper.succeed();
     }
 
+    /** Checks items that match no configured cell remain in their source inventory.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void crafterLeavesNonMatchingInputsInSourceInventory(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -82,6 +95,10 @@ public class CrafterModuleGameTests {
         helper.succeed();
     }
 
+    /** Checks blocked result storage prevents ingredient consumption.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void crafterDoesNotConsumeWhenResultBufferIsBlocked(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -110,6 +127,10 @@ public class CrafterModuleGameTests {
         helper.succeed();
     }
 
+    /** Checks cake recipe buckets are returned to their original ingredient cells.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void crafterReturnsCakeRecipeRemaindersToGrid(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -162,6 +183,78 @@ public class CrafterModuleGameTests {
         helper.succeed();
     }
 
+    /** Checks a honey bottle recipe returns its glass bottle remainder to the grid.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void crafterReturnsHoneyBottleRemainderToGrid(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = createMachine(helper);
+        if (machine == null) return;
+
+        CrafterModuleItem crafter = ModItems.CRAFTER_MODULE.get();
+        ItemStack moduleStack = createCrafter(machine, crafter);
+        setFilter(moduleStack, helper, 0, Items.HONEY_BOTTLE);
+        crafter.getOrCreateInventoryHandler(machine, CRAFTER_SLOT, moduleStack, helper.getLevel().registryAccess())
+                .setStackInSlot(0, new ItemStack(Items.HONEY_BOTTLE));
+
+        ItemStack preview = CrafterModuleItem.getRecipePreview(moduleStack, helper.getLevel());
+        if (!preview.is(Items.SUGAR) || preview.getCount() != 3) {
+            helper.fail("The vanilla honey-bottle recipe should preview three sugar");
+            return;
+        }
+
+        crafter.tickModuleInput(helper.getLevel(), machine.getBlockPos(), machine, CRAFTER_SLOT, moduleStack);
+        crafter.tickModule(helper.getLevel(), machine.getBlockPos(), machine, CRAFTER_SLOT,
+                machine.getModuleHandler().getStackInSlot(CRAFTER_SLOT));
+
+        ItemStackHandler inventory = CrafterModuleItem.loadInventory(
+                machine.getModuleHandler().getStackInSlot(CRAFTER_SLOT), helper.getLevel().registryAccess());
+        ItemStack result = inventory.getStackInSlot(CrafterModuleItem.RESULT_SLOT);
+        ItemStack bottle = inventory.getStackInSlot(0);
+        if (!result.is(Items.SUGAR) || result.getCount() != 3
+                || !bottle.is(Items.GLASS_BOTTLE) || bottle.getCount() != 1) {
+            helper.fail("Crafting honey bottles should retain three sugar and return the glass bottle to its grid cell; result="
+                    + result + ", remainder=" + bottle);
+            return;
+        }
+        helper.succeed();
+    }
+
+    /** Checks a blocked glass-bottle remainder leaves the recipe ingredients untouched.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void crafterDoesNotConsumeHoneyBottlesWhenRemainderCannotBeStored(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = createMachine(helper);
+        if (machine == null) return;
+
+        CrafterModuleItem crafter = ModItems.CRAFTER_MODULE.get();
+        ItemStack moduleStack = createCrafter(machine, crafter);
+        setFilter(moduleStack, helper, 0, Items.HONEY_BOTTLE);
+        crafter.getOrCreateInventoryHandler(machine, CRAFTER_SLOT, moduleStack, helper.getLevel().registryAccess())
+                .setStackInSlot(0, new ItemStack(Items.HONEY_BOTTLE, 2));
+
+        crafter.tickModuleInput(helper.getLevel(), machine.getBlockPos(), machine, CRAFTER_SLOT, moduleStack);
+        crafter.tickModule(helper.getLevel(), machine.getBlockPos(), machine, CRAFTER_SLOT,
+                machine.getModuleHandler().getStackInSlot(CRAFTER_SLOT));
+
+        ItemStackHandler inventory = CrafterModuleItem.loadInventory(
+                machine.getModuleHandler().getStackInSlot(CRAFTER_SLOT), helper.getLevel().registryAccess());
+        ItemStack ingredient = inventory.getStackInSlot(0);
+        if (!ingredient.is(Items.HONEY_BOTTLE) || ingredient.getCount() != 2
+                || !inventory.getStackInSlot(CrafterModuleItem.RESULT_SLOT).isEmpty()) {
+            helper.fail("A glass-bottle remainder blocked by the remaining honey bottle must leave ingredients and result unchanged");
+            return;
+        }
+        helper.succeed();
+    }
+
+    /** Checks pulse control crafts on rising edges only and respects ignored redstone sources.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void crafterPulseModeCraftsOnlyOnRisingEdges(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -227,6 +320,10 @@ public class CrafterModuleGameTests {
         helper.succeed();
     }
 
+    /** Checks input collection continues while redstone pauses crafting.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void crafterCollectsIngredientsWhileRedstonePaused(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -255,6 +352,10 @@ public class CrafterModuleGameTests {
         helper.succeed();
     }
 
+    /** Checks recipe filters, grid contents, and result buffer persist on the module stack.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void crafterRecipeAndContentsPersistOnModuleStack(GameTestHelper helper) {
         ItemStack moduleStack = new ItemStack(ModItems.CRAFTER_MODULE.get());
@@ -278,6 +379,10 @@ public class CrafterModuleGameTests {
         helper.succeed();
     }
 
+    /** Checks the Crafter panel registers slots, validates states, and protects access.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void modulePanelProviderRegistersSlotsAndValidatesState(GameTestHelper helper) {
         Player player = helper.makeMockPlayer(GameType.SURVIVAL);
@@ -339,6 +444,11 @@ public class CrafterModuleGameTests {
         helper.succeed();
     }
 
+    /** Places the machine fixture and reports failure if its block entity cannot be obtained.
+     *
+     * @param helper GameTest fixture and assertion context
+     * @return created machine, or {@code null} after recording a failure
+     */
     private static MachineFrameworkBlockEntity createMachine(GameTestHelper helper) {
         BlockPos pos = helper.absolutePos(new BlockPos(1, 1, 1));
         helper.getLevel().setBlock(pos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
@@ -347,11 +457,26 @@ public class CrafterModuleGameTests {
         return null;
     }
 
+    /** Installs a Crafter with only the requested ingredient-source Inventory Modules.
+     *
+     * @param machine machine receiving the Crafter and linked inventories
+     * @param crafter Crafter implementation to install
+     * @param inputDirections adjacent directions configured as ingredient inputs
+     * @return installed Crafter stack
+     */
     private static ItemStack createCrafter(MachineFrameworkBlockEntity machine, CrafterModuleItem crafter,
                                            GridDirection... inputDirections) {
         return createCrafterWithIo(machine, crafter, inputDirections, new GridDirection[0]);
     }
 
+    /** Installs a Crafter and configures adjacent linked inventories as input or output routes.
+     *
+     * @param machine machine receiving the Crafter and linked inventories
+     * @param crafter Crafter implementation to install
+     * @param inputDirections adjacent directions configured as ingredient inputs
+     * @param outputDirections adjacent directions configured as crafted-item outputs
+     * @return installed Crafter stack
+     */
     private static ItemStack createCrafterWithIo(MachineFrameworkBlockEntity machine, CrafterModuleItem crafter,
                                                  GridDirection[] inputDirections, GridDirection[] outputDirections) {
         ItemStack moduleStack = new ItemStack(crafter);
@@ -371,11 +496,25 @@ public class CrafterModuleGameTests {
         return machine.getModuleHandler().getStackInSlot(CRAFTER_SLOT);
     }
 
+    /** Applies the same item filter to each requested recipe-grid cell.
+     *
+     * @param moduleStack Crafter stack whose recipe filters are changed
+     * @param helper GameTest registry access for filter serialization
+     * @param cells recipe-grid indices to configure
+     * @param item item accepted by each selected cell
+     */
     private static void setFilters(ItemStack moduleStack, GameTestHelper helper, int[] cells,
                                    net.minecraft.world.item.Item item) {
         for (int cell : cells) setFilter(moduleStack, helper, cell, item);
     }
 
+    /** Sets one recipe-grid cell's item filter.
+     *
+     * @param moduleStack Crafter stack whose recipe filter is changed
+     * @param helper GameTest registry access for filter serialization
+     * @param cell recipe-grid index to configure
+     * @param item item accepted by the selected cell
+     */
     private static void setFilter(ItemStack moduleStack, GameTestHelper helper, int cell,
                                   net.minecraft.world.item.Item item) {
         CrafterModuleItem.setRecipeFilter(moduleStack, cell, new ItemStack(item),

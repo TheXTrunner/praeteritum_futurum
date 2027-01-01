@@ -29,7 +29,12 @@ import java.util.function.Supplier;
  * and creates the matching Screen to display it.
  */
 public class ModMenuTypes {
+    /** Creates the menu type registration holder. */
+    public ModMenuTypes() {
+    }
+
     // DeferredRegister for menu types, tied to our mod ID
+    /** Deferred registry containing the mod's menu types. */
     public static final DeferredRegister<MenuType<?>> MENUS =
             DeferredRegister.create(BuiltInRegistries.MENU, PraeteritumFuturumMod.MODID);
 
@@ -79,6 +84,8 @@ public class ModMenuTypes {
     /**
      * Registers the menu types with the mod event bus.
      * Called from PraeteritumFuturumMod's constructor.
+     *
+     * @param eventBus mod event bus receiving the menu type registrations
      */
     public static void register(IEventBus eventBus) {
         MENUS.register(eventBus);
@@ -88,6 +95,8 @@ public class ModMenuTypes {
      * Registers the client-side screen renderers for each menu type.
      * Called from ClientModSetup on the client only. This links each MenuType
      * to its visual Screen class so the GUI renders correctly.
+     *
+     * @param event client event used to register menu screen factories
      */
     @OnlyIn(Dist.CLIENT)
     public static void registerScreens(RegisterMenuScreensEvent event) {
@@ -107,6 +116,14 @@ public class ModMenuTypes {
         event.register(TEXT_INPUT_MODULE_MENU.get(), TextInputModuleScreen::new);
     }
 
+    /** Creates the configured module's custom screen or falls back to the shared configuration screen.
+     *
+     * @param <M> generic module configuration menu type
+     * @param menu module configuration menu
+     * @param playerInventory inventory displayed by the screen
+     * @param title screen title
+     * @return screen bound to the supplied menu
+     */
     @OnlyIn(Dist.CLIENT)
     private static <M extends GenericModuleConfigMenu> AbstractContainerScreen<M> createModuleConfigScreen(
             M menu, Inventory playerInventory, Component title) {
@@ -118,6 +135,12 @@ public class ModMenuTypes {
         return new GenericModuleConfigScreen<>(menu, playerInventory, title);
     }
 
+    /** Casts a registered screen after its factory has been checked against the configured menu type.
+     *
+     * @param <M> generic module configuration menu type
+     * @param screen screen created for the configured menu
+     * @return screen typed to the supplied menu type
+     */
     @OnlyIn(Dist.CLIENT)
     @SuppressWarnings("unchecked")
     private static <M extends GenericModuleConfigMenu> AbstractContainerScreen<M> castModuleScreen(

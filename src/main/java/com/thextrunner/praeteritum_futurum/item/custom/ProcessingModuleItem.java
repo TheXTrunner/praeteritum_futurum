@@ -9,6 +9,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.items.ItemStackHandler;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import java.util.ArrayList;
@@ -29,6 +30,7 @@ import java.util.Map;
  */
 public abstract class ProcessingModuleItem extends GridModuleBase implements IModuleAnalogOutput {
 
+    /** Renders the default vertical progress indicator when this module is processing. */
     @Override
     public void renderModuleStatusOverlay(
             GuiGraphics graphics, int slotX, int slotY, ItemStack stack,
@@ -76,6 +78,13 @@ public abstract class ProcessingModuleItem extends GridModuleBase implements IMo
         return 0.0F;
     }
 
+    /** Combines the module's configured directions with its live status lines.
+     *
+     * @param stack installed module stack
+     * @param blockEntity machine containing the module
+     * @param slotIndex module-grid slot containing the module
+     * @return configured directions and current processing status
+     */
     @Override
     public List<Component> getMachineOverviewTooltip(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
                                                      int slotIndex) {
@@ -84,7 +93,13 @@ public abstract class ProcessingModuleItem extends GridModuleBase implements IMo
         return tooltip;
     }
 
-    /** Returns live status lines for this processing module, including its progress when available. */
+    /** Returns live status lines for this processing module, including its progress when available.
+     *
+     * @param stack installed module stack
+     * @param blockEntity machine containing the module
+     * @param slotIndex module-grid slot containing the module
+     * @return status lines to show in the machine overview
+     */
     protected List<Component> getMachineOverviewStatus(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
                                                         int slotIndex) {
         if (!isValidOverviewContext(blockEntity, slotIndex)) return List.of();
@@ -95,7 +110,12 @@ public abstract class ProcessingModuleItem extends GridModuleBase implements IMo
                 .withStyle(ChatFormatting.GRAY));
     }
 
-    /** Returns active burn and operation percentages for furnace-family modules. */
+    /** Returns active burn and operation percentages for furnace-family modules.
+     *
+     * @param blockEntity machine containing the module
+     * @param slotIndex module-grid slot containing the module
+     * @return status lines for active fuel and operation progress
+     */
     protected List<Component> getBurnAndCookStatus(MachineFrameworkBlockEntity blockEntity, int slotIndex) {
         if (!isValidOverviewContext(blockEntity, slotIndex)) return List.of();
         List<Component> lines = new ArrayList<>(2);
@@ -106,10 +126,40 @@ public abstract class ProcessingModuleItem extends GridModuleBase implements IMo
         return lines;
     }
 
-    private static boolean isValidOverviewContext(MachineFrameworkBlockEntity blockEntity, int slotIndex) {
-        return blockEntity != null && slotIndex >= 0 && slotIndex < MachineFrameworkBlockEntity.GRID_SIZE;
+    /** Consumes one fuel item only when any crafting remainder can be retained in its fuel slot.
+     *
+     * @param itemHandler inventory holding the fuel item
+     * @param fuelSlot slot containing the fuel item
+     * @return whether one fuel item was consumed
+     */
+    protected static boolean consumeFuel(ItemStackHandler itemHandler, int fuelSlot) {
+        ItemStack fuelStack = itemHandler.getStackInSlot(fuelSlot);
+        if (fuelStack.isEmpty()) return false;
+
+        ItemStack remainder = fuelStack.getCraftingRemainingItem();
+        if (!remainder.isEmpty() && fuelStack.getCount() > 1
+                && (!ItemStack.isSameItemSameComponents(fuelStack, remainder)
+                || fuelStack.getCount() - 1 + remainder.getCount() > fuelStack.getMaxStackSize())) {
+            return false;
+        }
+
+        fuelStack.shrink(1);
+        if (!remainder.isEmpty()) {
+            if (fuelStack.isEmpty()) {
+                itemHandler.setStackInSlot(fuelSlot, remainder);
+            } else {
+                fuelStack.grow(remainder.getCount());
+            }
+        }
+        return true;
     }
 
+    /** Checks whether a machine and module slot can supply overview status data. */
+    private static boolean isValidOverviewContext(MachineFrameworkBlockEntity blockEntity, int slotIndex) {
+        return blockEntity != null && slotIndex >= 0 && slotIndex < blockEntity.getGridSize();
+    }
+
+    /** Adds a percentage status line when its current and total values describe active progress. */
     private static void addActivePercentLine(List<Component> lines, String translationKey, int current, int total) {
         if (current <= 0 || total <= 0) return;
         int percent = Math.round(Math.max(0.0F, Math.min(1.0F, (float) current / total)) * 100.0F);
@@ -137,7 +187,7 @@ public abstract class ProcessingModuleItem extends GridModuleBase implements IMo
         List<Integer> linkedInventorySlots = new ArrayList<>();
         Map<GridDirection, ProcessingMode> modes = getSlotModes(moduleStack);
         for (GridDirection direction : GridDirection.VALUES) {
-            int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex);
+            int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex, blockEntity.getGridRows());
             ProcessingMode mode = modes.get(direction);
             if (adjacentSlot >= 0 && mode != null && mode.getRole() != ProcessingMode.Role.DISABLED
                     && blockEntity.hasInventoryModule(adjacentSlot)) {
@@ -160,11 +210,22 @@ public abstract class ProcessingModuleItem extends GridModuleBase implements IMo
         super(properties);
     }
 
+    /** Identifies timed-operation modules as members of the processing family.
+     *
+     * @return the processing family
+     */
     @Override
     public ModuleFamily getModuleFamily() {
         return ModuleFamily.PROCESSING;
     }
 
+    /** Reports whether the configured redstone policy currently permits this module to tick.
+     *
+     * @param stack installed module stack containing its redstone policy
+     * @param blockEntity machine containing the module
+     * @param slotIndex module-grid slot containing the module
+     * @return whether the module's redstone indicator should appear active
+     */
     @Override
     public boolean isRedstoneControlIndicatorActive(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
                                                     int slotIndex) {
@@ -182,6 +243,7 @@ public abstract class ProcessingModuleItem extends GridModuleBase implements IMo
     @Override
     public abstract String getModuleConfigKey();
 
+    /** Enables the compact inline configuration overlay used by processing modules. */
     @Override
     public boolean opensInlineOverlay() {
         return true; // Processing modules use inline overlays
@@ -190,6 +252,7 @@ public abstract class ProcessingModuleItem extends GridModuleBase implements IMo
 
 
 
+    /** Delegates each machine tick to this module's processing implementation. */
     @Override
     protected void tickGridModule(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity,
                                  int slotIndex, ItemStack stack) {
