@@ -125,6 +125,12 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen<RedstoneConf
     private static final int SIGNAL_SOURCE_EDITOR_WIDTH = 72;
     private static final int SIGNAL_SOURCE_EDITOR_HEIGHT = 18;
 
+    /** Creates the circuit editor screen for the supplied Redstone Module menu.
+     *
+     * @param menu menu containing the component inventory and machine target
+     * @param playerInventory inventory displayed by the screen
+     * @param title screen title
+     */
     public RedstoneConfigScreen(RedstoneConfigMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title);
         // Shulker box layout: 176x166 for the grid area, inventory below
@@ -132,6 +138,7 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen<RedstoneConf
         this.inventoryLabelY = this.imageHeight - 94;
     }
 
+    /** Creates the Config Mode toggle after the screen has calculated its layout. */
     @Override
     protected void init() {
         super.init();
@@ -290,6 +297,7 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen<RedstoneConf
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
+    /** Toggles persistent Config Mode and cancels any in-progress signal-source edit when closing it. */
     private void toggleConfigMode() {
         if (this.minecraft != null && this.minecraft.player != null) {
             this.minecraft.player.playNotifySound(
@@ -306,6 +314,15 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen<RedstoneConf
         }
     }
 
+    /** Applies pointer dragging to the active signal-source slider before delegating other drags.
+     *
+     * @param mouseX pointer x coordinate in GUI space
+     * @param mouseY pointer y coordinate in GUI space
+     * @param button mouse button being dragged
+     * @param dragX horizontal pointer movement
+     * @param dragY vertical pointer movement
+     * @return whether the screen consumed the drag
+     */
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
         if (editingSignalSourceSlot >= 0 && draggingSignalSourceSlider && button == 0) {
@@ -315,6 +332,13 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen<RedstoneConf
         return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
     }
 
+    /** Ends an active signal-source slider drag before delegating other releases.
+     *
+     * @param mouseX pointer x coordinate in GUI space
+     * @param mouseY pointer y coordinate in GUI space
+     * @param button mouse button released
+     * @return whether the screen consumed the release
+     */
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         if (editingSignalSourceSlot >= 0 && draggingSignalSourceSlider) {
@@ -324,6 +348,13 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen<RedstoneConf
         return super.mouseReleased(mouseX, mouseY, button);
     }
 
+    /** Closes the signal-source editor on Escape before forwarding other key presses.
+     *
+     * @param keyCode keyboard key code
+     * @param scanCode hardware scan code
+     * @param modifiers active keyboard modifiers
+     * @return whether the screen consumed the key press
+     */
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (editingSignalSourceSlot >= 0 && keyCode == 256) {
@@ -334,6 +365,12 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen<RedstoneConf
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
+    /** Applies increment, decrement, slider, or dismissal clicks to the open signal-source editor.
+     *
+     * @param mouseX pointer x coordinate in GUI space
+     * @param mouseY pointer y coordinate in GUI space
+     * @param button mouse button pressed
+     */
     private void handleSignalSourceEditorClick(double mouseX, double mouseY, int button) {
         int panelX = signalSourceEditorX();
         int panelY = signalSourceEditorY();
@@ -352,11 +389,19 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen<RedstoneConf
         }
     }
 
+    /** Converts a horizontal slider coordinate to the editor's 0-15 signal range.
+     *
+     * @param mouseX pointer x coordinate in GUI space
+     */
     private void setSignalSourceValueFromSlider(double mouseX) {
         double progress = (mouseX - signalSliderStartX()) / (signalSliderWidth() - 1.0);
         setSignalSourceStrength((int) Math.round(Math.clamp(progress, 0.0, 1.0) * 15.0));
     }
 
+    /** Clamps and sends a changed signal-source strength to the server.
+     *
+     * @param strength requested signal strength, clamped to the supported 0-15 range
+     */
     private void setSignalSourceStrength(int strength) {
         int updatedStrength = Math.clamp(strength, 0, 15);
         if (updatedStrength == editingSignalSourceValue) return;
@@ -375,10 +420,24 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen<RedstoneConf
                 editingSignalSourceValue, menu.getBlockPos()));
     }
 
+    /** Tests whether a GUI pointer lies within a rectangle using inclusive top/left and exclusive bottom/right edges.
+     *
+     * @param mouseX pointer x coordinate
+     * @param mouseY pointer y coordinate
+     * @param x rectangle's left coordinate
+     * @param y rectangle's top coordinate
+     * @param width rectangle width
+     * @param height rectangle height
+     * @return whether the pointer lies within the rectangle
+     */
     private static boolean isInside(double mouseX, double mouseY, int x, int y, int width, int height) {
         return mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height;
     }
 
+    /** Computes the editor's horizontal position, placing it beside the slot within the screen bounds.
+     *
+     * @return editor left coordinate in GUI space
+     */
     private int signalSourceEditorX() {
         int col = editingSignalSourceSlot % RedstoneCircuit.GRID_WIDTH;
         int slotX = leftPos + 8 + col * 18;
@@ -387,25 +446,51 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen<RedstoneConf
                 : slotX - SIGNAL_SOURCE_EDITOR_WIDTH;
     }
 
+    /** Computes the editor's vertical position from the selected circuit row.
+     *
+     * @return editor top coordinate in GUI space
+     */
     private int signalSourceEditorY() {
         int row = editingSignalSourceSlot / RedstoneCircuit.GRID_WIDTH;
         return topPos + 18 + row * 18;
     }
 
+    /** Returns the left edge of the signal-strength slider track.
+     *
+     * @return slider left coordinate in GUI space
+     */
     private int signalSliderStartX() {
         return signalSourceEditorX() + 16;
     }
 
+    /** Returns the fixed width of the signal-strength slider track.
+     *
+     * @return slider width in GUI pixels
+     */
     private int signalSliderWidth() {
         return 40;
     }
 
+    /** Draws the double-chest background behind the 54-slot circuit and player inventory.
+     *
+     * @param guiGraphics graphics context for screen rendering
+     * @param partialTick progress through the current client tick
+     * @param mouseX pointer x coordinate
+     * @param mouseY pointer y coordinate
+     */
     @Override
     protected void renderBg(@NotNull GuiGraphics guiGraphics, float partialTick, int mouseX, int mouseY) {
         // Render the full double chest texture (generic_54.png is 176x222, covers grid + inventory)
         guiGraphics.blit(DOUBLE_CHEST_GUI_TEXTURE, leftPos, topPos, 0, 0, imageWidth, imageHeight);
     }
 
+    /** Renders the base menu, circuit overlays, Config Mode feedback, tooltips, and signal editor.
+     *
+     * @param guiGraphics graphics context for screen rendering
+     * @param mouseX pointer x coordinate
+     * @param mouseY pointer y coordinate
+     * @param partialTick progress through the current client tick
+     */
     @Override
     public void render(@NotNull GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
         boolean configureKeyDown = RedstoneKeyMappings.isConfigureComponentDown();
@@ -446,6 +531,11 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen<RedstoneConf
         }
     }
 
+    /** Draws the small status indicator for persistent Config Mode and the held configure key.
+     *
+     * @param guiGraphics graphics context for screen rendering
+     * @param configureKeyDown whether the temporary configure key is currently held
+     */
     private void renderConfigureIndicator(GuiGraphics guiGraphics, boolean configureKeyDown) {
         if (configModeButton == null) return;
 
@@ -535,13 +625,19 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen<RedstoneConf
 
     /**
      * Called by the network packet handler when the server sends updated circuit state.
+     *
+     * @param state latest read-only circuit snapshot received from the server
      */
     public void setServerCircuitState(RedstoneCircuitState state) {
         this.serverCircuitState = state;
     }
 
     /**
-     * Returns whether a server update belongs to the module shown by this screen.
+     * Checks whether a server update belongs to the module shown by this screen.
+     *
+     * @param blockPos machine block position carried by the update
+     * @param moduleSlotIndex module grid slot carried by the update
+     * @return whether both target coordinates match this screen's menu
      */
     public boolean matchesModule(BlockPos blockPos, int moduleSlotIndex) {
         return menu.getBlockPos().equals(blockPos) && menu.getSlotIndexInMachine() == moduleSlotIndex;
@@ -734,6 +830,15 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen<RedstoneConf
         guiGraphics.pose().popPose();
     }
 
+    /** Draws an Observer's facing and current output indicator over its grid slot.
+     *
+     * @param guiGraphics graphics context for screen rendering
+     * @param x slot's left coordinate
+     * @param y slot's top coordinate
+     * @param rotation observer facing index
+     * @param slotIndex circuit slot supplying the output state
+     * @param state server-synchronized circuit snapshot
+     */
     private void renderObserverOverlay(GuiGraphics guiGraphics, int x, int y, int rotation,
                                        int slotIndex, RedstoneCircuitState state) {
         Direction observedDirection = RedstoneCircuit.getFacingDirection(rotation);
@@ -753,6 +858,15 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen<RedstoneConf
                 powered ? 0xFFFF2222 : 0xFF552222);
     }
 
+    /** Draws the repeater's delay torch at the configured delay offset and facing.
+     *
+     * @param guiGraphics graphics context for screen rendering
+     * @param x slot's left coordinate
+     * @param y slot's top coordinate
+     * @param rotation repeater facing index
+     * @param slotIndex circuit slot supplying delay and output state
+     * @param state server-synchronized circuit snapshot
+     */
     private void renderRepeaterDelayOverlay(GuiGraphics guiGraphics, int x, int y, int rotation,
                                             int slotIndex, RedstoneCircuitState state) {
         ResourceLocation texture = state.getOutputSignal(slotIndex) > 0
@@ -778,6 +892,14 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen<RedstoneConf
         RenderSystem.disableBlend();
     }
 
+    /** Draws connected wire arms and the center dot with a color derived from signal strength.
+     *
+     * @param guiGraphics graphics context for screen rendering
+     * @param x slot's left coordinate
+     * @param y slot's top coordinate
+     * @param slotIndex circuit slot supplying connections and strength
+     * @param state server-synchronized circuit snapshot
+     */
     private void renderWireOverlay(GuiGraphics guiGraphics, int x, int y, int slotIndex, RedstoneCircuitState state) {
         int tint = getWireTint(state.getSignalStrength(slotIndex));
         RenderSystem.enableBlend();
@@ -807,12 +929,29 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen<RedstoneConf
         RenderSystem.disableBlend();
     }
 
+    /** Draws one wire arm and its untinted vanilla overlay for the selected direction.
+     *
+     * @param guiGraphics graphics context for screen rendering
+     * @param x slot's left coordinate
+     * @param y slot's top coordinate
+     * @param direction direction of the wire arm
+     * @param tint packed RGB tint for the signal-colored layer
+     */
     private void drawWireArm(GuiGraphics guiGraphics, int x, int y, Direction direction, int tint) {
         ResourceLocation lineTexture = direction.getAxis() == Direction.Axis.Z ? VANILLA_WIRE_LINE_0 : VANILLA_WIRE_LINE_1;
         drawWireArmTexture(guiGraphics, lineTexture, x, y, direction, tint);
         drawWireArmTexture(guiGraphics, VANILLA_WIRE_OVERLAY, x, y, direction, 0xFFFFFF);
     }
 
+    /** Draws the appropriate half of a wire-arm texture, rotating it for east-west directions.
+     *
+     * @param guiGraphics graphics context for screen rendering
+     * @param texture wire texture to draw
+     * @param x slot's left coordinate
+     * @param y slot's top coordinate
+     * @param direction direction represented by this half-arm
+     * @param tint packed RGB tint applied to the texture
+     */
     private void drawWireArmTexture(GuiGraphics guiGraphics, ResourceLocation texture, int x, int y,
                                     Direction direction, int tint) {
         RenderSystem.setShaderTexture(0, texture);
@@ -838,6 +977,14 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen<RedstoneConf
         }
     }
 
+    /** Draws a complete 16-by-16 wire texture with the supplied RGB tint.
+     *
+     * @param guiGraphics graphics context for screen rendering
+     * @param texture texture to draw
+     * @param x slot's left coordinate
+     * @param y slot's top coordinate
+     * @param tint packed RGB tint
+     */
     private void drawWireTexture(GuiGraphics guiGraphics, ResourceLocation texture, int x, int y, int tint) {
         RenderSystem.setShaderTexture(0, texture);
         RenderSystem.setShaderColor(((tint >> 16) & 0xFF) / 255.0f,
@@ -845,6 +992,11 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen<RedstoneConf
         guiGraphics.blit(texture, x, y, 0, 0, 16, 16, 16, 16);
     }
 
+    /** Converts a redstone strength to the screen's vanilla-style wire RGB color.
+     *
+     * @param signalStrength redstone strength, clamped to 0-15
+     * @return packed RGB color without an alpha component
+     */
     private int getWireTint(int signalStrength) {
         float power = Math.clamp(signalStrength, 0, 15) / 15.0f;
         float red = power * 0.6f + (power > 0.0f ? 0.4f : 0.3f);
@@ -873,6 +1025,13 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen<RedstoneConf
         guiGraphics.fill(x + 15, y, x + 16, y + 16, 0xFF555555);
     }
 
+    /** Draws the signal-source tile and its current numeric strength.
+     *
+     * @param guiGraphics graphics context for screen rendering
+     * @param x slot's left coordinate
+     * @param y slot's top coordinate
+     * @param strength signal strength shown in the tile
+     */
     private void renderSignalSourceOverlay(GuiGraphics guiGraphics, int x, int y, int strength) {
         int color = strength == 0 ? 0xFF383838 : getWireTint(strength) | 0xFF000000;
         guiGraphics.fill(x + 1, y + 1, x + 15, y + 15, 0xFF202020);
@@ -880,6 +1039,15 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen<RedstoneConf
         guiGraphics.drawCenteredString(font, Integer.toString(strength), x + 8, y + 4, 0xFFFFFFFF);
     }
 
+    /** Draws a detector's configured target or placeholder, target frame, and powered indicator.
+     *
+     * @param guiGraphics graphics context for screen rendering
+     * @param x slot's left coordinate
+     * @param y slot's top coordinate
+     * @param slotIndex detector's circuit slot
+     * @param component detector type being rendered
+     * @param state server-synchronized circuit snapshot
+     */
     private void renderDetectorOverlay(GuiGraphics guiGraphics, int x, int y, int slotIndex,
                                        RedstoneComponent component, RedstoneCircuitState state) {
         boolean itemDetector = component == RedstoneComponent.ITEM_DETECTOR;
@@ -928,6 +1096,12 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen<RedstoneConf
         guiGraphics.pose().popPose();
     }
 
+    /** Draws corner marks around a configured detector target icon.
+     *
+     * @param guiGraphics graphics context for screen rendering
+     * @param x target icon's left coordinate
+     * @param y target icon's top coordinate
+     */
     private void renderDetectorTargetFrame(GuiGraphics guiGraphics, int x, int y) {
         int color = 0xFFB0B0B0;
         guiGraphics.fill(x, y, x + 4, y + 1, color);
@@ -940,6 +1114,11 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen<RedstoneConf
         guiGraphics.fill(x + 15, y + 12, x + 16, y + 16, color);
     }
 
+    /** Finds boundary edges connected to a neighboring module compatible with the detector type.
+     *
+     * @param detectorSlot circuit slot containing the detector
+     * @return linked circuit-edge directions, or an empty list when the client target is unavailable
+     */
     private List<Direction> getDetectorLinkedEdges(int detectorSlot) {
         if (minecraft == null || minecraft.level == null ||
                 !(minecraft.level.getBlockEntity(menu.getBlockPos()) instanceof MachineFrameworkBlockEntity machine)) {
@@ -975,6 +1154,12 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen<RedstoneConf
         return linkedEdges;
     }
 
+    /** Draws the active signal-source strength editor, clearing it if its circuit component is no longer valid.
+     *
+     * @param guiGraphics graphics context for screen rendering
+     * @param mouseX pointer x coordinate, used for hover states
+     * @param mouseY pointer y coordinate, used for hover states
+     */
     private void renderSignalSourceEditor(GuiGraphics guiGraphics, int mouseX, int mouseY) {
         RedstoneCircuitState state = getCircuitState();
         if (state == null || state.getComponent(editingSignalSourceSlot) != RedstoneComponent.SIGNAL_SOURCE) {
@@ -1007,6 +1192,14 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen<RedstoneConf
         guiGraphics.fill(progress - 2, sliderY - 4, progress + 3, sliderY + 6, 0xFFFFFFFF);
     }
 
+    /** Draws one increment/decrement control in the signal-source editor.
+     *
+     * @param guiGraphics graphics context for screen rendering
+     * @param x button's left coordinate
+     * @param y button's top coordinate
+     * @param label text shown in the button
+     * @param hovered whether the pointer is over the button
+     */
     private void drawSignalSourceEditorButton(GuiGraphics guiGraphics, int x, int y, String label, boolean hovered) {
         int baseColor = hovered ? 0xFF777777 : 0xFF3A3A3A;
         guiGraphics.fill(x, y, x + 12, y + 14, baseColor);
@@ -1304,6 +1497,12 @@ public class RedstoneConfigScreen extends GenericModuleConfigScreen<RedstoneConf
         };
     }
 
+    /** Creates a translated component from the Redstone Module tooltip namespace.
+     *
+     * @param key translation key suffix
+     * @param arguments values passed to the translation format
+     * @return translated tooltip component
+     */
     private MutableComponent redstoneTooltip(String key, Object... arguments) {
         return Component.translatable("tooltip.praeteritum_futurum.redstone." + key, arguments);
     }

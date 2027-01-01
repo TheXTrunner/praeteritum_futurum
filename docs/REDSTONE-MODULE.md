@@ -126,6 +126,7 @@ The screen supports a rebindable `Configure Redstone Component` key (Left Alt by
 - **Direction:** Reads the slot in front of its observing face and outputs only from its opposite side. Dust connects to the observer only at that output side.
 - **Detected state:** The grid observes component placement/removal and component-relevant state changes, including powered dust strength/connectivity. It ignores repeater lock-only changes because Java observers do not receive a shape update for that change ([Minecraft Wiki: Observer](https://minecraft.wiki/w/Observer)).
 - **Stability:** Changes are sampled after the connected module network settles, so temporary intermediate values during a settling round do not trigger extra pulses. Border observers do not inspect world blocks outside the grid.
+- **Boundary module outputs:** At a machine-grid edge, an Observer can watch an adjacent module only when its item implements `IModuleObserverOutput`. Built-in signatures cover Apiary readiness, empty/non-empty storage or result buffers, module output queues, Composter levels, Jukebox playback, and Tank fluid identity/comparator fullness. Catcher, Anvil, and Grindstone expose successful-action events; failed or rejected work does not advance those event counters. See the [Redstone guide](../wiki/Redstone.md#boundary-observer-outputs) for player-facing behavior.
 - **Visual:** Uses the vanilla observer top-face texture, with a gold watched-side marker and a red output indicator while pulsing.
 
 ### Signal Source

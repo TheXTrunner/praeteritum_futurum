@@ -62,7 +62,8 @@ public record ServerboundSetModuleSettingTargetPacket(BlockPos blockPos, int mod
             ModulePacketHandler.MachineMenuContext machineContext =
                     ModulePacketHandler.resolveMachineMenuContext(player, menu);
             if (machineContext == null || !machineContext.blockEntity().canEditConfiguration(player)
-                    || packet.moduleSlot() < 0 || packet.moduleSlot() >= MachineFrameworkBlockEntity.GRID_SIZE) {
+                    || packet.moduleSlot() < 0
+                    || packet.moduleSlot() >= machineContext.blockEntity().getGridSize()) {
                 return;
             }
             ItemStack stack = machineContext.blockEntity().getModuleHandler().getStackInSlot(packet.moduleSlot());

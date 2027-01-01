@@ -79,9 +79,12 @@ public interface ModulePanelClientView {
         return List.of();
     }
 
+    /** Maps a panel-local slot ID to its slot in the host menu. */
     @FunctionalInterface
     interface MenuSlotLookup {
         /**
+         * Resolves the host menu slot for a panel-local slot ID.
+         *
          * @param panelSlot panel-local slot ID
          * @return the associated host menu slot
          */
@@ -120,17 +123,26 @@ public interface ModulePanelClientView {
                    int leftPos, int topPos, double mouseX, double mouseY, int button,
                    @Nullable Slot hoveredSlot, Consumer<Slot> menuSlotRenderer,
                    IntConsumer stateSetter, Runnable closeAction) {
-        /** Returns the panel's absolute left coordinate on screen. */
+        /** Returns the panel's absolute left coordinate on screen.
+         *
+         * @return screen x coordinate of the panel's left edge
+         */
         public int panelX() {
             return leftPos + panel.getBounds().x();
         }
 
-        /** Returns the panel's absolute top coordinate on screen. */
+        /** Returns the panel's absolute top coordinate on screen.
+         *
+         * @return screen y coordinate of the panel's top edge
+         */
         public int panelY() {
             return topPos + panel.getBounds().y();
         }
 
-        /** Requests a transient panel-state change; the host sends it to the server for validation. */
+        /** Requests a transient panel-state change; the host sends it to the server for validation.
+         *
+         * @param state requested transient panel state
+         */
         public void setState(int state) {
             stateSetter.accept(state);
         }
@@ -140,12 +152,19 @@ public interface ModulePanelClientView {
             closeAction.run();
         }
 
-        /** Draws the host's normal rendering for a panel-owned menu slot. */
+        /** Draws the host's normal rendering for a panel-owned menu slot.
+         *
+         * @param slot panel menu slot to render
+         */
         public void renderMenuSlot(Slot slot) {
             menuSlotRenderer.accept(slot);
         }
 
-        /** Resolves a panel-local slot ID to its host menu slot. */
+        /** Resolves a panel-local slot ID to its host menu slot.
+         *
+         * @param panelSlot panel-local slot ID
+         * @return associated host menu slot
+         */
         public Slot getMenuSlot(int panelSlot) {
             return menuSlotLookup.get(panelSlot);
         }

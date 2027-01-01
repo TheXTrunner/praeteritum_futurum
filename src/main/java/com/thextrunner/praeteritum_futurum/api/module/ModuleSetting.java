@@ -23,6 +23,10 @@ import java.util.Optional;
 public final class ModuleSetting<T> {
     private static final String VALUE_KEY = "value";
 
+    /** Reads one module setting value without mutating its stack.
+     *
+     * @param <T> setting value type handled by the reader
+     */
     @FunctionalInterface
     public interface Reader<T> {
         /**
@@ -35,6 +39,10 @@ public final class ModuleSetting<T> {
         T read(ItemStack moduleStack, ModuleSettingContext context);
     }
 
+    /** Validates one decoded setting value before the module stores it.
+     *
+     * @param <T> setting value type handled by the validator
+     */
     @FunctionalInterface
     public interface Validator<T> {
         /**
@@ -48,6 +56,10 @@ public final class ModuleSetting<T> {
         boolean isValid(ItemStack moduleStack, T value, ModuleSettingContext context);
     }
 
+    /** Persists a setting value after successful decoding and validation.
+     *
+     * @param <T> setting value type handled by the writer
+     */
     @FunctionalInterface
     public interface Writer<T> {
         /**
@@ -88,7 +100,10 @@ public final class ModuleSetting<T> {
         this.writer = Objects.requireNonNull(writer);
     }
 
-    /** @return this setting's stable identity */
+    /** Returns this setting's stable identity.
+     *
+     * @return setting ID
+     */
     public ResourceLocation id() {
         return id;
     }

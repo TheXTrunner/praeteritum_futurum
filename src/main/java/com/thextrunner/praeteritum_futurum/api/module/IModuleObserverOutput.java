@@ -9,7 +9,8 @@ import net.minecraft.world.level.Level;
  * Optional capability for modules that expose meaningful state changes to an adjacent Redstone Module Observer.
  * The callback may be polled repeatedly while circuit Observers are active, so it must be inexpensive and must not
  * mutate module state. The returned signature should remain stable between meaningful changes rather than tracking
- * per-tick progress.
+ * per-tick progress. Modules that complete work without retaining a result may expose a successful-action counter
+ * through {@link ModuleObserverEvents}.
  */
 public interface IModuleObserverOutput {
     /**

@@ -20,7 +20,7 @@ import java.util.Locale;
 /** Client view for the Feeder's species toggles and per-module attraction-range slider. */
 public final class FeederModulePanelView implements ModulePanelClientView {
     private static final int PANEL_WIDTH = 162;
-    private static final int PANEL_HEIGHT = 67;
+    private static final int PANEL_HEIGHT = 80;
     private static final int SPECIES_BUTTON_WIDTH = 64;
     private static final int SPECIES_BUTTON_HEIGHT = 11;
     private static final int SPECIES_BUTTON_GAP_X = 4;
@@ -35,6 +35,11 @@ public final class FeederModulePanelView implements ModulePanelClientView {
     private static final int CLOSE_BUTTON_SIZE = 10;
     private boolean draggingRange;
 
+    /** Creates the client view for Feeder configuration controls. */
+    public FeederModulePanelView() {
+    }
+
+    /** Draws the species toggles, range control, and carried-item preview when applicable. */
     @Override
     public void render(Context context) {
         GuiGraphics graphics = context.graphics();
@@ -129,6 +134,7 @@ public final class FeederModulePanelView implements ModulePanelClientView {
         return false;
     }
 
+    /** Returns contextual tooltips for the range slider, close button, or hovered species toggle. */
     @Override
     public List<Component> getTooltip(Context context) {
         if (!(context.moduleStack().getItem() instanceof FeederModuleItem feeder)) return List.of();
@@ -161,6 +167,7 @@ public final class FeederModulePanelView implements ModulePanelClientView {
         return List.of();
     }
 
+    /** Draws the panel background and divider beneath its heading. */
     private static void drawPanel(GuiGraphics graphics, int x, int y) {
         graphics.fill(x, y, x + PANEL_WIDTH, y + PANEL_HEIGHT, 0xFF171613);
         graphics.fill(x + 1, y + 1, x + PANEL_WIDTH - 1, y + PANEL_HEIGHT - 1, 0xFF6E6759);
@@ -168,6 +175,7 @@ public final class FeederModulePanelView implements ModulePanelClientView {
         graphics.fill(x + 4, y + 15, x + PANEL_WIDTH - 4, y + 16, 0xFF514B40);
     }
 
+    /** Draws the close control, using a distinct background while hovered. */
     private static void drawCloseButton(GuiGraphics graphics, Font font, int panelX, int panelY, boolean hovered) {
         int x = panelX + CLOSE_BUTTON_X;
         int y = panelY + CLOSE_BUTTON_Y;
@@ -179,6 +187,7 @@ public final class FeederModulePanelView implements ModulePanelClientView {
                 x + CLOSE_BUTTON_SIZE / 2, y + 1, 0xFFE9E2D0);
     }
 
+    /** Draws the attraction-range track and thumb for the current configured range. */
     private static void drawRangeSlider(GuiGraphics graphics, int panelX, int panelY,
                                         int range, int maximumRange, boolean hovered) {
         int sliderX = panelX + RANGE_SLIDER_X;
@@ -194,6 +203,7 @@ public final class FeederModulePanelView implements ModulePanelClientView {
         graphics.fill(thumbX - 2, sliderY - 3, thumbX + 3, sliderY + 5, thumbColor);
     }
 
+    /** Draws one species toggle and marks whether that species is enabled. */
     private static void drawSpeciesButton(GuiGraphics graphics, Font font, FeederModuleItem feeder,
                                           ItemStack stack, FeederModuleItem.Species species,
                                           int x, int y, boolean hovered) {
@@ -219,34 +229,40 @@ public final class FeederModulePanelView implements ModulePanelClientView {
         }
     }
 
+    /** Maps a species ordinal to its column in the two-column toggle layout. */
     private static int speciesButtonX(int panelX, FeederModuleItem.Species species) {
         int columns = 2;
         return panelX + SPECIES_START_X
                 + species.ordinal() % columns * (SPECIES_BUTTON_WIDTH + SPECIES_BUTTON_GAP_X);
     }
 
+    /** Maps a species ordinal to its row in the two-column toggle layout. */
     private static int speciesButtonY(int panelY, FeederModuleItem.Species species) {
         int columns = 2;
         return panelY + SPECIES_START_Y
                 + species.ordinal() / columns * (SPECIES_BUTTON_HEIGHT + SPECIES_BUTTON_GAP_Y);
     }
 
+    /** Checks whether the pointer is over the requested species toggle. */
     private static boolean isSpeciesButtonAt(double mouseX, double mouseY, int panelX, int panelY,
                                              FeederModuleItem.Species species) {
         return isInside(mouseX, mouseY, speciesButtonX(panelX, species), speciesButtonY(panelY, species),
                 SPECIES_BUTTON_WIDTH, SPECIES_BUTTON_HEIGHT);
     }
 
+    /** Checks whether the pointer is within the range slider's expanded click area. */
     private static boolean isRangeSliderAt(double mouseX, double mouseY, int panelX, int panelY) {
         return isInside(mouseX, mouseY, panelX + RANGE_SLIDER_X - 4, panelY + RANGE_SLIDER_Y - 5,
                 RANGE_SLIDER_WIDTH + 8, 12);
     }
 
+    /** Checks whether the pointer is inside the close button. */
     private static boolean isCloseButtonAt(double mouseX, double mouseY, int panelX, int panelY) {
         return isInside(mouseX, mouseY, panelX + CLOSE_BUTTON_X, panelY + CLOSE_BUTTON_Y,
                 CLOSE_BUTTON_SIZE, CLOSE_BUTTON_SIZE);
     }
 
+    /** Tests a rectangle with inclusive top/left edges and exclusive bottom/right edges. */
     private static boolean isInside(double mouseX, double mouseY, int x, int y, int width, int height) {
         return mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height;
     }
@@ -271,6 +287,7 @@ public final class FeederModulePanelView implements ModulePanelClientView {
                 setting.encodeValue(value, context.minecraft().player.registryAccess())));
     }
 
+    /** Plays the standard UI click sound when a client player is available. */
     private static void playClickSound(Context context) {
         if (context.minecraft() != null && context.minecraft().player != null) {
             context.minecraft().player.playNotifySound(SoundEvents.UI_BUTTON_CLICK.value(),

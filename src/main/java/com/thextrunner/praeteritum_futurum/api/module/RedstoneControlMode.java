@@ -13,6 +13,10 @@ public enum RedstoneControlMode {
 
     private final int id;
 
+    /** Associates the control policy with its stable persistence ID.
+     *
+     * @param id serialized mode ID
+     */
     RedstoneControlMode(int id) {
         this.id = id;
     }
@@ -33,12 +37,19 @@ public enum RedstoneControlMode {
         };
     }
 
-    /** @return the stable numeric ID used to persist this mode */
+    /** Returns the stable numeric ID used to persist this mode.
+     *
+     * @return persisted mode ID
+     */
     public int getId() {
         return id;
     }
 
-    /** Resolves a persisted mode ID, defaulting to {@link #IGNORE} for unknown values. */
+    /** Resolves a persisted mode ID, defaulting to {@link #IGNORE} for unknown values.
+     *
+     * @param id serialized mode ID
+     * @return matching mode, or {@link #IGNORE} when the ID is unknown
+     */
     public static RedstoneControlMode fromId(int id) {
         for (RedstoneControlMode mode : values()) {
             if (mode.id == id) return mode;

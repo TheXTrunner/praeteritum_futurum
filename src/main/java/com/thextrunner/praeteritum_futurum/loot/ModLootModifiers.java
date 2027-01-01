@@ -17,6 +17,11 @@ import java.util.function.Supplier;
  */
 public class ModLootModifiers {
 
+    /** Creates the global loot modifier registration holder. */
+    public ModLootModifiers() {
+    }
+
+    /** Deferred registry containing the mod's global loot modifier codecs. */
     public static final DeferredRegister<MapCodec<? extends IGlobalLootModifier>> GLOBAL_LOOT_MODIFIER_SERIALIZERS =
             DeferredRegister.create(NeoForgeRegistries.Keys.GLOBAL_LOOT_MODIFIER_SERIALIZERS, PraeteritumFuturumMod.MODID);
 

@@ -22,6 +22,10 @@ import org.jetbrains.annotations.NotNull;
  * <p>
  * This is essential for syncing stateful properties (like repeater lock state) that
  * are computed server-side and must be displayed on the client.
+ *
+ * @param blockPos position of the Machine Framework
+ * @param moduleSlotIndex module-grid slot containing the Redstone Module
+ * @param stateData serialized circuit state snapshot
  */
 public record ClientboundRedstoneCircuitStatePacket(BlockPos blockPos, int moduleSlotIndex, CompoundTag stateData) implements CustomPacketPayload {
     public static final Type<ClientboundRedstoneCircuitStatePacket> TYPE =
@@ -35,11 +39,17 @@ public record ClientboundRedstoneCircuitStatePacket(BlockPos blockPos, int modul
                     ClientboundRedstoneCircuitStatePacket::new
             );
 
+    /** Returns the registered payload discriminator for this packet. */
     @Override
     public @NotNull Type<? extends CustomPacketPayload> type() {
         return TYPE;
     }
 
+    /** Applies the circuit snapshot to the matching client screen.
+     *
+     * @param packet packet containing the machine, module slot, and circuit state
+     * @param context client payload context used to schedule screen updates
+     */
     public static void handle(ClientboundRedstoneCircuitStatePacket packet, IPayloadContext context) {
         // Handle on the client thread — update the screen's server-synced circuit state
         context.enqueueWork(() -> {

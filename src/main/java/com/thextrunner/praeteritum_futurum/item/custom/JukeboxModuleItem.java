@@ -4,16 +4,19 @@ import com.thextrunner.praeteritum_futurum.Config;
 import com.thextrunner.praeteritum_futurum.ModTags;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.api.module.CyclingMode;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleInventoryAccess;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleObserverOutput;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleRedstoneControl;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleFlowIndicator;
 import com.thextrunner.praeteritum_futurum.api.module.RedstoneControlMode;
 import com.thextrunner.praeteritum_futurum.api.module.RedstonePulseTracker;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
+import com.thextrunner.praeteritum_futurum.block.MachineGridLayout;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.block.RelativeSide;
 import com.thextrunner.praeteritum_futurum.block.custom.MachineFrameworkBlock;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
-import com.thextrunner.praeteritum_futurum.inventory.SingleSlotItemHandler;
+import com.thextrunner.praeteritum_futurum.inventory.FilteredSingleSlotItemHandler;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
@@ -76,7 +79,9 @@ import java.util.*;
  * - Channel 3: Playlist size (total positions)
  * - Channel 4: Stalled flag (1 = disc in slot but can't return to chest; 0 = normal)
  */
-public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRedstoneControl {
+public class JukeboxModuleItem extends ProcessingModuleItem
+        implements IModuleRedstoneControl, IModuleObserverOutput {
+    /** Adds the current playlist mode to the configured direction summary. */
     @Override
     public List<Component> getMachineOverviewTooltip(ItemStack stack) {
         List<Component> tooltip = new java.util.ArrayList<>(getConfiguredDirectionSummary(stack));
@@ -89,6 +94,32 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
         return tooltip;
     }
 
+    /** Reports a binary signal while this slot has an active song and duration.
+     *
+     * @param level world containing the machine
+     * @param pos machine position
+     * @param blockEntity machine containing the module
+     * @param slotIndex module-grid slot whose playback state is queried
+     * @param moduleStack installed module stack
+     * @return {@code 1} while playing, or {@code 0} otherwise
+     */
+    @Override
+    public long getObserverStateSignature(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity,
+                                          int slotIndex, ItemStack moduleStack) {
+        if (blockEntity == null || slotIndex < 0 || slotIndex >= blockEntity.getModuleHandler().getSlots()) {
+            return 0L;
+        }
+        return blockEntity.getModuleData(slotIndex, 0) > 0
+                && blockEntity.getModuleData(slotIndex, 1) > 0 ? 1L : 0L;
+    }
+
+    /** Adds the loaded disc title and playback state to the machine overview.
+     *
+     * @param stack installed module stack
+     * @param blockEntity machine containing the module
+     * @param slotIndex module-grid slot containing the module
+     * @return inherited progress and current disc status lines
+     */
     @Override
     protected List<Component> getMachineOverviewStatus(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
                                                        int slotIndex) {
@@ -137,34 +168,53 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
      * Playback mode, selected via the configured direction button.
      */
     public enum JukeboxMode implements CyclingMode<JukeboxMode> {
+        /** Keeps the adjacent direction unused for playback. */
         DISABLED("D", 0xFF555555),
+        /** Plays discs in configured queue order. */
         QUEUE("Q", 0xFF3366CC),
+        /** Plays queued discs in shuffled order. */
         SHUFFLE("S", 0xFF33CC66);
 
         private final String label;
         private final int color;
 
+        /** Creates a playback mode with its button label and display color. */
         JukeboxMode(String label, int color) {
             this.label = label;
             this.color = color;
         }
 
+        /** Returns the short label shown for this playback mode.
+         *
+         * @return mode label
+         */
         public String getLabel() {
             return label;
         }
 
+        /** Returns the display color assigned to this playback mode.
+         *
+         * @return packed ARGB color
+         */
         public int getColor() {
             return color;
         }
 
+        /** Advances to the next playback mode, wrapping from the last mode to the first. */
         @Override public JukeboxMode next() {
             return values()[(ordinal() + 1) % values().length];
         }
 
+        /** Moves to the previous playback mode, wrapping from the first mode to the last. */
         @Override public JukeboxMode previous() {
             return values()[(ordinal() - 1 + values().length) % values().length];
         }
 
+        /** Decodes a saved playback-mode ID, defaulting invalid values to disabled.
+         *
+         * @param id serialized mode ID
+         * @return decoded mode, or {@link #DISABLED} when the ID is outside the enum range
+         */
         public static JukeboxMode fromId(int id) {
             if (id < 0 || id >= values().length) return DISABLED;
             return values()[id];
@@ -175,10 +225,18 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
     /* Constructor & base overrides                                          */
     /* ==================================================================== */
 
+    /** Creates a Jukebox Module with the supplied item properties.
+     *
+     * @param properties item registration properties
+     */
     public JukeboxModuleItem(Properties properties) {
         super(properties);
     }
 
+    /** Lists signal modes supported for playlist loading and playback control.
+     *
+     * @return ignored, high, low, and pulse modes
+     */
     @Override
     public RedstoneControlMode[] getRedstoneControlModes() {
         return new RedstoneControlMode[]{
@@ -189,6 +247,11 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
         };
     }
 
+    /** Clears queued edge pulses when switching away from pulse control.
+     *
+     * @param stack installed module stack whose policy is changed
+     * @param mode selected redstone control mode
+     */
     @Override
     public void setRedstoneControlMode(ItemStack stack, RedstoneControlMode mode) {
         super.setRedstoneControlMode(stack, mode);
@@ -197,10 +260,17 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
         }
     }
 
+    /** Keeps an active song running and otherwise applies the selected signal or pending-pulse policy.
+     *
+     * @param stack installed module stack containing redstone state
+     * @param blockEntity machine containing the module
+     * @param slotIndex module-grid slot containing the module
+     * @return whether the module may load or continue a playlist item
+     */
     @Override
     public boolean isRedstoneControlSatisfied(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
                                               int slotIndex) {
-        if (blockEntity == null || slotIndex < 0 || slotIndex >= MachineFrameworkBlockEntity.GRID_SIZE) {
+        if (blockEntity == null || slotIndex < 0 || slotIndex >= blockEntity.getGridSize()) {
             return super.isRedstoneControlSatisfied(stack, blockEntity, slotIndex);
         }
 
@@ -218,6 +288,11 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
                 : controlMode.allowsSignal(signalStrength);
     }
 
+    /** Describes the selected signal policy and pulse behavior in the configuration UI.
+     *
+     * @param stack installed module stack
+     * @return redstone control tooltip lines
+     */
     @Override
     public List<Component> getRedstoneControlTooltip(ItemStack stack) {
         List<Component> tooltip = new ArrayList<>(super.getRedstoneControlTooltip(stack));
@@ -231,6 +306,11 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
         return tooltip;
     }
 
+    /** Omits transient pending pulse state from blueprint copies.
+     *
+     * @param stack module stack to serialize
+     * @return persistent blueprint data without pending pulse state
+     */
     @Override
     public CompoundTag getBlueprintData(ItemStack stack) {
         CompoundTag blueprintData = super.getBlueprintData(stack);
@@ -239,11 +319,22 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
     }
 
 
+    /** Allows the Jukebox Module to link only to adjacent I/O Modules.
+     *
+     * @return supported adjacent module types
+     */
     @Override
     public List<BaseModuleItem.AdjacentModuleType> getAllowedAdjacentModuleTypes() {
         return List.of(BaseModuleItem.AdjacentModuleType.IO);
     }
 
+    /** Restricts the module's disc inventory slot to a single item and all other slots to zero capacity.
+     *
+     * @param be machine containing the module
+     * @param moduleSlot module-grid slot containing the module
+     * @param invSlot machine inventory slot being queried
+     * @return slot limit for the requested inventory slot
+     */
     @Override
     public int getInventorySlotLimit(MachineFrameworkBlockEntity be, int moduleSlot, int invSlot) {
         return (moduleSlot == invSlot) ? 1 : 0;
@@ -251,21 +342,33 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
 
     /**
      * Allows the player to interact with the disc slot in the machine UI.
+     *
+     * @return the mode that supports both inline and direct inventory interaction
      */
     @Override
-    public boolean hasInteractableInventorySlot() {
-        return true;
+    public IModuleInventoryAccess.InteractionMode getInventoryInteractionMode() {
+        return IModuleInventoryAccess.InteractionMode.INLINE_AND_DIRECT;
     }
 
     /**
      * Returns true when the player is holding a music disc, so the UI can place
      * it directly instead of opening the config overlay.
+     *
+     * @param stack item being considered for the disc slot
+     * @param blockEntity machine containing the module
+     * @param slotIndex module-grid slot containing the module
+     * @return whether the item is recognized as a music disc
      */
     @Override
-    public boolean isItemValidForSlot(ItemStack stack, MachineFrameworkBlockEntity blockEntity, int slotIndex) {
+    public boolean isItemValidForInventorySlot(
+            ItemStack stack, MachineFrameworkBlockEntity blockEntity, int slotIndex) {
         return isMusicDisc(stack);
     }
 
+    /** Uses the center control as the module's real single-disc inventory slot.
+     *
+     * @return always {@code true}
+     */
     @Override
     public boolean usesCenterSlot() {
         return true; // real disc slot
@@ -273,51 +376,47 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
 
     /**
      * Exposes the module slot with an innate filter — only music discs accepted.
+     *
+     * @param level world containing the machine
+     * @param pos machine position
+     * @param be machine containing the module
+     * @param slotIndex module-grid slot exposed as an inventory
+     * @param stack installed module stack
+     * @param side side requesting the item handler
+     * @return a filtered view of the module's single disc slot
      */
     @Override
     public @Nullable IItemHandlerModifiable getItemHandlerForSide(
             Level level, BlockPos pos, MachineFrameworkBlockEntity be,
             int slotIndex, ItemStack stack, Direction side) {
 
-        IItemHandlerModifiable delegate = new SingleSlotItemHandler(be.getInventoryHandler(), slotIndex);
-        return new IItemHandlerModifiable() {
-            @Override
-            public void setStackInSlot(int slot, @NotNull ItemStack s) {
-                if (!s.isEmpty() && !isMusicDisc(s)) return;
-                delegate.setStackInSlot(slot, s);
-            }
-            @Override public int getSlots() { return delegate.getSlots(); }
-            @Override public @NotNull ItemStack getStackInSlot(int slot) { return delegate.getStackInSlot(slot); }
-            @Override
-            public @NotNull ItemStack insertItem(int slot, @NotNull ItemStack s, boolean sim) {
-                if (!isMusicDisc(s)) return s;
-                return delegate.insertItem(slot, s, sim);
-            }
-            @Override public @NotNull ItemStack extractItem(int slot, int amt, boolean sim) { return delegate.extractItem(slot, amt, sim); }
-            @Override public int getSlotLimit(int slot) { return delegate.getSlotLimit(slot); }
-            @Override public boolean isItemValid(int slot, @NotNull ItemStack s) { return isMusicDisc(s); }
-        };
+        return new FilteredSingleSlotItemHandler(be.getInventoryHandler(), slotIndex,
+                candidate -> isItemValidForInventorySlot(candidate, be, slotIndex));
     }
 
-    /**
-     * Small overlay drawn on the module slot (progress bar).
-     */
-
+    /** Returns the stable CustomData key that stores this module's playlist configuration. */
     @Override
     public String getModuleConfigKey() {
         return NBT_KEY;
     }
 
+    /** Creates a flow indicator for the configured I/O direction when playlist routing is enabled.
+     *
+     * @param stack installed module stack with direction and playback mode
+     * @param blockEntity machine containing the module
+     * @param slotIndex module-grid slot containing the module
+     * @return a single inward flow indicator when linked, or an empty list
+     */
     @Override
     public List<ModuleFlowIndicator> getModuleFlowIndicators(
             ItemStack stack, MachineFrameworkBlockEntity blockEntity, int slotIndex) {
         GridDirection direction = getConfigDirection(stack);
         if (direction == null || getMode(stack) == JukeboxMode.DISABLED
-                || slotIndex < 0 || slotIndex >= MachineFrameworkBlockEntity.GRID_SIZE) {
+                || blockEntity == null || slotIndex < 0 || slotIndex >= blockEntity.getGridSize()) {
             return List.of();
         }
 
-        int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex);
+        int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex, blockEntity.getGridRows());
         if (adjacentSlot < 0
                 || !blockEntity.getModuleHandler().getStackInSlot(adjacentSlot).is(ModItems.IO_MODULE.get())) {
             return List.of();
@@ -332,6 +431,7 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
     /* NBT configuration helpers — single direction + mode                   */
     /* ==================================================================== */
 
+    /** Reads the configured adjacent grid direction, returning {@code null} for missing or invalid data. */
     @Nullable
     private GridDirection getConfigDirection(ItemStack stack) {
         CompoundTag cfg = getConfigTag(stack);
@@ -341,6 +441,11 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
         return GridDirection.VALUES[idx];
     }
 
+    /** Saves or removes the configured adjacent grid direction in the module's CustomData.
+     *
+     * @param stack module stack whose playlist direction is updated
+     * @param dir selected direction, or {@code null} to clear it
+     */
     private void saveConfigDirection(ItemStack stack, @Nullable GridDirection dir) {
         CompoundTag cfg = getConfigTagOrCreate(stack);
         if (dir == null) {
@@ -351,18 +456,29 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
         putConfigTag(stack, cfg);
     }
 
+    /** Reads the configured playlist mode, defaulting missing data to disabled.
+     *
+     * @param stack module stack containing playlist configuration
+     * @return configured mode or {@link JukeboxMode#DISABLED}
+     */
     private JukeboxMode getMode(ItemStack stack) {
         CompoundTag cfg = getConfigTag(stack);
         if (cfg == null || !cfg.contains("Mode")) return JukeboxMode.DISABLED;
         return JukeboxMode.fromId(cfg.getInt("Mode"));
     }
 
+    /** Saves the selected playlist mode in the module's CustomData.
+     *
+     * @param stack module stack whose mode is updated
+     * @param mode mode to persist
+     */
     private void saveMode(ItemStack stack, JukeboxMode mode) {
         CompoundTag cfg = getConfigTagOrCreate(stack);
         cfg.putInt("Mode", mode.ordinal());
         putConfigTag(stack, cfg);
     }
 
+    /** Returns the nested playlist configuration tag, or {@code null} when it is absent. */
     @Nullable
     private CompoundTag getConfigTag(ItemStack stack) {
         CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
@@ -372,6 +488,11 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
         return tag.getCompound(NBT_KEY);
     }
 
+    /** Returns the nested playlist configuration tag, creating it when needed.
+     *
+     * @param stack module stack whose configuration tag is accessed
+     * @return mutable nested playlist configuration tag
+     */
     private CompoundTag getConfigTagOrCreate(ItemStack stack) {
         CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
         CompoundTag tag = (cd != null) ? cd.copyTag() : new CompoundTag();
@@ -381,6 +502,11 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
         return tag.getCompound(NBT_KEY);
     }
 
+    /** Writes the nested playlist configuration tag back to the module stack.
+     *
+     * @param stack module stack to update
+     * @param cfg playlist configuration tag to store
+     */
     private void putConfigTag(ItemStack stack, CompoundTag cfg) {
         CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
         CompoundTag tag = (cd != null) ? cd.copyTag() : new CompoundTag();
@@ -388,34 +514,80 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
         stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
     }
 
-    private int getConfigIoSlotIndex(ItemStack stack, int slotIndex) {
+    /** Resolves the configured direction to an adjacent I/O module slot.
+     *
+     * @param stack module stack containing the selected direction
+     * @param slotIndex module-grid slot containing this Jukebox Module
+     * @param blockEntity machine whose grid layout determines adjacency
+     * @return adjacent slot index, or {@code -1} when no direction is configured
+     */
+    private int getConfigIoSlotIndex(ItemStack stack, int slotIndex, MachineFrameworkBlockEntity blockEntity) {
         GridDirection dir = getConfigDirection(stack);
-        return (dir != null) ? dir.getAdjacentSlotIndex(slotIndex) : -1;
+        return (dir != null) ? dir.getAdjacentSlotIndex(slotIndex, blockEntity.getGridLayout()) : -1;
     }
 
     /* ==================================================================== */
     /* Inline overlay system                                                 */
     /* ==================================================================== */
 
+    /** Checks whether the module's inline overlay hides a target slot in the default machine grid.
+     *
+     * @param configuringSlotIndex grid slot containing the configured module
+     * @param targetSlotIndex grid slot being tested
+     * @return whether the target is an overlay-covered adjacent slot
+     */
     @Override
     public boolean shouldHideSlot(int configuringSlotIndex, int targetSlotIndex) {
+        return shouldHideSlot(configuringSlotIndex, targetSlotIndex, MachineGridLayout.MACHINE_FRAMEWORK);
+    }
+
+    /** Checks overlay slot visibility using a row count to select the machine grid layout.
+     *
+     * @param configuringSlotIndex grid slot containing the configured module
+     * @param targetSlotIndex grid slot being tested
+     * @param gridRows number of rows in the machine grid
+     * @return whether the target is an overlay-covered adjacent slot
+     */
+    @Override
+    public boolean shouldHideSlot(int configuringSlotIndex, int targetSlotIndex, int gridRows) {
+        return shouldHideSlot(configuringSlotIndex, targetSlotIndex, MachineGridLayout.forRows(gridRows));
+    }
+
+    /** Checks whether the target is one of the direction-button positions for the given layout.
+     *
+     * @param configuringSlotIndex grid slot containing the configured module
+     * @param targetSlotIndex grid slot being tested
+     * @param gridLayout machine grid geometry
+     * @return whether the target is an overlay-covered adjacent slot
+     */
+    @Override
+    public boolean shouldHideSlot(int configuringSlotIndex, int targetSlotIndex, MachineGridLayout gridLayout) {
+        if (gridLayout == null || !gridLayout.containsSlot(configuringSlotIndex)
+                || !gridLayout.containsSlot(targetSlotIndex)) return false;
         // Don't hide the center slot — the disc is a real item that should be interactable
-        int row = configuringSlotIndex / MachineFrameworkBlockEntity.GRID_WIDTH;
-        int col = configuringSlotIndex % MachineFrameworkBlockEntity.GRID_WIDTH;
+        int row = gridLayout.rowOf(configuringSlotIndex);
+        int col = gridLayout.columnOf(configuringSlotIndex);
 
         // Hide adjacent slots (direction buttons)
-        if (row > 0 && targetSlotIndex == configuringSlotIndex - MachineFrameworkBlockEntity.GRID_WIDTH) return true;
-        if (row < MachineFrameworkBlockEntity.GRID_ROWS - 1 && targetSlotIndex == configuringSlotIndex + MachineFrameworkBlockEntity.GRID_WIDTH) return true;
+        if (row > 0 && targetSlotIndex == gridLayout.getAdjacentSlotIndex(configuringSlotIndex, GridDirection.UP)) return true;
+        if (row < gridLayout.rows() - 1
+                && targetSlotIndex == gridLayout.getAdjacentSlotIndex(configuringSlotIndex, GridDirection.DOWN)) return true;
         if (col > 0 && targetSlotIndex == configuringSlotIndex - 1) return true;
-        if (col < MachineFrameworkBlockEntity.GRID_WIDTH - 1 && targetSlotIndex == configuringSlotIndex + 1) return true;
-        return row > 0 && col > 0 && targetSlotIndex == configuringSlotIndex - MachineFrameworkBlockEntity.GRID_WIDTH - 1;
+        if (col < gridLayout.columns() - 1 && targetSlotIndex == configuringSlotIndex + 1) return true;
+        return row > 0 && col > 0
+                && targetSlotIndex == gridLayout.getAdjacentSlotIndex(
+                        gridLayout.getAdjacentSlotIndex(configuringSlotIndex, GridDirection.UP), GridDirection.LEFT);
     }
 
-    @Override
-    public boolean allowsCenterSlotInteraction() {
-        return true; // player can place/remove discs while config overlay is open
-    }
 
+    /** Checks whether the pointer is over a direction control or the close button, excluding the disc slot.
+     *
+     * @param mx pointer X coordinate
+     * @param my pointer Y coordinate
+     * @param slotX module slot's left coordinate
+     * @param slotY module slot's top coordinate
+     * @return whether the pointer is inside the clickable overlay
+     */
     @Override
     public boolean isInsideOverlay(double mx, double my, int slotX, int slotY) {
         // Direction buttons + close button — NOT the center slot (disc is a real item)
@@ -423,6 +595,14 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
         return isAnyDirectionButtonAt(mx, my, slotX, slotY) || close;
     }
 
+    /** Expands overlay hit detection slightly so tooltips remain stable around the control edges.
+     *
+     * @param mouseX pointer X coordinate
+     * @param mouseY pointer Y coordinate
+     * @param slotX module slot's left coordinate
+     * @param slotY module slot's top coordinate
+     * @return whether the pointer is within the tooltip hit area
+     */
     @Override
     public boolean isPointInOverlayForTooltip(double mouseX, double mouseY, int slotX, int slotY) {
         for (int offsetX = -1; offsetX <= 1; offsetX++) {
@@ -440,28 +620,59 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
     /* Direction config validation hooks                                     */
     /* ==================================================================== */
 
+    /** Checks whether the given direction is configured and enabled for playlist loading.
+     *
+     * @param stack installed module stack
+     * @param dir direction being queried
+     * @return whether this direction is the active playlist connection
+     */
     @Override
     public boolean isDirectionConfigured(ItemStack stack, GridDirection dir) {
         GridDirection cfgDir = getConfigDirection(stack);
         return cfgDir == dir && getMode(stack) != JukeboxMode.DISABLED;
     }
 
+    /** Clears this module's direction configuration when the grid direction is reset.
+     *
+     * @param stack installed module stack to update
+     * @param dir direction being reset
+     * @param be machine containing the module
+     * @param slotIndex module-grid slot containing the module
+     */
     @Override
     public void resetDirection(ItemStack stack, GridDirection dir, MachineFrameworkBlockEntity be, int slotIndex) {
         clearDirectionConfiguration(stack, be, slotIndex);
     }
 
+    /** Clears the playlist connection when its cycling mode is reset.
+     *
+     * @param stack installed module stack to update
+     * @param dir direction whose mode is being reset
+     * @param be machine containing the module
+     * @param slotIndex module-grid slot containing the module
+     */
     @Override
     public void resetDirectionMode(ItemStack stack, GridDirection dir, MachineFrameworkBlockEntity be, int slotIndex) {
         clearDirectionConfiguration(stack, be, slotIndex);
     }
 
+    /** Removes the configured connection and resets its playlist position.
+     *
+     * @param stack installed module stack to update
+     * @param be machine containing the module
+     * @param slotIndex module-grid slot containing the module
+     */
     private void clearDirectionConfiguration(ItemStack stack, MachineFrameworkBlockEntity be, int slotIndex) {
         saveConfigDirection(stack, null);
         saveMode(stack, JukeboxMode.DISABLED);
         resetPlaylistPosition(be, slotIndex);
     }
 
+    /** Resets the saved playlist cursor to its first entry.
+     *
+     * @param be machine containing the module
+     * @param slotIndex module-grid slot whose playlist cursor is reset
+     */
     private void resetPlaylistPosition(MachineFrameworkBlockEntity be, int slotIndex) {
         be.setModuleData(slotIndex, 2, 0);
         be.setModuleData(slotIndex, 3, 0);
@@ -473,6 +684,15 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
     /* Module removal guard                                                  */
     /* ==================================================================== */
 
+    /** Prevents removing the module while its current disc is actively playing.
+     *
+     * @param level world containing the machine
+     * @param pos machine position
+     * @param be machine containing the module
+     * @param slotIndex module-grid slot containing the module
+     * @param stack installed module stack
+     * @return whether the module may be picked up
+     */
     @Override
     public boolean mayPickupModule(Level level, BlockPos pos, MachineFrameworkBlockEntity be, int slotIndex, ItemStack stack) {
         // Lock module while a song is actively playing
@@ -483,11 +703,27 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
     /* Click handling (client) & server sync                                 */
     /* ==================================================================== */
 
+    /** Applies a direction-mode click using the configured forward or reverse cycle.
+     *
+     * @param stack installed module stack to update
+     * @param direction adjacent grid direction selected
+     * @param be machine containing the module
+     * @param slotIndex module-grid slot containing the module
+     * @param shiftHeld whether the reverse mode cycle was requested
+     */
     @Override
     public void toggleDirectionMode(ItemStack stack, GridDirection direction, MachineFrameworkBlockEntity be, int slotIndex, boolean shiftHeld) {
         applyDirectionMode(stack, direction, be, slotIndex, shiftHeld);
     }
 
+    /** Selects or cycles the I/O connection and resets playlist progress when its mode changes.
+     *
+     * @param stack installed module stack to update
+     * @param direction adjacent grid direction selected
+     * @param be machine containing the module
+     * @param slotIndex module-grid slot containing the module
+     * @param shiftHeld whether to cycle backward or select shuffle mode
+     */
     private void applyDirectionMode(ItemStack stack, GridDirection direction,
                                     MachineFrameworkBlockEntity be, int slotIndex, boolean shiftHeld) {
         if (!isAdjacentModuleAllowed(getAdjacentModuleType(be, slotIndex, direction))) return;
@@ -510,6 +746,17 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
         resetPlaylistPosition(be, slotIndex);
     }
 
+    /** Handles client clicks on direction controls and synchronizes valid changes to the server.
+     *
+     * @param mx pointer X coordinate
+     * @param my pointer Y coordinate
+     * @param slotX module slot's left coordinate
+     * @param slotY module slot's top coordinate
+     * @param stack installed module stack
+     * @param be machine containing the module
+     * @param slotIndex module-grid slot containing the module
+     * @param mc client instance used for player feedback and packet dispatch
+     */
     @Override
     public void handleCustomClick(double mx, double my, int slotX, int slotY, ItemStack stack,
                                   MachineFrameworkBlockEntity be, int slotIndex,
@@ -519,7 +766,8 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
         // Auto-validate stale direction config
         validateAndSyncDirectionConfig(stack, be, slotIndex);
 
-        GridDirection clicked = getClickedDirection(slotX, slotY, mx, my, slotIndex);
+        GridDirection clicked = getClickedDirection(
+                slotX, slotY, mx, my, slotIndex, be.getGridRows());
         if (clicked != null && isAdjacentModuleAllowed(getAdjacentModuleType(be, slotIndex, clicked))) {
             mc.player.playNotifySound(net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK.value(),
                     net.minecraft.sounds.SoundSource.PLAYERS, 0.5F, 1.0F);
@@ -536,6 +784,15 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
     /* Overlay rendering                                                     */
     /* ==================================================================== */
 
+    /** Draws the playlist direction buttons, disc slot, progress bar, and close control.
+     *
+     * @param graphics GUI graphics context
+     * @param slotX module slot's left coordinate
+     * @param slotY module slot's top coordinate
+     * @param stack installed module stack
+     * @param be machine containing the module
+     * @param font font used for labels and item decorations
+     */
     @Override
     public void renderCustomOverlay(GuiGraphics graphics, int slotX, int slotY, ItemStack stack,
                                     MachineFrameworkBlockEntity be, net.minecraft.client.gui.Font font) {
@@ -578,6 +835,17 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
         drawCloseButton(graphics, font, slotX, slotY);
     }
 
+    /** Describes the close control or the playlist mode available at the hovered direction.
+     *
+     * @param mouseX pointer X coordinate
+     * @param mouseY pointer Y coordinate
+     * @param slotX module slot's left coordinate
+     * @param slotY module slot's top coordinate
+     * @param stack installed module stack
+     * @param blockEntity machine containing the module
+     * @param slotIndex module-grid slot containing the module
+     * @return tooltip lines for the hovered control, or an empty list
+     */
     @Override
     public List<Component> getCustomOverlayTooltip(double mouseX, double mouseY, int slotX, int slotY,
                                                    ItemStack stack, MachineFrameworkBlockEntity blockEntity,
@@ -587,7 +855,8 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
                     .withStyle(ChatFormatting.RED));
         }
 
-        GridDirection direction = getClickedDirection(slotX, slotY, mouseX, mouseY, slotIndex);
+        GridDirection direction = getClickedDirection(
+                slotX, slotY, mouseX, mouseY, slotIndex, blockEntity.getGridRows());
         if (direction == null) return List.of();
 
         boolean compatible = isAdjacentModuleAllowed(getAdjacentModuleType(blockEntity, slotIndex, direction));
@@ -617,6 +886,18 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
         return lines;
     }
 
+    /** Draws one direction button using its connection availability and selected playlist mode.
+     *
+     * @param g GUI graphics context
+     * @param font font used for the mode label
+     * @param slotIndex module-grid slot containing this module
+     * @param be machine containing the module
+     * @param x button center X coordinate
+     * @param y button center Y coordinate
+     * @param dir adjacent grid direction represented by the button
+     * @param mode current playlist mode
+     * @param cfgDir configured playlist direction
+     */
     private void drawButton(GuiGraphics g, net.minecraft.client.gui.Font font, int slotIndex,
                             MachineFrameworkBlockEntity be, int x, int y,
                             GridDirection dir, JukeboxMode mode, GridDirection cfgDir) {
@@ -643,12 +924,23 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
     /* Music disc detection & playback                                       */
     /* ==================================================================== */
 
+    /** Recognizes discs from the shared item tag or the jukebox-playable data component.
+     *
+     * @param stack candidate item stack
+     * @return whether the stack represents a music disc
+     */
     private static boolean isMusicDisc(ItemStack stack) {
         if (stack.isEmpty()) return false;
         if (stack.is(ModTags.Items.MUSIC_DISCS)) return true;
         return stack.get(DataComponents.JUKEBOX_PLAYABLE) != null;
     }
 
+    /** Resolves a disc's song duration, using three minutes when song data is unavailable.
+     *
+     * @param stack music disc stack
+     * @param level world providing registry access
+     * @return duration in game ticks
+     */
     private static int getDiscDurationTicks(ItemStack stack, Level level) {
         Optional<Holder<JukeboxSong>> song = JukeboxSong.fromStack(level.registryAccess(), stack);
         if (song.isPresent()) {
@@ -707,6 +999,7 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
         final Direction accessSide;
         final int slotIndex;
 
+        /** Captures the block, access face, and slot for one external playlist entry. */
         PlaylistPosition(BlockPos pos, Direction side, int slot) {
             this.externalPos = pos;
             this.accessSide = side;
@@ -723,7 +1016,7 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
             MachineFrameworkBlockEntity be, int slotIndex, ItemStack moduleStack) {
 
         List<PlaylistPosition> playlist = new ArrayList<>();
-        int adjSlot = getConfigIoSlotIndex(moduleStack, slotIndex);
+        int adjSlot = getConfigIoSlotIndex(moduleStack, slotIndex, be);
         if (adjSlot < 0) return playlist;
 
         ItemStack adjModule = be.getModuleHandler().getStackInSlot(adjSlot);
@@ -790,6 +1083,14 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
     /* Core tick logic                                                       */
     /* ==================================================================== */
 
+    /** Processes playback, redstone gating, disc return, and automatic playlist loading on the server.
+     *
+     * @param level world containing the machine
+     * @param pos machine position
+     * @param be machine containing the module
+     * @param slotIndex module-grid slot containing this Jukebox Module
+     * @param moduleStack installed module stack with playlist and redstone configuration
+     */
     @Override
     protected void processModule(Level level, BlockPos pos, MachineFrameworkBlockEntity be,
                                  int slotIndex, ItemStack moduleStack) {
@@ -1158,6 +1459,13 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
         be.setModuleObject(slotIndex + 100, order); // offset to avoid conflict with JukeboxSongPlayer
     }
 
+    /** Converts remaining playback ticks into the elapsed fraction used by the progress overlay.
+     *
+     * @param stack installed module stack
+     * @param be machine containing the module
+     * @param slotIndex module-grid slot containing the module
+     * @return elapsed playback fraction from zero to one
+     */
     @Override
     public float getProgressPercent(ItemStack stack, MachineFrameworkBlockEntity be, int slotIndex) {
         int progress = be.getModuleData(slotIndex, 0);
@@ -1166,6 +1474,15 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
         return 1.0F - ((float) progress / total);
     }
 
+    /** Returns the vanilla comparator value for the disc loaded in this module.
+     *
+     * @param level world providing song registry data
+     * @param pos machine position
+     * @param blockEntity machine containing the module
+     * @param slotIndex module-grid slot containing the module
+     * @param moduleStack installed module stack
+     * @return current song comparator value, or zero when no valid song is available
+     */
     @Override
     public int getComparatorOutputSignal(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity,
                                          int slotIndex, ItemStack moduleStack) {
@@ -1204,6 +1521,15 @@ public class JukeboxModuleItem extends ProcessingModuleItem implements IModuleRe
         );
     }
 
+    /** Draws the active song's elapsed progress bar along the bottom of the module slot when progress is positive.
+     *
+     * @param graphics screen graphics
+     * @param slotX module slot screen X coordinate
+     * @param slotY module slot screen Y coordinate
+     * @param stack Jukebox Module stack
+     * @param blockEntity machine containing the module
+     * @param slotIndex installed module slot
+     */
     @Override
     public void renderModuleStatusOverlay(GuiGraphics graphics, int slotX, int slotY, ItemStack stack,
                                           MachineFrameworkBlockEntity blockEntity, int slotIndex) {

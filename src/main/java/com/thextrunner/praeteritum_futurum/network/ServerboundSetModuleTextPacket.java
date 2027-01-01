@@ -18,6 +18,10 @@ import org.jetbrains.annotations.NotNull;
  * <p>
  * This packet is used by any module implementing ITextInputModule, making it reusable
  * for third-party modders.
+ *
+ * @param text new text value
+ * @param slotIndex module-grid slot containing the text-input module
+ * @param blockPos position of the Machine Framework
  */
 public record ServerboundSetModuleTextPacket(String text, int slotIndex, BlockPos blockPos) implements CustomPacketPayload {
     public static final Type<ServerboundSetModuleTextPacket> TYPE =
@@ -30,11 +34,17 @@ public record ServerboundSetModuleTextPacket(String text, int slotIndex, BlockPo
             ServerboundSetModuleTextPacket::new
     );
 
+    /** Returns the registered payload discriminator for this packet. */
     @Override
     public @NotNull Type<? extends CustomPacketPayload> type() {
         return TYPE;
     }
 
+    /** Encodes the text as the module's validated setting update.
+     *
+     * @param packet text update request
+     * @param context server payload context
+     */
     public static void handle(ServerboundSetModuleTextPacket packet, IPayloadContext context) {
         context.enqueueWork(() -> {
             ServerPlayer player = (ServerPlayer) context.player();

@@ -10,6 +10,7 @@ import com.thextrunner.praeteritum_futurum.api.module.RedstoneControlMode;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleSettingContext;
 import com.thextrunner.praeteritum_futurum.block.ModBlocks;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
+import com.thextrunner.praeteritum_futurum.fluid.ModFluids;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.item.custom.BaseModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.FilterModuleItem;
@@ -33,23 +34,37 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.items.ItemStackHandler;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
+/** GameTests for module configuration contexts, menu validation, permissions, and persistence. */
 @PrefixGameTestTemplate(false)
 public class ModuleMenuProviderGameTests {
     private static final String TEST_TEMPLATE = "ruined_outpost";
     private static final String TEST_NAMESPACE = "praeteritum_futurum";
 
+    /** Creates the module menu provider GameTest suite. */
+    public ModuleMenuProviderGameTests() {
+    }
+
+    /** Checks a module setting context exposes only the configured machine position and module slot.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void moduleSettingContextProvidesScopedTargetData(GameTestHelper helper) {
         Player player = helper.makeMockPlayer(GameType.SURVIVAL);
@@ -80,6 +95,10 @@ public class ModuleMenuProviderGameTests {
         helper.succeed();
     }
 
+    /** Checks packet lookup accepts only the matching nearby Machine Info menu and interaction range.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void modulePacketMenuLookupRequiresMatchingNearbyMachineMenu(GameTestHelper helper) {
         Player player = helper.makeMockPlayer(GameType.SURVIVAL);
@@ -144,6 +163,10 @@ public class ModuleMenuProviderGameTests {
         helper.succeed();
     }
 
+    /** Checks shared setting validation enforces module-specific values and machine edit permissions.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void moduleSettingsUseSharedValidationAndMenuPermissions(GameTestHelper helper) {
         Player owner = helper.makeMockPlayer(GameType.SURVIVAL);
@@ -317,6 +340,10 @@ public class ModuleMenuProviderGameTests {
         helper.succeed();
     }
 
+    /** Checks Filter mode changes use shared validation and reject out-of-range values.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void filterModeUsesSharedModuleSettingValidation(GameTestHelper helper) {
         Player owner = helper.makeMockPlayer(GameType.SURVIVAL);
@@ -358,6 +385,10 @@ public class ModuleMenuProviderGameTests {
         helper.succeed();
     }
 
+    /** Checks Redstone Control setting updates accept supported modes and reject unsupported ones.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void redstoneControlModeUsesSharedModuleSettingValidation(GameTestHelper helper) {
         Player owner = helper.makeMockPlayer(GameType.SURVIVAL);
@@ -408,6 +439,10 @@ public class ModuleMenuProviderGameTests {
         helper.succeed();
     }
 
+    /** Checks closing a generic module menu saves Filter inventory contents through its provider.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void genericMenuDelegatesFilterPersistenceToProvider(GameTestHelper helper) {
         Player player = helper.makeMockPlayer(GameType.SURVIVAL);
@@ -437,6 +472,265 @@ public class ModuleMenuProviderGameTests {
         helper.succeed();
     }
 
+    /** Checks ordinary clicks and shift-clicks treat filled containers as item filters, while empty-cursor clicks clear entries.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void filterMenuDistinguishesItemFiltersFromFluidSamples(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
+        helper.getLevel().setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
+        if (!(helper.getLevel().getBlockEntity(machinePos) instanceof MachineFrameworkBlockEntity machine)) {
+            helper.fail("Machine framework block must create its block entity");
+            return;
+        }
+
+        ItemStack moduleStack = new ItemStack(ModItems.FILTER_MODULE.get());
+        machine.getModuleHandler().setStackInSlot(0, moduleStack);
+        GenericModuleConfigMenu menu = new GenericModuleConfigMenu(
+                0, player.getInventory(), moduleStack, 0, machinePos);
+        player.containerMenu = menu;
+
+        ItemStack waterBuckets = new ItemStack(Items.WATER_BUCKET);
+        menu.setCarried(waterBuckets);
+
+        FilterModuleItem filterModule = (FilterModuleItem) moduleStack.getItem();
+        filterModule.handleMenuClick(menu, 0, 0, ClickType.PICKUP, player);
+        if (!FilterModuleItem.getFluidFilterSample(menu.getModuleStack(), 0,
+                        helper.getLevel().registryAccess()).isEmpty()
+                || !menu.slots.get(0).getItem().is(Items.WATER_BUCKET)
+                || menu.getCarried().getCount() != 1) {
+            helper.fail("An ordinary click should add a filled container as an item filter and leave the cursor unchanged");
+            return;
+        }
+
+        menu.setCarried(ItemStack.EMPTY);
+        filterModule.handleMenuClick(menu, 0, 0, ClickType.PICKUP, player);
+        player.getInventory().setItem(9, waterBuckets.copy());
+        menu.clicked(menu.getModuleSlotCount(), 0, ClickType.QUICK_MOVE, player);
+        FluidStack sampled = FilterModuleItem.getFluidFilterSample(
+                menu.getModuleStack(), 0, helper.getLevel().registryAccess());
+        if (!sampled.isEmpty()
+                || !menu.slots.get(0).getItem().is(Items.WATER_BUCKET)
+                || !player.getInventory().getItem(9).is(Items.WATER_BUCKET)) {
+            helper.fail("Shift-clicking a filled container should add it as an item filter without sampling its fluid");
+            return;
+        }
+
+        menu.setCarried(ItemStack.EMPTY);
+        filterModule.handleMenuClick(menu, 0, 0, ClickType.PICKUP, player);
+        player.getInventory().setItem(10, new ItemStack(Items.STONE));
+        filterModule.handleQuickMove(menu, player, menu.getModuleSlotCount() + 1);
+        if (!menu.slots.get(0).getItem().is(Items.STONE)
+                || !FilterModuleItem.getFluidFilterSample(menu.getModuleStack(), 0,
+                helper.getLevel().registryAccess()).isEmpty()) {
+            helper.fail("Shift-clicking a non-fluid item should continue to add an item filter");
+            return;
+        }
+
+        menu.setCarried(ItemStack.EMPTY);
+        filterModule.handleMenuClick(menu, 0, 0, ClickType.PICKUP, player);
+        if (!FilterModuleItem.getFluidFilterSample(menu.getModuleStack(), 0,
+                helper.getLevel().registryAccess()).isEmpty()) {
+            helper.fail("Clicking a filter slot with an empty cursor should clear its entry");
+            return;
+        }
+        menu.removed(player);
+        helper.succeed();
+    }
+
+    /** Checks drag actions across Filter slots apply filter clicks without consuming the carried stack.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void filterMenuDragAppliesClickActionsToFilterSlots(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
+        helper.getLevel().setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
+        if (!(helper.getLevel().getBlockEntity(machinePos) instanceof MachineFrameworkBlockEntity machine)) {
+            helper.fail("Machine framework block must create its block entity");
+            return;
+        }
+
+        ItemStack moduleStack = new ItemStack(ModItems.FILTER_MODULE.get());
+        machine.getModuleHandler().setStackInSlot(0, moduleStack);
+        GenericModuleConfigMenu menu = new GenericModuleConfigMenu(
+                0, player.getInventory(), moduleStack, 0, machinePos);
+        player.containerMenu = menu;
+
+        ItemStack carriedItems = new ItemStack(Items.STONE, 8);
+        menu.setCarried(carriedItems);
+        quickCraft(menu, -1, AbstractContainerMenu.QUICKCRAFT_HEADER_START,
+                AbstractContainerMenu.QUICKCRAFT_TYPE_CHARITABLE, player);
+        quickCraft(menu, 0, AbstractContainerMenu.QUICKCRAFT_HEADER_CONTINUE,
+                AbstractContainerMenu.QUICKCRAFT_TYPE_CHARITABLE, player);
+        quickCraft(menu, 1, AbstractContainerMenu.QUICKCRAFT_HEADER_CONTINUE,
+                AbstractContainerMenu.QUICKCRAFT_TYPE_CHARITABLE, player);
+        quickCraft(menu, -1, AbstractContainerMenu.QUICKCRAFT_HEADER_END,
+                AbstractContainerMenu.QUICKCRAFT_TYPE_CHARITABLE, player);
+        if (!menu.slots.get(0).getItem().is(Items.STONE)
+                || !menu.slots.get(1).getItem().is(Items.STONE)
+                || menu.getCarried().getCount() != 8) {
+            helper.fail("Left-click dragging across filter slots should apply the item-filter action without consuming the cursor stack");
+            return;
+        }
+
+        menu.setCarried(new ItemStack(Items.WATER_BUCKET));
+        quickCraft(menu, -1, AbstractContainerMenu.QUICKCRAFT_HEADER_START,
+                AbstractContainerMenu.QUICKCRAFT_TYPE_GREEDY, player);
+        quickCraft(menu, 0, AbstractContainerMenu.QUICKCRAFT_HEADER_CONTINUE,
+                AbstractContainerMenu.QUICKCRAFT_TYPE_GREEDY, player);
+        quickCraft(menu, 1, AbstractContainerMenu.QUICKCRAFT_HEADER_CONTINUE,
+                AbstractContainerMenu.QUICKCRAFT_TYPE_GREEDY, player);
+        quickCraft(menu, -1, AbstractContainerMenu.QUICKCRAFT_HEADER_END,
+                AbstractContainerMenu.QUICKCRAFT_TYPE_GREEDY, player);
+        FluidStack firstSample = FilterModuleItem.getFluidFilterSample(
+                menu.getModuleStack(), 0, helper.getLevel().registryAccess());
+        FluidStack secondSample = FilterModuleItem.getFluidFilterSample(
+                menu.getModuleStack(), 1, helper.getLevel().registryAccess());
+        if (firstSample.isEmpty() || secondSample.isEmpty()
+                || !menu.slots.get(0).getItem().isEmpty() || !menu.slots.get(1).getItem().isEmpty()
+                || !menu.getCarried().is(Items.WATER_BUCKET)) {
+            helper.fail("Right-click dragging across filter slots should sample fluid like right-clicking without consuming the container");
+            return;
+        }
+        helper.succeed();
+    }
+
+    /** Checks dragging over player inventory slots retains normal container-menu handling.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void filterMenuInventoryDragUsesVanillaHandling(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
+        helper.getLevel().setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
+        if (!(helper.getLevel().getBlockEntity(machinePos) instanceof MachineFrameworkBlockEntity machine)) {
+            helper.fail("Machine framework block must create its block entity");
+            return;
+        }
+
+        ItemStack moduleStack = new ItemStack(ModItems.FILTER_MODULE.get());
+        machine.getModuleHandler().setStackInSlot(0, moduleStack);
+        GenericModuleConfigMenu menu = new GenericModuleConfigMenu(
+                0, player.getInventory(), moduleStack, 0, machinePos);
+        player.containerMenu = menu;
+
+        menu.setCarried(new ItemStack(Items.STONE, 8));
+        quickCraft(menu, -1, AbstractContainerMenu.QUICKCRAFT_HEADER_START,
+                AbstractContainerMenu.QUICKCRAFT_TYPE_CHARITABLE, player);
+        quickCraft(menu, menu.getModuleSlotCount(), AbstractContainerMenu.QUICKCRAFT_HEADER_CONTINUE,
+                AbstractContainerMenu.QUICKCRAFT_TYPE_CHARITABLE, player);
+        quickCraft(menu, menu.getModuleSlotCount() + 1, AbstractContainerMenu.QUICKCRAFT_HEADER_CONTINUE,
+                AbstractContainerMenu.QUICKCRAFT_TYPE_CHARITABLE, player);
+        quickCraft(menu, -1, AbstractContainerMenu.QUICKCRAFT_HEADER_END,
+                AbstractContainerMenu.QUICKCRAFT_TYPE_CHARITABLE, player);
+        if (menu.slots.get(menu.getModuleSlotCount()).getItem().getCount() != 4
+                || menu.slots.get(menu.getModuleSlotCount() + 1).getItem().getCount() != 4
+                || !menu.getCarried().isEmpty()) {
+            helper.fail("Left-click dragging across player inventory slots should use vanilla even distribution");
+            return;
+        }
+
+        menu.setCarried(new ItemStack(Items.STONE, 4));
+        quickCraft(menu, -1, AbstractContainerMenu.QUICKCRAFT_HEADER_START,
+                AbstractContainerMenu.QUICKCRAFT_TYPE_GREEDY, player);
+        quickCraft(menu, menu.getModuleSlotCount() + 2, AbstractContainerMenu.QUICKCRAFT_HEADER_CONTINUE,
+                AbstractContainerMenu.QUICKCRAFT_TYPE_GREEDY, player);
+        quickCraft(menu, menu.getModuleSlotCount() + 3, AbstractContainerMenu.QUICKCRAFT_HEADER_CONTINUE,
+                AbstractContainerMenu.QUICKCRAFT_TYPE_GREEDY, player);
+        quickCraft(menu, -1, AbstractContainerMenu.QUICKCRAFT_HEADER_END,
+                AbstractContainerMenu.QUICKCRAFT_TYPE_GREEDY, player);
+        if (menu.slots.get(menu.getModuleSlotCount() + 2).getItem().getCount() != 1
+                || menu.slots.get(menu.getModuleSlotCount() + 3).getItem().getCount() != 1
+                || menu.getCarried().getCount() != 2) {
+            helper.fail("Right-click dragging across player inventory slots should use vanilla one-item distribution");
+            return;
+        }
+        helper.succeed();
+    }
+
+    /** Checks right-click sampling records fluid from cursor-held containers without consuming them.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void filterMenuSamplesFluidFromCursorHeldContainers(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
+        helper.getLevel().setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
+        if (!(helper.getLevel().getBlockEntity(machinePos) instanceof MachineFrameworkBlockEntity machine)) {
+            helper.fail("Machine framework block must create its block entity");
+            return;
+        }
+
+        ItemStack moduleStack = new ItemStack(ModItems.FILTER_MODULE.get());
+        machine.getModuleHandler().setStackInSlot(0, moduleStack);
+        GenericModuleConfigMenu menu = new GenericModuleConfigMenu(
+                0, player.getInventory(), moduleStack, 0, machinePos);
+        player.containerMenu = menu;
+
+        menu.setCarried(new ItemStack(Items.WATER_BUCKET));
+        menu.clicked(0, 1, ClickType.PICKUP, player);
+        FluidStack sampledWaterBucket = FilterModuleItem.getFluidFilterSample(
+                menu.getModuleStack(), 0, helper.getLevel().registryAccess());
+        if (sampledWaterBucket.isEmpty() || sampledWaterBucket.getFluid() != Fluids.WATER
+                || !menu.slots.get(0).getItem().isEmpty() || !menu.getCarried().is(Items.WATER_BUCKET)) {
+            helper.fail("Right-clicking a cursor-held water bucket should sample water without consuming the bucket");
+            return;
+        }
+
+        menu.setCarried(ItemStack.EMPTY);
+        menu.clicked(0, 0, ClickType.PICKUP, player);
+        menu.setCarried(new ItemStack(Items.WATER_BUCKET));
+        menu.clicked(0, 1, ClickType.QUICK_MOVE, player);
+        FluidStack sampledModifiedClick = FilterModuleItem.getFluidFilterSample(
+                menu.getModuleStack(), 0, helper.getLevel().registryAccess());
+        if (sampledModifiedClick.isEmpty() || sampledModifiedClick.getFluid() != Fluids.WATER
+                || !menu.slots.get(0).getItem().isEmpty() || !menu.getCarried().is(Items.WATER_BUCKET)) {
+            helper.fail("A right-click dispatched as QUICK_MOVE should sample fluid instead of adding the container item");
+            return;
+        }
+
+        menu.setCarried(ItemStack.EMPTY);
+        menu.clicked(0, 0, ClickType.PICKUP, player);
+        ItemStack waterBottle = new ItemStack(Items.POTION);
+        waterBottle.set(DataComponents.POTION_CONTENTS, new PotionContents(Potions.WATER));
+        menu.setCarried(waterBottle.copy());
+        menu.clicked(0, 1, ClickType.PICKUP, player);
+        FluidStack sampledWaterBottle = FilterModuleItem.getFluidFilterSample(
+                menu.getModuleStack(), 0, helper.getLevel().registryAccess());
+        if (sampledWaterBottle.isEmpty() || sampledWaterBottle.getFluid() != Fluids.WATER
+                || sampledWaterBottle.getAmount() != 250 || !menu.slots.get(0).getItem().isEmpty()
+                || !menu.getCarried().is(Items.POTION)) {
+            helper.fail("Right-clicking a cursor-held Water Bottle should sample 250 mB of water without consuming it");
+            return;
+        }
+
+        menu.setCarried(ItemStack.EMPTY);
+        menu.clicked(0, 0, ClickType.PICKUP, player);
+        menu.setCarried(new ItemStack(Items.EXPERIENCE_BOTTLE));
+        menu.clicked(0, 1, ClickType.PICKUP, player);
+        FluidStack sampledExperienceBottle = FilterModuleItem.getFluidFilterSample(
+                menu.getModuleStack(), 0, helper.getLevel().registryAccess());
+        if (sampledExperienceBottle.isEmpty() || sampledExperienceBottle.getFluid() != ModFluids.EXPERIENCE.get()
+                || sampledExperienceBottle.getAmount() != 140 || !menu.slots.get(0).getItem().isEmpty()
+                || !menu.getCarried().is(Items.EXPERIENCE_BOTTLE)) {
+            helper.fail("Right-clicking a cursor-held Bottle o' Enchanting should sample 140 mB of XP fluid without consuming it");
+            return;
+        }
+
+        menu.removed(player);
+        helper.succeed();
+    }
+
+    /** Checks module menu provider callbacks receive the configured target and context-based menu access.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void moduleMenuContextCallbacksReceiveConfiguredTarget(GameTestHelper helper) {
         Player player = helper.makeMockPlayer(GameType.SURVIVAL);
@@ -455,23 +749,27 @@ public class ModuleMenuProviderGameTests {
         AtomicBoolean saveCalled = new AtomicBoolean();
         AtomicBoolean clickCalled = new AtomicBoolean();
         IModuleMenuProvider provider = new IModuleMenuProvider() {
+            /** Records whether slot construction receives the configured module index. */
             @Override
             public void addModuleSlots(Inventory playerInventory, ItemStack stack, BlockPos pos,
                                       Consumer<Slot> slotAdder, int moduleSlotIndex) {
                 slotsReceivedIndex.set(moduleSlotIndex == 0);
             }
 
+            /** Records whether menu persistence receives the active menu context. */
             @Override
             public void saveMenuData(IModuleMenuContext context, HolderLookup.Provider registries) {
                 saveCalled.set(context == menu);
             }
 
+            /** Records whether click handling receives the active menu context. */
             @Override
             public void handleMenuClick(IModuleMenuContext context, int slotId, int button,
                                         ClickType clickType, Player clicker) {
                 clickCalled.set(context == menu);
             }
 
+            /** Returns a marker item only when quick-move handling receives the active menu context. */
             @Override
             public ItemStack handleQuickMove(IModuleMenuContext context, Player clicker, int index) {
                 return context == menu ? new ItemStack(Items.APPLE) : ItemStack.EMPTY;
@@ -496,6 +794,10 @@ public class ModuleMenuProviderGameTests {
         helper.succeed();
     }
 
+    /** Checks multiple config viewers are tracked independently and removed when their module leaves the grid.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void moduleConfigViewerTrackingSupportsMultiplePlayersAndClearsOnRemoval(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
@@ -533,6 +835,10 @@ public class ModuleMenuProviderGameTests {
         helper.succeed();
     }
 
+    /** Checks a generic menu with no module-owned slots leaves player inventory slots accessible.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void genericMenuWithoutModuleSlotsKeepsPlayerInventoryAccessible(GameTestHelper helper) {
         Player visitor = helper.makeMockPlayer(GameType.SURVIVAL);
@@ -560,6 +866,10 @@ public class ModuleMenuProviderGameTests {
         helper.succeed();
     }
 
+    /** Checks closing a generic Redstone menu persists its circuit inventory through the provider.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void genericMenuDelegatesRedstonePersistenceToProvider(GameTestHelper helper) {
         Player player = helper.makeMockPlayer(GameType.SURVIVAL);
@@ -590,6 +900,10 @@ public class ModuleMenuProviderGameTests {
         helper.succeed();
     }
 
+    /** Checks visitors can view private Redstone contents but cannot take or quick-move components.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void privateRedstoneMenuBlocksVisitorItemTransfers(GameTestHelper helper) {
         Player owner = helper.makeMockPlayer(GameType.SURVIVAL);
@@ -643,6 +957,10 @@ public class ModuleMenuProviderGameTests {
         helper.succeed();
     }
 
+    /** Checks simultaneous Redstone menus share one live inventory rather than stale snapshots.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void simultaneousRedstoneMenusShareItemInventory(GameTestHelper helper) {
         Player playerA = helper.makeMockPlayer(GameType.SURVIVAL);
@@ -687,5 +1005,18 @@ public class ModuleMenuProviderGameTests {
             return;
         }
         helper.succeed();
+    }
+
+    /** Sends one quick-craft stage through the menu's normal click handler.
+     *
+     * @param menu generic module configuration menu
+     * @param slotId menu slot index, or a negative ID for the quick-craft header/finalization stage
+     * @param header quick-craft phase mask
+     * @param type quick-craft distribution type
+     * @param player player performing the drag
+     */
+    private static void quickCraft(GenericModuleConfigMenu menu, int slotId, int header, int type, Player player) {
+        int button = AbstractContainerMenu.getQuickcraftMask(header, type);
+        menu.clicked(slotId, button, ClickType.QUICK_CRAFT, player);
     }
 }

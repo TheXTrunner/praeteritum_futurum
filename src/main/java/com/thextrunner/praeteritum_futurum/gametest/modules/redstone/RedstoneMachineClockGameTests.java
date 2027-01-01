@@ -26,11 +26,20 @@ import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+/** GameTests for scheduled machine redstone clocks and parity with world repeater behavior. */
 @PrefixGameTestTemplate(false)
 public class RedstoneMachineClockGameTests {
     private static final String TEST_TEMPLATE = "ruined_outpost";
     private static final String TEST_NAMESPACE = "praeteritum_futurum";
 
+    /** Creates the machine redstone clock GameTest suite. */
+    public RedstoneMachineClockGameTests() {
+    }
+
+    /** Checks the machine tick keeps a minimum-delay two-repeater loop alternating after startup.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void machineTickKeepsMinimumDelayTwoRepeaterClockAlternating(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
@@ -101,6 +110,10 @@ public class RedstoneMachineClockGameTests {
         nextTick[0].run();
     }
 
+    /** Checks repeater-clock transitions reach machine output while the vanilla lamp remains lit through its delay.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void repeaterClockPulsesMachineOutputWhileLampOffDelayKeepsItLit(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
@@ -196,6 +209,10 @@ public class RedstoneMachineClockGameTests {
         nextTick[0].run();
     }
 
+    /** Checks the machine's two-tick repeater clock switches on the same ticks as a vanilla circuit.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE,
             batch = "redstoneClockParity", timeoutTicks = 80)
     public static void machineTwoTickRepeaterClockMatchesVanillaOutputTicks(GameTestHelper helper) {
@@ -331,6 +348,10 @@ public class RedstoneMachineClockGameTests {
         nextTick[0].run();
     }
 
+    /** Checks a powered external repeater starts a continuing minimum-delay machine repeater clock.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void externalRepeaterStartsMinimumDelayRepeaterClock(GameTestHelper helper) {
         // Keep the repeater's support block away from the framework's adjacent rerun command block.
@@ -429,6 +450,12 @@ public class RedstoneMachineClockGameTests {
         nextTick[0].run();
     }
 
+    /** Saves a circuit into a Redstone Module stack and mirrors its components into the item inventory.
+     *
+     * @param registries registry access for component item serialization
+     * @param circuit circuit whose component layout and state are copied
+     * @return configured Redstone Module stack
+     */
     private static ItemStack createRedstoneModule(HolderLookup.Provider registries, RedstoneCircuit circuit) {
         ItemStack moduleStack = new ItemStack(ModItems.REDSTONE_MODULE.get());
         ItemStackHandler inventory = RedstoneModuleItem.getRedstoneInventory(moduleStack, registries);
@@ -443,6 +470,10 @@ public class RedstoneMachineClockGameTests {
         return moduleStack;
     }
 
+    /** Creates an I/O Module stack with every face explicitly disabled.
+     *
+     * @return I/O Module stack ready for test-specific face configuration
+     */
     private static ItemStack createConfiguredIoModule() {
         ItemStack moduleStack = new ItemStack(ModItems.IO_MODULE.get());
         for (RelativeSide side : RelativeSide.values()) {
@@ -451,6 +482,11 @@ public class RedstoneMachineClockGameTests {
         return moduleStack;
     }
 
+    /** Maps a circuit component enum to the item installed in its corresponding test slot.
+     *
+     * @param component component to represent as an item
+     * @return vanilla or mod item used by the component inventory
+     */
     private static Item componentItem(RedstoneComponent component) {
         return switch (component) {
             case WIRE -> Items.REDSTONE;
@@ -469,6 +505,13 @@ public class RedstoneMachineClockGameTests {
         };
     }
 
+    /** Appends the two repeater powered bits and a separator to the observed clock timeline.
+     *
+     * @param timeline output buffer for the timeline
+     * @param circuit circuit providing repeater states
+     * @param firstRepeater first repeater circuit slot
+     * @param secondRepeater second repeater circuit slot
+     */
     private static void appendRepeaterClockState(StringBuilder timeline, RedstoneCircuit circuit,
                                                  int firstRepeater, int secondRepeater) {
         timeline.append(circuit.getSlotData(firstRepeater).repeaterPowered ? '1' : '0')
@@ -476,15 +519,33 @@ public class RedstoneMachineClockGameTests {
                 .append(' ');
     }
 
+    /** Converts local vanilla-circuit coordinates to the GameTest structure's absolute position.
+     *
+     * @param helper GameTest access for structure-relative coordinate conversion
+     * @param circuitX logical circuit X coordinate
+     * @param circuitY logical circuit Z coordinate
+     * @return absolute world position at the fixture's fixed Y level
+     */
     private static BlockPos vanillaCircuitPosition(GameTestHelper helper, int circuitX, int circuitY) {
         return helper.absolutePos(new BlockPos(circuitX + 2, 5, circuitY + 1));
     }
 
+    /** Checks whether a timeline contains at least one zero and one one signal sample.
+     *
+     * @param timeline signal samples to inspect
+     * @return whether both powered and unpowered states were observed
+     */
     private static boolean hasBothSignalStates(CharSequence timeline) {
         String value = timeline.toString();
         return value.indexOf('0') >= 0 && value.indexOf('1') >= 0;
     }
 
+    /** Reads redstone-wire power at a position, returning {@code -1} for a block without that property.
+     *
+     * @param helper GameTest access for world state lookup
+     * @param pos block position to inspect
+     * @return wire power value, or {@code -1} when the block is not redstone wire
+     */
     private static int getDustPower(GameTestHelper helper, BlockPos pos) {
         var state = helper.getLevel().getBlockState(pos);
         return state.hasProperty(RedStoneWireBlock.POWER)
@@ -492,6 +553,12 @@ public class RedstoneMachineClockGameTests {
                 : -1;
     }
 
+    /** Converts a 2D circuit coordinate to its row-major slot index.
+     *
+     * @param x circuit column
+     * @param y circuit row
+     * @return flattened circuit slot index
+     */
     private static int slot(int x, int y) {
         return y * RedstoneCircuit.GRID_WIDTH + x;
     }

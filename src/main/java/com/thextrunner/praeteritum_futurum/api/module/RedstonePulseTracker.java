@@ -10,6 +10,7 @@ import java.util.function.Consumer;
 
 /** Shared saved-state helpers for modules that queue work on redstone rising edges. */
 public final class RedstonePulseTracker {
+    /** Prevents instances of this static pulse-state helper. */
     private RedstonePulseTracker() {
     }
 

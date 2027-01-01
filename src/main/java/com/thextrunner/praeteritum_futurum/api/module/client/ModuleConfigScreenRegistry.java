@@ -22,6 +22,7 @@ import java.util.function.Supplier;
 public final class ModuleConfigScreenRegistry {
     private static final Map<ResourceLocation, ScreenFactory> FACTORIES = new HashMap<>();
 
+    /** Prevents construction of this static client screen registry. */
     private ModuleConfigScreenRegistry() {
     }
 
@@ -59,9 +60,16 @@ public final class ModuleConfigScreenRegistry {
                 : factory.create(menu, playerInventory, title);
     }
 
+    /** Creates a module configuration screen from the menu and title supplied by the host. */
     @FunctionalInterface
     public interface ScreenFactory {
-        /** Creates the client screen for the supplied module-config menu. */
+        /** Creates the client screen for the supplied module-config menu.
+         *
+         * @param menu module configuration menu
+         * @param playerInventory inventory displayed by the screen
+         * @param title screen title
+         * @return screen bound to the supplied menu
+         */
         AbstractContainerScreen<?> create(@NotNull AbstractContainerMenu menu,
                                           @NotNull Inventory playerInventory,
                                           @NotNull Component title);

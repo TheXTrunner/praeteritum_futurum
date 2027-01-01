@@ -10,7 +10,8 @@
     "SpawnerBlockEntityMixin",
     "BeeAccessor",
     "BeeMixin",
-    "BeeGoToHiveGoalMixin"
+    "BeeGoToHiveGoalMixin",
+    "ExperienceOrbMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -1,6 +1,7 @@
 package com.thextrunner.praeteritum_futurum.gametest.modules.redstone;
 
 import com.thextrunner.praeteritum_futurum.block.ModBlocks;
+import com.thextrunner.praeteritum_futurum.block.MachineGridLayout;
 import com.thextrunner.praeteritum_futurum.block.RelativeSide;
 import com.thextrunner.praeteritum_futurum.block.custom.MachineFrameworkBlock;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
@@ -23,11 +24,20 @@ import net.minecraft.world.level.block.RepeaterBlock;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.items.ItemStackHandler;
 
+/** GameTests for machine-level redstone inputs, outputs, scheduled transitions, and adjacent circuit links. */
 @PrefixGameTestTemplate(false)
 public class RedstoneMachineIntegrationGameTests {
     private static final String TEST_TEMPLATE = "ruined_outpost";
     private static final String TEST_NAMESPACE = "praeteritum_futurum";
 
+    /** Creates the machine redstone integration GameTest suite. */
+    public RedstoneMachineIntegrationGameTests() {
+    }
+
+    /** Checks the scheduled machine tick releases a circuit Button when its pulse duration expires.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void machineScheduledTickReleasesButtonPulse(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
@@ -59,6 +69,10 @@ public class RedstoneMachineIntegrationGameTests {
         });
     }
 
+    /** Checks the scheduled machine tick emits and expires an Observer pulse on its matching output edge.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void machineScheduledTickEmitsObserverPulseOnItsOutputEdge(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
@@ -100,6 +114,10 @@ public class RedstoneMachineIntegrationGameTests {
         });
     }
 
+    /** Checks one machine's I/O output and a world repeater can feed a neighboring machine circuit.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void machineOutputFeedsAnotherCircuitThroughRepeater(GameTestHelper helper) {
         BlockPos sourcePos = helper.absolutePos(new BlockPos(2, 1, 2));
@@ -160,6 +178,10 @@ public class RedstoneMachineIntegrationGameTests {
         });
     }
 
+    /** Checks each configured I/O face mode gates world redstone inputs according to its direction policy.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void ioConfiguredFacesGateWorldRedstoneInputs(GameTestHelper helper) {
         // Keep this test's redstone input away from the framework's adjacent rerun command block.
@@ -190,6 +212,17 @@ public class RedstoneMachineIntegrationGameTests {
                         machineFacing));
     }
 
+    /** Recursively checks each relative I/O face can sense a matching world source.
+     *
+     * @param helper GameTest fixture and assertion context
+     * @param machine machine receiving redstone inputs
+     * @param machinePos machine block position
+     * @param ioStack I/O Module stack whose face modes are changed
+     * @param machineFacing machine's world-facing orientation
+     * @param sides relative I/O faces under test
+     * @param sideIndex next face index to test
+     * @param onComplete continuation invoked after all faces pass
+     */
     private static void verifyConfiguredIoInputFaces(GameTestHelper helper, MachineFrameworkBlockEntity machine,
                                                       BlockPos machinePos, ItemStack ioStack, Direction machineFacing,
                                                       RelativeSide[] sides, int sideIndex,
@@ -243,6 +276,14 @@ public class RedstoneMachineIntegrationGameTests {
         });
     }
 
+    /** Checks OUTPUT, OPEN, and DISABLED face modes against the same adjacent world source.
+     *
+     * @param helper GameTest fixture and assertion context
+     * @param machine machine receiving redstone inputs
+     * @param machinePos machine block position
+     * @param ioStack I/O Module stack whose front face mode is changed
+     * @param machineFacing machine's world-facing orientation
+     */
     private static void verifyIoFaceModeGating(GameTestHelper helper, MachineFrameworkBlockEntity machine,
                                                 BlockPos machinePos, ItemStack ioStack,
                                                 Direction machineFacing) {
@@ -284,6 +325,10 @@ public class RedstoneMachineIntegrationGameTests {
         });
     }
 
+    /** Checks world input requires an adjacent I/O Module and reaches only its matching circuit edge.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void worldRedstoneInputUsesOnlyAdjacentIoAndMatchingGridEdge(GameTestHelper helper) {
         // Keep this test's redstone input away from the framework's adjacent rerun command block.
@@ -352,6 +397,10 @@ public class RedstoneMachineIntegrationGameTests {
         });
     }
 
+    /** Checks an I/O Module above the Redstone Module routes world input to the top circuit edge.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void worldRedstoneInputFromIoAboveUsesTopCircuitEdge(GameTestHelper helper) {
         // Keep this test's redstone input away from the framework's adjacent rerun command block.
@@ -401,6 +450,10 @@ public class RedstoneMachineIntegrationGameTests {
         });
     }
 
+    /** Checks I/O output faces expose only the adjacent circuit edge and never alter world blocks.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void ioOutputFacesExposeOnlyAdjacentMatchingCircuitEdges(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
@@ -454,6 +507,10 @@ public class RedstoneMachineIntegrationGameTests {
         helper.succeed();
     }
 
+    /** Checks I/O output is not routed through a module that is not adjacent to the Redstone Module.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void ioOutputDoesNotPassThroughNonAdjacentIoModules(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
@@ -490,6 +547,10 @@ public class RedstoneMachineIntegrationGameTests {
         helper.succeed();
     }
 
+    /** Checks circuit output is emitted on the I/O Module's configured world-facing side.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void ioOutputSignalUsesConfiguredWorldFace(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
@@ -550,6 +611,10 @@ public class RedstoneMachineIntegrationGameTests {
         helper.succeed();
     }
 
+    /** Checks changing circuit output updates an adjacent vanilla Redstone Lamp.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void ioOutputUpdatesAdjacentRedstoneLamp(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
@@ -608,6 +673,10 @@ public class RedstoneMachineIntegrationGameTests {
         });
     }
 
+    /** Checks a machine containing only a comparator circuit schedules evaluation every game tick.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void machineTicksComparatorOnlyCircuitsEveryGameTick(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
@@ -641,6 +710,10 @@ public class RedstoneMachineIntegrationGameTests {
         });
     }
 
+    /** Checks adjacent Redstone Modules settle aligned wall signals and clear them when their source is removed.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void adjacentModulesSettleAlignedSignalsAndClearRemovedSources(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
@@ -716,6 +789,10 @@ public class RedstoneMachineIntegrationGameTests {
         });
     }
 
+    /** Checks a weakly powered shared wall does not energize wire in an adjacent module circuit.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void weaklyPoweredSharedWallDoesNotPowerAdjacentWire(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
@@ -746,6 +823,10 @@ public class RedstoneMachineIntegrationGameTests {
         helper.succeed();
     }
 
+    /** Checks a strongly powered shared wall energizes wire in an adjacent module circuit.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void stronglyPoweredSharedWallPowersAdjacentWire(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
@@ -775,6 +856,10 @@ public class RedstoneMachineIntegrationGameTests {
         helper.succeed();
     }
 
+    /** Checks an OPEN output face cannot feed its own boundary wire through weak world dust power.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE,
             batch = "redstonePortIsolation", timeoutTicks = 20)
     public static void openIoOutputCannotWeaklyPowerItsOwnBoundaryWire(GameTestHelper helper) {
@@ -830,6 +915,10 @@ public class RedstoneMachineIntegrationGameTests {
         helper.succeed();
     }
 
+    /** Checks dust from one OPEN output cannot feed a second OPEN I/O circuit edge.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE,
             batch = "redstonePortIsolation", timeoutTicks = 20)
     public static void openIoOutputDustCannotPowerAnotherOpenIoCircuitEdge(GameTestHelper helper) {
@@ -842,9 +931,9 @@ public class RedstoneMachineIntegrationGameTests {
             return;
         }
 
-        int redstoneModuleSlot = MachineFrameworkBlockEntity.GRID_WIDTH + 1;
+        int redstoneModuleSlot = MachineGridLayout.STANDARD_COLUMN_COUNT + 1;
         int outputIoSlot = 1;
-        int inputIoSlot = MachineFrameworkBlockEntity.GRID_WIDTH * 2 + 1;
+        int inputIoSlot = MachineGridLayout.STANDARD_COLUMN_COUNT * 2 + 1;
         int outputEdgeWire = slot(4, 0);
         int inputEdgeRepeater = slot(4, RedstoneCircuit.GRID_HEIGHT - 1);
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -906,6 +995,10 @@ public class RedstoneMachineIntegrationGameTests {
     }
 
 
+    /** Checks a powered world repeater feeds the adjacent I/O boundary wire and bottom circuit edge.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 20)
     public static void poweredRepeaterFeedsBottomAdjacentIoBoundaryWire(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(2, 1, 2));
@@ -916,7 +1009,7 @@ public class RedstoneMachineIntegrationGameTests {
             helper.fail("Machine framework block must create its block entity");
             return;
         }
-        int ioModuleSlot = MachineFrameworkBlockEntity.GRID_WIDTH;
+        int ioModuleSlot = MachineGridLayout.STANDARD_COLUMN_COUNT;
 
         BlockPos repeaterPos = machinePos.north();
         helper.getLevel().setBlock(repeaterPos.north(), Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
@@ -955,6 +1048,10 @@ public class RedstoneMachineIntegrationGameTests {
         });
     }
 
+    /** Checks an inward-facing boundary repeater powers internal dust and publishes its attenuated edge signal.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 30)
     public static void boundaryRepeaterPowersInternalDust(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(2, 1, 2));
@@ -965,7 +1062,7 @@ public class RedstoneMachineIntegrationGameTests {
             helper.fail("Machine framework block must create its block entity");
             return;
         }
-        int ioModuleSlot = MachineFrameworkBlockEntity.GRID_WIDTH;
+        int ioModuleSlot = MachineGridLayout.STANDARD_COLUMN_COUNT;
 
         BlockPos inputRepeater = machinePos.north();
         helper.getLevel().setBlock(inputRepeater.north(), Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
@@ -1007,6 +1104,10 @@ public class RedstoneMachineIntegrationGameTests {
         });
     }
 
+    /** Checks an inward-facing boundary comparator powers internal dust after its scheduled update.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 30)
     public static void boundaryComparatorPowersInternalDust(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(2, 1, 2));
@@ -1017,7 +1118,7 @@ public class RedstoneMachineIntegrationGameTests {
             helper.fail("Machine framework block must create its block entity");
             return;
         }
-        int ioModuleSlot = MachineFrameworkBlockEntity.GRID_WIDTH;
+        int ioModuleSlot = MachineGridLayout.STANDARD_COLUMN_COUNT;
 
         BlockPos inputRepeater = machinePos.north();
         helper.getLevel().setBlock(inputRepeater.north(), Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
@@ -1059,6 +1160,10 @@ public class RedstoneMachineIntegrationGameTests {
         });
     }
 
+    /** Checks a repeater input can read weak power from a shared wall even when adjacent dust cannot.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void weaklyPoweredSharedWallCanPowerRepeaterInput(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
@@ -1093,6 +1198,12 @@ public class RedstoneMachineIntegrationGameTests {
         });
     }
 
+    /** Creates a Redstone Module stack populated from the supplied circuit design.
+     *
+     * @param registries registry access used to serialize component items
+     * @param circuit circuit whose components are installed into the module
+     * @return configured Redstone Module stack
+     */
     private static ItemStack createRedstoneModule(HolderLookup.Provider registries, RedstoneCircuit circuit) {
         ItemStack moduleStack = new ItemStack(ModItems.REDSTONE_MODULE.get());
         ItemStackHandler inventory = RedstoneModuleItem.getRedstoneInventory(moduleStack, registries);
@@ -1107,6 +1218,10 @@ public class RedstoneMachineIntegrationGameTests {
         return moduleStack;
     }
 
+    /** Creates an I/O Module stack with each face initially disabled.
+     *
+     * @return configured I/O Module stack
+     */
     private static ItemStack createConfiguredIoModule() {
         ItemStack moduleStack = new ItemStack(ModItems.IO_MODULE.get());
         for (RelativeSide side : RelativeSide.values()) {
@@ -1115,6 +1230,11 @@ public class RedstoneMachineIntegrationGameTests {
         return moduleStack;
     }
 
+    /** Resolves the vanilla or mod item used to place the requested circuit component.
+     *
+     * @param component component to represent in the inventory
+     * @return corresponding component item
+     */
     private static Item componentItem(RedstoneComponent component) {
         return switch (component) {
             case WIRE -> Items.REDSTONE;
@@ -1133,10 +1253,25 @@ public class RedstoneMachineIntegrationGameTests {
         };
     }
 
+    /** Converts circuit coordinates to the row-major component slot index.
+     *
+     * @param x zero-based circuit column
+     * @param y zero-based circuit row
+     * @return row-major component slot index
+     */
     private static int slot(int x, int y) {
         return y * RedstoneCircuit.GRID_WIDTH + x;
     }
 
+    /** Checks a circuit Comparator output against the expected strength.
+     *
+     * @param helper GameTest fixture and assertion context
+     * @param machine machine containing the Redstone Module
+     * @param registries registry access used to read the circuit data
+     * @param comparator comparator grid slot
+     * @param expected expected output strength
+     * @param message failure message when the strength differs
+     */
     private static void assertMachineComparatorOutput(GameTestHelper helper, MachineFrameworkBlockEntity machine,
                                                       HolderLookup.Provider registries, int comparator,
                                                       int expected, String message) {
@@ -1148,11 +1283,26 @@ public class RedstoneMachineIntegrationGameTests {
         }
     }
 
+    /** Checks whether a torch in the primary Redstone Module is latched on.
+     *
+     * @param machine machine containing the Redstone Module
+     * @param registries registry access used to deserialize the circuit
+     * @param torchSlot torch grid slot
+     * @return whether the torch is powered
+     */
     private static boolean isTorchPowered(MachineFrameworkBlockEntity machine, HolderLookup.Provider registries,
                                           int torchSlot) {
         return isTorchPowered(machine, registries, 0, torchSlot);
     }
 
+    /** Checks whether a torch in the selected Redstone Module is latched on.
+     *
+     * @param machine machine containing the Redstone Module
+     * @param registries registry access used to deserialize the circuit
+     * @param moduleSlot Redstone Module grid slot
+     * @param torchSlot torch grid slot within that module's circuit
+     * @return whether the torch is powered
+     */
     private static boolean isTorchPowered(MachineFrameworkBlockEntity machine, HolderLookup.Provider registries,
                                           int moduleSlot, int torchSlot) {
         RedstoneCircuit circuit = RedstoneCircuit.fromStack(
@@ -1161,6 +1311,15 @@ public class RedstoneMachineIntegrationGameTests {
         return torch != null && torch.torchPowered;
     }
 
+    /** Checks a stored module output channel against the expected signal strength.
+     *
+     * @param helper GameTest fixture and assertion context
+     * @param machine machine whose module data is checked
+     * @param moduleSlot module grid slot
+     * @param channel status channel index
+     * @param expected expected signal strength
+     * @param message failure message when the value differs
+     */
     private static void assertModuleOutput(GameTestHelper helper, MachineFrameworkBlockEntity machine,
                                            int moduleSlot, int channel, int expected, String message) {
         int actual = machine.getModuleData(moduleSlot, channel);

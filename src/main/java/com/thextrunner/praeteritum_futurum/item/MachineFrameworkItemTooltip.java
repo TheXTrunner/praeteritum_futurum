@@ -6,13 +6,21 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 
-/** Checks whether a Machine Framework item contains saved machine data for its tooltip. */
+/** Checks whether a Framework item contains saved machine data for its tooltip. */
 public final class MachineFrameworkItemTooltip {
+    /** Prevents construction of this static tooltip helper. */
     private MachineFrameworkItemTooltip() {
     }
 
+    /** Checks whether a standard or Advanced Framework item contains saved module or inventory data.
+     * Legacy Block Manipulator item data is recognized for compatibility.
+     *
+     * @param stack item stack to inspect
+     * @return whether the stack is a Framework item with saved machine contents
+     */
     public static boolean hasSavedContents(ItemStack stack) {
-        if (!stack.is(ModBlocks.MACHINE_FRAMEWORK.get().asItem())) {
+        if (!stack.is(ModBlocks.MACHINE_FRAMEWORK.get().asItem())
+                && !stack.is(ModBlocks.ADVANCED_FRAMEWORK.get().asItem())) {
             return false;
         }
 
@@ -27,10 +35,20 @@ public final class MachineFrameworkItemTooltip {
                 && containsMachineData(customData.copyTag().getCompound("BlockEntityTag"));
     }
 
+    /** Checks whether optional custom data contains a machine inventory or module entry.
+     *
+     * @param data custom data to inspect
+     * @return whether the data contains saved machine contents
+     */
     private static boolean containsMachineData(CustomData data) {
         return data != null && containsMachineData(data.copyTag());
     }
 
+    /** Checks whether a compound tag contains serialized modules or inventory.
+     *
+     * @param tag compound tag to inspect
+     * @return whether the tag contains saved machine contents
+     */
     private static boolean containsMachineData(CompoundTag tag) {
         return tag.contains("Modules") || tag.contains("Inventory");
     }

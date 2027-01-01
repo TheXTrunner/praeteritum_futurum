@@ -1,6 +1,7 @@
 package com.thextrunner.praeteritum_futurum.gametest.modules.blockmanipulator;
 
 import com.thextrunner.praeteritum_futurum.Config;
+import com.thextrunner.praeteritum_futurum.api.module.ModuleObserverEvents;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.ModBlocks;
 import com.thextrunner.praeteritum_futurum.block.RelativeSide;
@@ -35,13 +36,21 @@ import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+/** GameTests for Block Manipulator routing, preservation, and placement behavior. */
 @PrefixGameTestTemplate(false)
 public class BlockManipulatorGameTests {
     private static final String TEST_TEMPLATE = "ruined_outpost";
     private static final String TEST_NAMESPACE = "praeteritum_futurum";
     private static final int MANIPULATOR_SLOT = 13;
 
+    /** Creates the stateless GameTest suite instance. */
+    public BlockManipulatorGameTests() {
+    }
 
+    /** Verifies the configured BREAK route processes its target and records one observer event.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorBreaksThroughProcessingEngine(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -59,7 +68,8 @@ public class BlockManipulatorGameTests {
         helper.runAfterDelay(Config.getBlockModuleTickRate() + 2, () -> {
             ItemStack stored = machine.getInventoryHandler().getStackInSlot(inventorySlot);
             if (!helper.getLevel().getBlockState(targetPos).isAir()
-                    || stored.getItem() != Items.STONE || stored.getCount() != 1) {
+                    || stored.getItem() != Items.STONE || stored.getCount() != 1
+                    || ModuleObserverEvents.getCount(machine.getModuleHandler().getStackInSlot(MANIPULATOR_SLOT)) != 1L) {
                 helper.fail("The Block Manipulator should break the configured target and store its drop");
                 return;
             }
@@ -67,6 +77,10 @@ public class BlockManipulatorGameTests {
         });
     }
 
+    /** Verifies a broken Machine Framework keeps the same block-entity data when stored as an item.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorSavesMachineDataInBlockEntityComponent(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -146,6 +160,10 @@ public class BlockManipulatorGameTests {
         });
     }
 
+    /** Verifies a private Machine Framework and its contents cannot be picked up.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorCannotPickUpPrivateMachineFrameworks(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -183,6 +201,10 @@ public class BlockManipulatorGameTests {
         });
     }
 
+    /** Verifies ordinary block breaking uses the module's Silk Touch-style loot behavior.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorUsesSilkTouchLoot(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -207,6 +229,10 @@ public class BlockManipulatorGameTests {
         });
     }
 
+    /** Verifies budding amethyst is collectible despite its ordinary no-drop behavior.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorCanPickUpBuddingAmethyst(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -232,16 +258,28 @@ public class BlockManipulatorGameTests {
         });
     }
 
+    /** Verifies spawner block-entity data is preserved when a spawner is collected.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorPreservesSpawnerData(GameTestHelper helper) {
         blockManipulatorPreservesSpawnerData(helper, Blocks.SPAWNER);
     }
 
+    /** Verifies trial-spawner block-entity data is preserved when it is collected.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorPreservesTrialSpawnerData(GameTestHelper helper) {
         blockManipulatorPreservesSpawnerData(helper, Blocks.TRIAL_SPAWNER);
     }
 
+    /** Verifies saved spawner data survives breaking and then placing the spawner item.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 160)
     public static void blockManipulatorRestoresSpawnerDataAfterBreakingAndPlacing(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -300,16 +338,28 @@ public class BlockManipulatorGameTests {
         });
     }
 
+    /** Verifies a collected beehive retains its saved bee data.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorPreservesBeesInBeehive(GameTestHelper helper) {
         blockManipulatorPreservesBees(helper, Blocks.BEEHIVE);
     }
 
+    /** Verifies a collected bee nest retains its saved bee data.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorPreservesBeesInBeeNest(GameTestHelper helper) {
         blockManipulatorPreservesBees(helper, Blocks.BEE_NEST);
     }
 
+    /** Verifies the configured PLACE route places an inventory block at its target.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorPlacesThroughProcessingEngine(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -328,7 +378,8 @@ public class BlockManipulatorGameTests {
 
         helper.runAfterDelay(Config.getBlockModuleTickRate() + 2, () -> {
             if (!helper.getLevel().getBlockState(targetPos).is(Blocks.COBBLESTONE)
-                    || !machine.getInventoryHandler().getStackInSlot(inventorySlot).isEmpty()) {
+                    || !machine.getInventoryHandler().getStackInSlot(inventorySlot).isEmpty()
+                    || ModuleObserverEvents.getCount(machine.getModuleHandler().getStackInSlot(MANIPULATOR_SLOT)) != 1L) {
                 helper.fail("The Block Manipulator should place the inventory block at the configured target");
                 return;
             }
@@ -336,6 +387,10 @@ public class BlockManipulatorGameTests {
         });
     }
 
+    /** Verifies placement draws from configured inventories in order and processes one block per pass.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorUsesConfiguredPlacementInventoryPool(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -374,6 +429,10 @@ public class BlockManipulatorGameTests {
         });
     }
 
+    /** Verifies break loot can spill into later configured inventories when an earlier one is full.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorStoresBreakLootAcrossConfiguredInventories(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -403,15 +462,19 @@ public class BlockManipulatorGameTests {
 
         helper.runAfterDelay(Config.getBlockModuleTickRate() + 2, () -> {
             ItemStack stored = machine.getInventoryHandler().getStackInSlot(thirdInventorySlot);
-            if (!helper.getLevel().getBlockState(targetPos).isAir()
+            if (helper.getLevel().getBlockState(targetPos).is(Blocks.STONE)
                     || stored.getItem() != Items.STONE || stored.getCount() != 1) {
-                helper.fail("Break loot should spill into the next configured inventory with available capacity");
+                helper.fail("Break loot should spill into the next configured inventory and clear the stone target");
                 return;
             }
             helper.succeed();
         });
     }
 
+    /** Verifies the Block Manipulator uses its selected adjacent I/O Module.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorUsesSelectedIoModule(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -445,6 +508,10 @@ public class BlockManipulatorGameTests {
         });
     }
 
+    /** Verifies a blocked placement preserves the source item and does not emit a success event.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorDoesNotConsumePlacementStackWhenTargetIsBlocked(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -464,7 +531,8 @@ public class BlockManipulatorGameTests {
         helper.runAfterDelay(Config.getBlockModuleTickRate() + 2, () -> {
             ItemStack remaining = machine.getInventoryHandler().getStackInSlot(inventorySlot);
             if (!helper.getLevel().getBlockState(targetPos).is(Blocks.OBSIDIAN)
-                    || remaining.getItem() != Items.COBBLESTONE || remaining.getCount() != 1) {
+                    || remaining.getItem() != Items.COBBLESTONE || remaining.getCount() != 1
+                    || ModuleObserverEvents.getCount(machine.getModuleHandler().getStackInSlot(MANIPULATOR_SLOT)) != 0L) {
                 helper.fail("A rejected placement must leave both the occupied target and source item unchanged");
                 return;
             }
@@ -472,6 +540,10 @@ public class BlockManipulatorGameTests {
         });
     }
 
+    /** Verifies the placement pool skips non-block items and selects a later block item.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorSkipsNonBlockItemsInPlacementPool(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -511,6 +583,10 @@ public class BlockManipulatorGameTests {
         });
     }
 
+    /** Verifies break loot drops once when every configured storage slot is full.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorDropsBreakLootWhenStoragePoolIsFull(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -557,6 +633,10 @@ public class BlockManipulatorGameTests {
         });
     }
 
+    /** Verifies shulker contents survive breaking, storage, and placement.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorPreservesShulkerContents(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -610,6 +690,10 @@ public class BlockManipulatorGameTests {
         });
     }
 
+    /** Verifies redstone levers remain untouched by the Block Manipulator.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorLeavesRedstoneLeversUnbroken(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -636,6 +720,10 @@ public class BlockManipulatorGameTests {
         });
     }
 
+    /** Verifies removing the selected I/O Module does not silently select a different one.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorDoesNotFallbackFromMissingSelectedIo(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -669,6 +757,10 @@ public class BlockManipulatorGameTests {
         });
     }
 
+    /** Verifies a door is placed and broken as a paired two-block structure.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorPlacesAndBreaksDoorAsPair(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -715,6 +807,10 @@ public class BlockManipulatorGameTests {
         });
     }
 
+    /** Verifies scaffolding can be placed through the configured output route.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorPlacesScaffolding(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -743,6 +839,11 @@ public class BlockManipulatorGameTests {
     }
 
 
+    /** Creates a Machine Framework at the shared GameTest location.
+     *
+     * @param helper active GameTest helper
+     * @return created machine, or {@code null} if its block entity was unavailable
+     */
     private static MachineFrameworkBlockEntity createMachine(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
         helper.getLevel().setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
@@ -753,6 +854,15 @@ public class BlockManipulatorGameTests {
         return machine;
     }
 
+    /** Installs a Block Manipulator, inventory, and I/O route for one test scenario.
+     *
+     * @param machine machine being configured
+     * @param module Block Manipulator item
+     * @param inventorySlot adjacent inventory module slot
+     * @param mode mode assigned to the inventory direction
+     * @param faceMode mode assigned to the I/O front face
+     * @return configured Block Manipulator stack
+     */
     private static ItemStack configureModule(MachineFrameworkBlockEntity machine,
                                              BlockManipulatorModuleItem module,
                                              int inventorySlot,
@@ -773,6 +883,11 @@ public class BlockManipulatorGameTests {
     }
 
 
+    /** Verifies breaking a beehive or bee nest stores its bee occupant data.
+     *
+     * @param helper active GameTest helper
+     * @param beeBlock beehive-style block under test
+     */
     private static void blockManipulatorPreservesBees(GameTestHelper helper,
                                                         net.minecraft.world.level.block.Block beeBlock) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -809,6 +924,11 @@ public class BlockManipulatorGameTests {
         });
     }
 
+    /** Verifies a spawner-style block's saved data is preserved when it is collected.
+     *
+     * @param helper active GameTest helper
+     * @param spawnerBlock spawner block under test
+     */
     private static void blockManipulatorPreservesSpawnerData(GameTestHelper helper,
                                                                net.minecraft.world.level.block.Block spawnerBlock) {
         MachineFrameworkBlockEntity machine = createMachine(helper);

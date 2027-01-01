@@ -2,7 +2,7 @@
 
 [Documentation index](README.md) | [Project README](../README.md) | [Contributing guide](../CONTRIBUTING.md)
 
-This guide walks through creating custom modules for the **Praeteritum Futurum** Machine Framework. Modules are items placed in its 27-slot grid, each providing specialized functionality (smelting, filtering, IO control, etc.). Start with dependency setup, then choose direct interface composition or a base class according to the behavior and UI your module needs. The guide targets third-party mod developers familiar with Java, Gradle, and NeoForge.
+This guide walks through creating custom modules for the **Praeteritum Futurum** Machine Framework. Modules are items placed in its tier-dependent 27-slot or 54-slot grid, each providing specialized functionality (smelting, filtering, IO control, etc.). Start with dependency setup, then choose direct interface composition or a base class according to the behavior and UI your module needs. The guide targets third-party mod developers familiar with Java, Gradle, and NeoForge.
 
 > **API status: experimental and unsettled.** The extension surface described here is still being designed and has not been declared stable. There is currently no backward-compatibility or deprecation-period guarantee: documented types, method signatures, and behavior may change incompatibly or be removed between releases. Where practical, breaking changes will be called out in release notes or updated documentation, but add-on authors should expect to review and adapt their code as the mod evolves. Do not infer API stability from a type being `public`, appearing in this guide, or being accepted by a dependency version range.
 
@@ -25,7 +25,7 @@ This guide walks through creating custom modules for the **Praeteritum Futurum**
 13. [Example: Complete Module](#13-example-complete-module)
 14. [Creating a Custom Brewing Module](#14-creating-a-custom-brewing-module)
 15. [Inline Overlay System](#15-inline-overlay-system)
-16. [Module Object Storage & Cleanup](#16-module-object-storage--cleanup)
+16. [Module Object Storage, Cleanup & Machine Lifecycle](#16-module-object-storage-cleanup--machine-lifecycle)
 17. [Module Implementation Checklist](#module-implementation-checklist)
 18. [Forester Tree Definitions](#18-forester-tree-definitions)
 
@@ -67,6 +67,7 @@ These are the current documented extension points for custom modules:
 
 - `com.thextrunner.praeteritum_futurum.api.module.*` (module interfaces and mode types)
 - `com.thextrunner.praeteritum_futurum.api.forester.*` (Forester tree-shape definitions)
+- `com.thextrunner.praeteritum_futurum.api.fluid.*` (fallback adapters for fluid containers without the standard item fluid-handler capability)
 - `com.thextrunner.praeteritum_futurum.item.custom.BaseModuleItem`
 - `com.thextrunner.praeteritum_futurum.item.custom.GridModuleBase`
 - `com.thextrunner.praeteritum_futurum.item.custom.ProcessingModuleItem`
@@ -74,9 +75,11 @@ These are the current documented extension points for custom modules:
 
 The interfaces and base classes are complementary options, not a required inheritance chain. They are experimental and are not a stable compatibility contract.
 
+Other implementation packages, including `experience`, `module.links`, `module.ui`, and `client.tooltip`, are internal organization rather than add-on extension points. Prefer the documented `api.*` contracts and module base classes above; internal helper classes may move or change without an API compatibility guarantee.
+
 ### Choosing an extension path
 
-- **Direct `Item` composition:** Use public interfaces such as `IModuleTickHandler`, `IModuleAmbientSound`, `IModuleIoHandler`, `IItemHandlerModule`, `IModuleSettingProvider`, and `IModuleAnalogOutput` when you need those specific roles without the built-in overlay or direction-control behavior. The [lifecycle and IO section](#module-lifecycle-and-io-participation), [sound hooks](#module-action-and-ambient-sounds), and [add-on-shaped composition example](#add-on-shaped-composition-example) demonstrate this path.
+- **Direct `Item` composition:** Use public interfaces such as `IModuleTickHandler`, `IModuleMachineLifecycle`, `IModuleMachineRedstone`, `IModuleAmbientSound`, `IModuleIoHandler`, `IItemHandlerModule`, `IModuleItemTransferFilter`, `IModuleInventoryAccess`, `IModuleSettingProvider`, and `IModuleAnalogOutput` when you need those specific roles without the built-in overlay or direction-control behavior. The [lifecycle and IO section](#module-lifecycle-and-io-participation), [sound hooks](#module-action-and-ambient-sounds), and [add-on-shaped composition example](#add-on-shaped-composition-example) demonstrate this path.
 - **A module base class:** Extend `BaseModuleItem` for common module UI and lifecycle hooks, or `GridModuleBase` when you need reusable direction modes, adjacent-grid configuration, or flow indicators. Use `ProcessingModuleItem` for timed operations and `LogisticsModuleItem` for utility and world interactions. Implement `IModuleRedstoneControl` separately when the module should use shared redstone run control; choosing a family base does not opt in automatically. See [Base Classes](#2-base-classes).
 - **A larger inline view:** Use the generic [module-owned panel extension](#module-owned-inline-panels) for a substantial configuration view hosted inside the Machine Framework screen. It is separate from the compact grid overlay provided by `GridModuleBase`.
 - **A dedicated configuration screen:** Use the menu and screen contracts described under [API Interfaces](#3-api-interfaces) when the module needs its own container menu or full screen.
@@ -96,6 +99,7 @@ The optional base-class hierarchy has a root, a shared grid layer, and two famil
 `IModuleFamily` declares the module's classification, or returns `null` when it does not belong to either family. `BaseModuleItem` implements it with a `null` default; `ProcessingModuleItem` and `LogisticsModuleItem` declare their matching family by default. `GridModuleBase` is family-neutral, so it can provide the same grid implementation to either family. Forester and Block Manipulator are Logistics modules built on that neutral grid layer. A direct-item add-on can implement `IModuleFamily` without extending the built-in classes. Family membership drives built-in processing and logistics tags and adjacent-module classification, but does not itself grant runtime behavior. Add-ons remain responsible for their own item tags.
 
 ### `BaseModuleItem`
+
 **Root of the built-in module base-class hierarchy.** Use this if your module needs common module UI and lifecycle behavior but does not fit the processing or logistics patterns. Direction-mode configuration and its compact grid overlay are provided by `GridModuleBase`.
 
 - Provides: overlay rendering, click handling, slot hiding, face modes, tick hooks, adjacent module detection, overlay slot index management, NBT helpers
@@ -119,8 +123,8 @@ The optional base-class hierarchy has a root, a shared grid layer, and two famil
 - **Overview tooltip:** The normal machine screen shows a module's item name, a `Configured` or `Not configured` state, then module-provided details. The one-argument method provides configuration lines; the context-aware overload receives the installed module stack, machine block entity, and grid slot, and can add useful live status such as progress, fuel, recipe output, or queued items. Override `shouldShowMachineOverviewTooltip()` to leave the normal item tooltip in place for modules where a separate overview is not useful, as with the Inventory Module. Override `isMachineOverviewConfigured()` when the module's saved setup is not covered by the base direction, I/O-face, or config-slot checks. Read only client-visible data, such as synchronized module data channels and installed module stacks. Modules using direct `Item` composition can implement the interface without extending `BaseModuleItem`.
 - **Standalone item tooltip:** A `BaseModuleItem` included in `configurable_modules` shows the shared `Configured` label when it has non-empty saved `CustomData`. Override `hasItemTooltipConfiguration(stack, context)` when empty or runtime-only data should not count as configuration; the item tooltip is a status marker, not a place for detailed settings.
 - **Module removal guard:** Override `mayPickupModule()` to return `false` while the module is in a state that should prevent removal (e.g., while a song is playing or an operation is in progress). `ModuleConfigSlotItemHandler` also requires configuration permission, no active config viewers for that module, and an empty corresponding internal inventory slot before checking this hook. Example: JukeboxModuleItem locks itself while a song is playing.
-- **Interactable inventory slot:** Override `hasInteractableInventorySlot()` to return `true` so the player can pick up and place items in the module's slot via the machine UI. Defaults to `false` - items can only be transferred via IO modules or automation. Example: JukeboxModuleItem returns `true` so the player can manually load/remove music discs.
-- **Item validation for interactable slots:** When `hasInteractableInventorySlot()` is `true`, also override `isItemValidForSlot(stack, blockEntity, slotIndex)` to return `true` for items the module accepts. The machine UI uses this to decide whether clicking the module with an item in hand should place the item or open the config overlay. This makes the click behavior consistent: holding a valid item always places it, while an empty hand or invalid item opens the config. Example: JukeboxModuleItem returns `true` for music discs.
+- **Player access to a module-owned inventory slot:** `BaseModuleItem` implements `IModuleInventoryAccess` and defaults to `InteractionMode.NONE`, which blocks player interaction with that module's grid slot. Override `getInventoryInteractionMode()` to choose another policy. `INLINE_ONLY` allows inserting and extracting items while the module's inline configuration is open. `INLINE_AND_DIRECT` also allows a valid held item to be inserted directly when the overlay is closed; extraction remains available through the inline configuration.
+- **Player-side item validation:** Override `isItemValidForInventorySlot(stack, blockEntity, slotIndex)` to allow items accepted by the module's UI slot. The machine screen uses it to distinguish direct insertion from opening the inline configuration and the menu uses it to validate insertion. This is separate from the backing handler's item filter: automation must be validated by the handler returned from `IItemHandlerModule`. Jukebox accepts music discs, while Fishing accepts fishing rods through its inline slot.
 - **Shift detection:** Call `isShiftHeld()` (inherited from `BaseModuleItem`) in your `handleCustomClick()` to detect whether the player held shift. This wraps `Screen.hasShiftDown()` for reliable GUI-context shift detection. Never use `player.isShiftKeyDown()` in GUI contexts.
 - **NBT helpers:** Three static helpers are available on `BaseModuleItem` for all module types:
   - `getCustomTag(stack, key)` - reads a sub-compound from the module's CustomData NBT (returns empty tag if missing)
@@ -200,6 +204,7 @@ Use this layer when a module needs the shared grid UI or route configuration but
 `ModuleInventoryLinks.resolveAdjacentIoSlots()` is a shared helper for any grid module that uses `ProcessingMode` input and output roles. It returns configured neighboring Inventory Module slots in machine-grid reading order: ascending slot index, top-to-bottom and left-to-right. For a module in the center of the grid, that means `UP`, `LEFT`, `RIGHT`, then `DOWN`. This is grid position, not a physical side of the machine. `MachineFrameworkBlockEntity.getAdjacentSlots()` uses the same order, so I/O transfers and combined I/O handlers follow it too. Keep this order when iterating the returned lists so multi-inventory behavior is deterministic. The order does not require every operation to use only one source: module logic may consume from the first suitable inventory or draw from several, depending on the operation. For example, the Apiary uses the first input with a usable harvesting tool and an output that can accept its product, while modules that fill multiple internal inputs can draw from multiple links in one pass.
 
 ### `ProcessingModuleItem` (extends `GridModuleBase`)
+
 **For modules that perform a timed operation on inputs.** The operation may transform items, produce outputs, or provide another effect such as Jukebox playback. Use this base for smelting-like, brewing-like, crafting-like, or timed playback operations.
 
 - Provides: the shared grid behavior above, processing progress/status behavior, and the analog-output implementation
@@ -215,6 +220,7 @@ Use this layer when a module needs the shared grid UI or route configuration but
 Grid-based modules save their shared module channels on extraction, restore them once when reinstalled, and then consume the item snapshot so it cannot overwrite later live state. A module family does not determine the contents or meaning of those channels; see [NBT Save and Restore Lifecycle](#nbt-save-and-restore-lifecycle) for the channel contract and common pitfalls.
 
 ### `LogisticsModuleItem` (extends `GridModuleBase`, implements `IConfigurableModule`)
+
 **For logistics-family modules that provide utility through item, block, entity, signal, or other world interaction.** This base declares `ModuleFamily.LOGISTICS` and implements `IConfigurableModule`; it does not prescribe a shared routing or processing workflow. The built-in redstone circuit engine is internal and is not exposed as an extension API for custom grid components.
 
 - Provides: `IConfigurableModule` as a configuration entry point for modules that open a dedicated menu/screen
@@ -248,7 +254,7 @@ The framework dispatches lifecycle interfaces independently of `BaseModuleItem`.
 
 The registered [standalone API GameTest fixture](../src/main/java/com/thextrunner/praeteritum_futurum/gametest/machine/StandaloneModuleLifecycleGameTests.java) demonstrates this composition without inheriting `BaseModuleItem`. Its tests verify lifecycle ordering, a setting update through `ModulePacketHandler` including validation rejection, and external machine-handler aggregation of an `IItemHandlerModule` backed by a machine inventory slot. The `IModuleSettingMenu` contract is that each menu must authorize only its own module stack and slot; the shared packet path separately checks distance, machine permission, setting identity, and value validation.
 
-The direct-item route is not a replacement for the base class when you need its inline overlay, common direction controls, redstone helpers, or `getModuleFlowIndicators(...)` hook. Player interaction with a module's real internal inventory slot also currently requires `BaseModuleItem` to opt in through `hasInteractableInventorySlot()`. For those features, extend `BaseModuleItem` or a more specialized base class. The Crafter module and its GameTests are the working reference for a module-provided panel, while `ModuleFlowIndicatorGameTests` covers module-owned connection indicators.
+The direct-item route is not a replacement for the base class when you need its inline overlay, common direction controls, redstone helpers, or `getModuleFlowIndicators(...)` hook. Player interaction with a module's real internal inventory slot is controlled separately by `IModuleInventoryAccess`; `BaseModuleItem` implements it with `InteractionMode.NONE` by default, and a direct `Item` can implement it when appropriate. A direct `Item` does not gain the built-in inline overlay just by implementing this interface. The Crafter module and its GameTests are the working reference for a module-provided panel, while `ModuleFlowIndicatorGameTests` covers module-owned connection indicators.
 
 ---
 
@@ -286,6 +292,12 @@ int getComparatorOutputSignal(Level level, BlockPos pos, MachineFrameworkBlockEn
 
 The framework clamps the returned value to 0-15. The helper `IModuleAnalogOutput.getItemStackSignal(stack)` uses vanilla's container fullness calculation for one stack; `getItemHandlerSignal(handler)` applies it across every handler slot, including empty slots in the average, while the overload accepting selected slot indices averages only those slots. Both return 0 for an empty container. Built-in modules use this interface for storage, processing links, and internal buffers; modules with vanilla comparator semantics, such as Composter and Jukebox, expose those values directly.
 
+### `IModuleItemTransferFilter`
+
+Implement this optional policy when a module should reject item transfers routed through linked machine slots. The machine resolver discovers modules implementing the interface adjacent to each route anchor and blocks the transfer when any policy rejects the stack. The built-in Filter Module uses this contract for its whitelist and blacklist behavior; a route with no policy modules is unchanged.
+
+The callback receives the live level, registry access, policy module stack, and candidate item. Keep the decision read-only and inexpensive because it can run on every transfer attempt. Fluid admission is a separate `IFluidHandlerModule` and Filter Module path.
+
 ### `IModuleObserverOutput`
 Implement this optional interface when a module has a meaningful state that should trigger an adjacent Redstone Module Observer. The Observer must be at the circuit edge facing the module's neighboring machine-grid slot. Unlike `IModuleAnalogOutput`, this interface exposes a change-detected state signature, not a redstone strength.
 
@@ -294,7 +306,17 @@ long getObserverStateSignature(Level level, BlockPos pos, MachineFrameworkBlockE
                                int slotIndex, ItemStack moduleStack)
 ```
 
-The framework polls this callback during server-side circuit evaluation and the Observer uses its normal two-game-tick delay and two-game-tick pulse. Return a stable signature that changes only when the state you want players to observe changes; avoid values such as per-tick progress that would create frequent pulses. The callback must be inexpensive and side-effect-free. Modules without this interface are not directly observable across a circuit edge. Built-in examples are the Apiary's honey-ready state and the Forester, Ejection, and Grinder Modules' empty/non-empty output queues. Queue item counts can change without another pulse as long as the queue remains occupied.
+The framework polls this callback during server-side circuit evaluation and the Observer uses its normal two-game-tick delay and two-game-tick pulse. Return a stable signature that changes only when the state you want players to observe changes; avoid values such as per-tick progress that would create frequent pulses. The callback must be inexpensive and side-effect-free. Modules without this interface are not directly observable across a circuit edge. Built-in state outputs include the Apiary's honey-ready state; empty/non-empty transitions for Inventory contents, Crafter results, and the Forester, Ejection, Fishing, and Grinder queues; Composter compost levels; Jukebox playback; and Tank bank fluid identity plus comparator fullness. Event-based outputs cover successful Catcher collections, Anvil and Grindstone operations, Feeder interactions, Block Manipulator world changes, cooking recipes, Brewing, Stonecutter, and Cartography. Failed or blocked actions do not count.
+
+### `IModuleObserverActionEvents`
+
+Use this interface when a module's useful Observer behavior is a committed action rather than retained state. Its default signature reads a persistent successful-action counter from the module stack. Increment it only after the operation's world changes, consumed inputs, and output have been committed; do not increment for attempts, simulations, or blocked results.
+
+```java
+ModuleObserverEvents.recordSuccessfulEvent(observerEventContext, slotIndex);
+```
+
+`IModuleObserverEventContext` exposes only the installed module stack and a persistence/synchronization notification; `MachineFrameworkBlockEntity` implements it, and add-ons can provide the same narrow context without coupling the helper to the concrete machine class. The helper updates the event counter and requests synchronization. The interface supplies the Observer signature, so the module does not need to implement a separate polling method.
 
 **Screen extensibility:** Extend `GenericModuleConfigScreen` when your module can use the shared module-config menu and wants its standard background and return-to-machine button. Put module controls in a module-specific screen class and have the module implement `ICustomScreenProvider`; the shared screen factory will select that screen for the module. The built-in Filter Module demonstrates this screen pattern. Feeder and Grinder instead use the [module-owned inline panel API](#module-owned-inline-panels). Use a separate menu type and screen registration when your module needs a different container layout or data payload.
 
@@ -403,7 +425,7 @@ The shared screen factory looks up the ID declared by the configured module item
 **To implement:** Have your module item implement `ICustomScreenProvider` and return its stable screen ID. Register a matching client factory with `ModuleConfigScreenRegistry`. For shared module-config screens, extend `GenericModuleConfigScreen`; for a different menu type, make the factory accept the correct menu and return a screen bound to it.
 
 ### `IItemHandlerModule`
-For modules that expose an item handler to IO modules for direct item transfer. When a module implements this interface, adjacent IO modules can pull items into and push items out of the module's exposed item handler - without requiring an Inventory module intermediary.
+For modules that expose an item handler to IO modules and external automation for direct item transfer. When a module implements this interface, adjacent IO modules can pull items into and push items out of the module's exposed item handler without requiring an Inventory module intermediary. This controls automation access, not player interaction in the machine screen; use `IModuleInventoryAccess` separately when the player should interact with the module's own grid slot.
 
 ```java
 @Nullable
@@ -419,9 +441,98 @@ IItemHandlerModifiable getItemHandlerForSide(
 
 **How it works:** The machine framework calls `getItemHandlerForSide()` during IO transfer to get the target item handler. If the method returns `null`, the module is skipped for that transfer direction. The returned handler is used as the source or target of the transfer, depending on the IO module's face mode (INPUT/OUTPUT).
 
-**Example use case:** The Jukebox Module implements this interface so its slot can accept music discs from external automation (pipes/hoppers). The module's slot holds a single disc; placing one starts playback, and removing it stops. The module also handles all disc extraction and return from connected chests via the IO module internally, so the IItemHandlerModule interface is primarily for external automation compatibility.
+**Example use cases:** Jukebox exposes its disc slot, and Fishing exposes its rod slot, through filtered handlers. Jukebox accepts music discs; Fishing accepts fishing rods. Each returned handler must enforce the module's own insertion and extraction rules because automation access is independent of the player UI policy.
 
 **To implement:** Have your module item implement `IItemHandlerModule` and return a non-null `IItemHandlerModifiable` from `getItemHandlerForSide()`. If you extend `BaseModuleItem`, the interface is already implemented - just override `getItemHandlerForSide()` to return your handler. For standalone items (not extending `BaseModuleItem`), implement the interface directly.
+
+### `IFluidHandlerModule`
+
+Use this interface for a module that owns fluid storage on a Machine Framework. It separates the handler used by configured grid links from the side-aware handler exposed to external automation.
+
+```java
+@Nullable
+IFluidHandler getFluidHandlerForModule(
+    Level level,
+    BlockPos pos,
+    MachineFrameworkBlockEntity blockEntity,
+    int slotIndex,
+    ItemStack stack
+)
+
+default @Nullable IFluidHandler getFluidHandlerForSide(
+    Level level,
+    BlockPos pos,
+    MachineFrameworkBlockEntity blockEntity,
+    int slotIndex,
+    ItemStack stack,
+    Direction side
+)
+
+default @Nullable Object getFluidHandlerExposureIdentity(
+    Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity,
+    int slotIndex, ItemStack stack, Direction side
+)
+
+default boolean isFluidHandlerExposureValid(
+    Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity,
+    int slotIndex, ItemStack stack, Direction side, @Nullable Object exposureIdentity
+)
+
+default @Nullable IFluidTransferRecovery getFluidTransferRecoveryHandler(
+    Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity,
+    int slotIndex, ItemStack stack
+)
+```
+
+`getFluidHandlerForModule()` returns the live handler for internal module-to-module transfers. `getFluidHandlerForSide()` defaults to that same handler; override it when a module needs side-specific behavior. The Machine Framework exposes `Capabilities.FluidHandler.BLOCK` only through enabled I/O faces: `INPUT` permits filling, `OUTPUT` permits draining, and `OPEN` permits both to external handlers. I/O Modules also actively pull and push fluid on the configured transfer cadence.
+
+Use `getFluidHandlerExposureIdentity()` when multiple installed module slots expose the same underlying storage, such as a shared tank bank. Return `null` to keep each slot separate. The framework tracks the contributing module slots and calls `isFluidHandlerExposureValid()` before using a cached capability; override it when a shared identity depends on other slots so removing or replacing any bank member invalidates old views. Face permissions are reevaluated from the current I/O configuration, so a cached view stops accepting or draining when its route changes.
+
+Fluid handlers must keep simulation side-effect-free and return the amount actually accepted or drained during execution. During machine I/O, the framework compares execution results with observable handler contents. Implement `IFluidTransferRecovery` and return it from `getFluidTransferRecoveryHandler()` to retain any fluid an external handler cannot accept during rollback; return `null` if the module has no durable recovery store. Machine-side I/O will not start a transfer without a recovery provider. Recovery must retain the full `FluidStack`, including components, and remain protected from removal until retried. Handlers that mutate state and then throw without exposing that state cannot provide enough information for exact automated reconciliation, so avoid throwing after a partial operation.
+
+For XP interoperability, register your own fluid ID and add it to the shared `c:experience` tag rather than depending on another mod's registry entry. NeoForge 1.21.1 defines the convention as 20 mB per XP point. The Tank Module uses standard `IFluidHandler` and `IFluidHandlerItem` capabilities and stores one fluid type at a time; XP tags and conversion rules apply to experience fluid, while other fluids retain their own identity. The vanilla Bottle o' Enchanting adapter converts only `praeteritum_futurum:experience` to and from bottles. Other `c:experience` fluids remain usable through fluid handlers and are not silently converted into a vanilla bottle.
+
+### Fluid container adapters
+
+Tank container transfers and Filter Module fluid sampling first use the item's standard `Capabilities.FluidHandler.ITEM` capability. If a container cannot expose that capability, an add-on can register an `IFluidContainerAdapter` with `FluidContainerAdapters`; fallback adapters are tried in lexical order by their full resource ID (`namespace:path`) after capability lookup. If multiple adapters support the same item, the lowest ID wins regardless of mod initialization order.
+
+```java
+FluidContainerAdapters.register(
+    ResourceLocation.fromNamespaceAndPath("my_addon", "special_container"),
+    stack -> stack.is(MyItems.SPECIAL_CONTAINER.get())
+        ? new SpecialContainerFluidHandler(stack)
+        : null
+);
+```
+
+Register adapters during mod initialization with an ID unique to the mod. Use a stable ID because lexical ID order resolves overlapping adapter claims. `createHandler` receives a defensive copy containing one item, so simulation or execution cannot mutate the player's or inventory's original stack. The returned `IFluidHandlerItem` should implement the normal simulate/execute contract and return its resulting item from `getContainer()`. Returning an empty container stack is supported for genuinely consumable containers; Tank actions then consume the input without requiring an output slot. Filter sampling only reads the handler's fluid contents and does not execute a transfer. Containers with a standard item fluid capability do not need an adapter.
+
+See the versioned [NeoForge capability documentation](https://docs.neoforged.net/docs/1.21.1/inventories/capabilities/) and [NeoForge fluid tags](https://lexxie.dev/neoforge/1.21.1/net/neoforged/neoforge/common/Tags.Fluids.html).
+
+### `IModuleInventoryAccess`
+Controls player interaction with the module's own grid slot in the Machine Framework screen. It is independent of `IItemHandlerModule`: a module can allow player access, automation access, both, or neither. `BaseModuleItem` implements this interface and defaults to `InteractionMode.NONE`; a standalone module item can implement it directly.
+
+```java
+enum InteractionMode {
+    NONE,
+    INLINE_ONLY,
+    INLINE_AND_DIRECT
+}
+
+default InteractionMode getInventoryInteractionMode()
+default boolean isItemValidForInventorySlot(
+        ItemStack stack, MachineFrameworkBlockEntity blockEntity, int slotIndex)
+default void onPairedItemSlotChanged(
+        MachineFrameworkBlockEntity blockEntity, int slotIndex)
+```
+
+- `NONE` blocks player insertion and extraction through the module's grid slot.
+- `INLINE_ONLY` permits insertion and extraction only while that module's inline configuration is open. Use this for an item that should be visible and accessible only in its configuration, as with the Fishing rod slot.
+- `INLINE_AND_DIRECT` also permits inserting an accepted carried item with the inline configuration closed. The inline configuration remains the route for extraction, as with the Jukebox disc slot.
+- `isItemValidForInventorySlot()` is the UI's insertion filter. Return `false` for items the module does not accept. Apply equivalent validation to the handler returned through `IItemHandlerModule`; the UI filter does not constrain automation.
+- `onPairedItemSlotChanged()` runs when the machine's paired item slot changes, allowing modules to reset one-shot processing state after a player or automation changes that slot.
+
+The access mode does not create storage or an item handler. Back the module slot with the machine inventory or module-owned storage as appropriate, and implement `IItemHandlerModule` if IO modules or external automation should reach it.
 
 ### `CyclingMode<T>`
 Generic interface for mode enums that support forward and backward cycling. Implement this on your mode enum to enable shift-click reverse mode cycling on direction buttons.
@@ -1367,20 +1478,19 @@ The provider should return a stable panel definition. Keep rendering and click h
 
 The center slot (the module slot itself) can serve different purposes depending on the module. The system provides hooks to control its behavior:
 
-| Hook | Purpose | Default |
-|------|---------|---------|
+| Hook or API | Purpose | Default |
+|-------------|---------|---------|
 | `usesCenterSlot()` | Whether the module uses the center slot at all | `false` |
-| `allowsCenterSlotInteraction()` | Whether clicks on the center slot pass through to normal inventory interaction while the overlay is open | `false` |
 | `hasConfigSlot()` | Whether the center slot holds a ghost config item (stored in NBT) | `false` |
-| `hasInteractableInventorySlot()` | Whether the module's inventory slot is player-accessible in the machine UI | `false` |
-| `isItemValidForSlot(stack, blockEntity, slotIndex)` | Whether an item can be placed in the module's inventory slot (used to decide click behavior: place item vs. open config) | `false` |
+| `IModuleInventoryAccess.getInventoryInteractionMode()` | Player access policy for the module's real grid slot | `InteractionMode.NONE` |
+| `IModuleInventoryAccess.isItemValidForInventorySlot(stack, blockEntity, slotIndex)` | Whether an item can be inserted through the player UI | `false` |
 | `hidesSlotItemInMachineScreen(stack, blockEntity, slotIndex)` | Whether the module's slot item should be hidden in the machine screen so the overlay fully covers the slot | `false` |
 
 **When `usesCenterSlot()` is `false`:** The overlay renders a dark hatch lid over the center slot to clearly indicate it has no function. Use `drawDarkHatchLid(graphics, slotX, slotY)` in your overlay.
 
 **When `usesCenterSlot()` is `true`:** The module controls how the center slot renders. Examples:
 - **Ghost item** (Stonecutter, Anvil): `hasConfigSlot()` returns `true`; the overlay renders a gray background + ghost item.
-- **Real inventory** (Jukebox): `allowsCenterSlotInteraction()` returns `true`; the real item is visible through normal slot rendering.
+- **Real inventory** (Jukebox, Fishing): the inline overlay exposes the module's item through its center slot. `IModuleInventoryAccess` determines whether that slot is usable only with the overlay open or also accepts direct insertion while it is closed.
 - **Custom rendering** (Anvil): The overlay renders a button with a label that opens a text input panel.
 
 ### UI Drawing Helpers
@@ -1498,9 +1608,9 @@ public class MyOverlayModule extends BaseModuleItem {
 }
 ```
 
-## 16. Module Object Storage & Cleanup
+## 16. Module Object Storage, Cleanup & Machine Lifecycle
 
-Modules sometimes need to keep runtime objects available across ticks (e.g., song players or timers) and clean them up when the machine block is removed. The block entity provides two generic systems so modules can manage their own lifecycle without the block entity knowing about module-specific state.
+Modules sometimes need to keep runtime objects available across ticks (e.g., song players or timers), clean them up when the machine block is removed, or participate in machine-wide lifecycle events. The block entity provides generic contracts so modules manage their own behavior without the block entity knowing about module-specific state.
 
 ### Module Object Storage
 
@@ -1536,6 +1646,33 @@ be.registerModuleCleanup(slotIndex, () -> {
 **How it works:** The block entity stores cleanup runnables in a `Map<Integer, Runnable>`. When the machine block is removed or replaced (via `onRemove()`, except during piston movement), it calls `runAllModuleCleanups()`, which executes all registered runnables and clears both the cleanup map and the module object map. If an action throws, the error is logged and the remaining cleanup actions still run. Chunk unload alone does not invoke this cleanup.
 
 **Example use case:** The Jukebox Module registers a cleanup that stops the `JukeboxSongPlayer` when the machine block is removed, preventing orphaned sounds from continuing to play.
+
+### Machine Lifecycle Callbacks
+
+Implement `IModuleMachineLifecycle` when a module needs a machine-wide callback that does not belong to ordinary processing or redstone-gated work. The machine dispatches the interface generically; it does not identify built-in modules or interpret module-specific state.
+
+- `onMachineServerTick(...)` runs once per installed module on each server tick, before I/O, processing, and circuit evaluation. It is not gated by module participation or redstone control, so keep work bounded and perform any required activation checks in the module.
+- `onBeforeMachineRemoval(...)` runs for installed modules before their contents are dropped when the machine is destroyed or replaced. It is not called for chunk unloads or when the machine contents have already been stored in a machine item.
+- `migrateLegacyMachineData(...)` runs after module stacks load and receives the old machine-level data tag. A module should read and remove only its own legacy keys after migration to prevent stale data from being reapplied.
+
+These callbacks currently receive `MachineFrameworkBlockEntity` directly. This is a practical extension hook, but it exposes the implementation class; narrower callback contexts are a separate API design task.
+
+### Machine Redstone Integration
+
+Implement `IModuleMachineRedstone` for a module that participates in machine-wide redstone scheduling. The machine dispatches `tickMachineRedstone(...)` after processing, `onMachineRedstoneNeighborChanged(...)` when its block receives a neighbor update, and `onMachineRedstoneScheduledTick(...)` from its scheduled block tick. Each callback is sent to every installed provider; if the module owns a network spanning multiple installed instances, it should select one deterministic provider to settle that shared network once. The built-in Redstone Module uses the lowest installed provider slot for this purpose and still settles all installed circuit stacks together.
+
+The adjacent I/O redstone output recognizes modules implementing `IModuleMachineRedstone` as circuit providers. This contract does not expose a third-party component-registration API for the built-in circuit enum; add-on modules may use the scheduling callbacks for their own behavior without extending the internal circuit component set.
+
+```java
+public final class ExampleModuleItem extends Item implements IModuleMachineLifecycle {
+    @Override
+    public void onMachineServerTick(ServerLevel level, BlockPos machinePos,
+                                    MachineFrameworkBlockEntity machine, int moduleSlot,
+                                    ItemStack moduleStack) {
+        // Run bounded module-owned machine lifecycle work.
+    }
+}
+```
 
 ### Combined Usage Pattern
 

@@ -26,6 +26,10 @@ import java.util.Map;
  */
 public class ModuleScreenRenderer {
 
+    /** Creates the renderer utility while preserving the class's public no-argument construction. */
+    public ModuleScreenRenderer() {
+    }
+
     /**
      * Renders the overlay for a module slot in the machine config screen.
      * <p>
@@ -40,19 +44,42 @@ public class ModuleScreenRenderer {
      * @param blockEntity The machine framework block entity
      */
     public static void renderModuleOverlay(GuiGraphics graphics, Slot slot, ItemStack moduleStack, MachineFrameworkBlockEntity blockEntity) {
+        renderModuleOverlay(graphics, slot, moduleStack, blockEntity, slot.index);
+    }
+
+    /** Renders one module overlay using its machine-wide grid index.
+     *
+     * @param graphics GUI graphics context
+     * @param slot menu slot occupied by the module
+     * @param moduleStack installed module stack
+     * @param blockEntity machine containing the module
+     * @param globalSlotIndex machine-wide module grid slot
+     */
+    public static void renderModuleOverlay(GuiGraphics graphics, Slot slot, ItemStack moduleStack,
+                                           MachineFrameworkBlockEntity blockEntity, int globalSlotIndex) {
         if (moduleStack.isEmpty()) {
             renderHatchLid(graphics, slot.x, slot.y);
         } else if (moduleStack.getItem() instanceof BaseModuleItem baseModule) {
+            baseModule.setOverlaySlotIndex(globalSlotIndex);
+            baseModule.setOverlayGridLayout(blockEntity.getGridLayout());
             baseModule.renderModuleOverlay(graphics, slot, moduleStack, blockEntity);
-            baseModule.renderRedstoneSignalIndicator(graphics, slot.x, slot.y, moduleStack, blockEntity, slot.index);
+            baseModule.renderRedstoneSignalIndicator(
+                    graphics, slot.x, slot.y, moduleStack, blockEntity, globalSlotIndex);
         }
     }
 
-    /** Renders module-provided flow connections after all machine slots have been drawn. */
+    /** Renders module-provided flow connections after all machine slots have been drawn.
+     *
+     * @param graphics GUI graphics context used for connector rendering
+     * @param slots menu slots corresponding to the machine grid
+     * @param blockEntity machine whose modules supply the indicators
+     * @param leftPos machine GUI left coordinate
+     * @param topPos machine GUI top coordinate
+     */
     public static void renderModuleFlowIndicators(
             GuiGraphics graphics, List<Slot> slots, MachineFrameworkBlockEntity blockEntity, int leftPos, int topPos) {
         Map<ConnectionKey, List<FlowIndicatorEntry>> connections = new LinkedHashMap<>();
-        for (int slotIndex = 0; slotIndex < MachineFrameworkBlockEntity.GRID_SIZE && slotIndex < slots.size(); slotIndex++) {
+        for (int slotIndex = 0; slotIndex < blockEntity.getGridSize() && slotIndex < slots.size(); slotIndex++) {
             ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(slotIndex);
             if (!(moduleStack.getItem() instanceof BaseModuleItem module)) {
                 continue;
@@ -64,8 +91,10 @@ public class ModuleScreenRenderer {
                         && indicator.shape() != ModuleFlowIndicator.Shape.SIGNAL_LINK) {
                     continue;
                 }
-                int adjacentSlotIndex = indicator.gridDirection().getAdjacentSlotIndex(slotIndex);
-                if (adjacentSlotIndex < 0 || adjacentSlotIndex >= slots.size()) {
+                int adjacentSlotIndex = indicator.gridDirection().getAdjacentSlotIndex(
+                        slotIndex, blockEntity.getGridLayout());
+                if (adjacentSlotIndex < 0 || adjacentSlotIndex >= blockEntity.getGridSize()
+                        || adjacentSlotIndex >= slots.size()) {
                     continue;
                 }
 
@@ -110,19 +139,27 @@ public class ModuleScreenRenderer {
     }
 
     /** Draws a nonzero adjacent-module comparator input marker at the Redstone Module side of its connector. */
+    /** Draws indicators for active comparator inputs adjacent to installed Redstone Modules.
+     *
+     * @param graphics GUI graphics context
+     * @param slots menu slots corresponding to the machine grid
+     * @param blockEntity machine whose circuit inputs are inspected
+     * @param leftPos machine GUI left coordinate
+     * @param topPos machine GUI top coordinate
+     */
     private static void renderComparatorInputIndicators(
             GuiGraphics graphics, List<Slot> slots, MachineFrameworkBlockEntity blockEntity, int leftPos, int topPos) {
         var level = blockEntity.getLevel();
         if (level == null) return;
 
-        for (int slotIndex = 0;
-             slotIndex < MachineFrameworkBlockEntity.GRID_SIZE && slotIndex < slots.size(); slotIndex++) {
+        for (int slotIndex = 0; slotIndex < blockEntity.getGridSize() && slotIndex < slots.size(); slotIndex++) {
             ItemStack stack = blockEntity.getModuleHandler().getStackInSlot(slotIndex);
             if (!(stack.getItem() instanceof RedstoneModuleItem redstoneModule)) continue;
 
             for (GridDirection direction : GridDirection.VALUES) {
-                int adjacentSlotIndex = direction.getAdjacentSlotIndex(slotIndex);
-                if (adjacentSlotIndex < 0 || adjacentSlotIndex >= slots.size()
+                int adjacentSlotIndex = direction.getAdjacentSlotIndex(slotIndex, blockEntity.getGridLayout());
+                if (adjacentSlotIndex < 0 || adjacentSlotIndex >= blockEntity.getGridSize()
+                        || adjacentSlotIndex >= slots.size()
                         || redstoneModule.getAdjacentComparatorInputSignal(level, blockEntity.getBlockPos(),
                         blockEntity, slotIndex, direction) <= 0) {
                     continue;
@@ -146,16 +183,28 @@ public class ModuleScreenRenderer {
         }
     }
 
+    /** Draws the small cyan marker used for an active adjacent comparator input.
+     *
+     * @param graphics GUI graphics context
+     * @param centerX marker center x coordinate
+     * @param centerY marker center y coordinate
+     */
     private static void drawComparatorInputMarker(GuiGraphics graphics, int centerX, int centerY) {
         graphics.fill(centerX - 2, centerY - 2, centerX + 3, centerY + 3, 0xFF171717);
         graphics.fill(centerX - 1, centerY - 1, centerX + 2, centerY + 2, 0xFF55E6E6);
     }
 
-    /** Renders module-owned status indicators above connection indicators and static slot overlays. */
+    /** Renders module-owned status indicators above connection indicators and static slot overlays.
+     *
+     * @param graphics GUI graphics context
+     * @param slots menu slots corresponding to the machine grid
+     * @param blockEntity machine whose modules provide status indicators
+     * @param leftPos machine GUI left coordinate
+     * @param topPos machine GUI top coordinate
+     */
     public static void renderModuleStatusIndicators(
             GuiGraphics graphics, List<Slot> slots, MachineFrameworkBlockEntity blockEntity, int leftPos, int topPos) {
-        for (int slotIndex = 0;
-             slotIndex < MachineFrameworkBlockEntity.GRID_SIZE && slotIndex < slots.size(); slotIndex++) {
+        for (int slotIndex = 0; slotIndex < blockEntity.getGridSize() && slotIndex < slots.size(); slotIndex++) {
             ItemStack moduleStack = blockEntity.getModuleHandler().getStackInSlot(slotIndex);
             if (!(moduleStack.getItem() instanceof BaseModuleItem module)) {
                 continue;
@@ -167,6 +216,7 @@ public class ModuleScreenRenderer {
         }
     }
 
+    /** Draws one directional flow marker or undirected link between neighboring module slots. */
     private static void renderFlowIndicator(
             GuiGraphics graphics, Slot moduleSlot, Slot adjacentSlot,
             ModuleFlowIndicator indicator, int leftPos, int topPos) {
@@ -218,11 +268,24 @@ public class ModuleScreenRenderer {
         }
     }
 
+    /** Checks whether a visual shape represents an effect-style module link.
+     *
+     * @param shape indicator shape to inspect
+     * @return whether the shape is an effect link or filter link
+     */
     private static boolean isEffectLink(ModuleFlowIndicator.Shape shape) {
         return shape == ModuleFlowIndicator.Shape.EFFECT_LINK
                 || shape == ModuleFlowIndicator.Shape.FILTER_LINK;
     }
 
+    /** Draws the outlined bar used for an effect link.
+     *
+     * @param graphics GUI graphics context
+     * @param x link center x coordinate
+     * @param y link center y coordinate
+     * @param horizontal whether the bar runs horizontally
+     * @param color interior tint
+     */
     private static void drawEffectLink(GuiGraphics graphics, int x, int y, boolean horizontal, int color) {
         int outline = 0xFF1B1B1B;
         if (horizontal) {
@@ -234,6 +297,14 @@ public class ModuleScreenRenderer {
         }
     }
 
+    /** Draws the compact outlined marker used for a redstone signal link.
+     *
+     * @param graphics GUI graphics context
+     * @param x link center x coordinate
+     * @param y link center y coordinate
+     * @param horizontal whether the marker runs horizontally
+     * @param color interior tint
+     */
     private static void drawSignalLink(GuiGraphics graphics, int x, int y, boolean horizontal, int color) {
         int outline = 0xFF1B1B1B;
         if (horizontal) {
@@ -245,6 +316,14 @@ public class ModuleScreenRenderer {
         }
     }
 
+    /** Draws the segmented outlined marker used for a Filter Module connection.
+     *
+     * @param graphics GUI graphics context
+     * @param x link center x coordinate
+     * @param y link center y coordinate
+     * @param horizontal whether the segments run horizontally
+     * @param color interior tint
+     */
     private static void drawFilterLink(GuiGraphics graphics, int x, int y, boolean horizontal, int color) {
         int outline = 0xFF1B1B1B;
         if (horizontal) {
@@ -260,6 +339,15 @@ public class ModuleScreenRenderer {
         }
     }
 
+    /** Draws a custom link texture with optional rotation and the indicator tint.
+     *
+     * @param graphics GUI graphics context
+     * @param x icon center x coordinate
+     * @param y icon center y coordinate
+     * @param rotate whether the texture is rotated by a quarter turn
+     * @param texture texture resource to draw
+     * @param color packed ARGB tint
+     */
     private static void drawConnectionIcon(
             GuiGraphics graphics, int x, int y, boolean rotate, ResourceLocation texture, int color) {
         graphics.pose().pushPose();
@@ -281,6 +369,12 @@ public class ModuleScreenRenderer {
         }
     }
 
+    /** Selects the first effect-style indicator in a shared connection.
+     *
+     * @param indicators indicators attached to the connection
+     * @return first effect or filter link indicator
+     * @throws java.util.NoSuchElementException if the list has no effect-style link
+     */
     private static ModuleFlowIndicator findEffectIndicator(List<FlowIndicatorEntry> indicators) {
         return indicators.stream()
                 .filter(entry -> isEffectLink(entry.indicator().shape()))
@@ -289,6 +383,13 @@ public class ModuleScreenRenderer {
                 .orElseThrow();
     }
 
+    /** Selects the first indicator with the requested shape in a shared connection.
+     *
+     * @param indicators indicators attached to the connection
+     * @param shape requested shape
+     * @return first indicator with that shape
+     * @throws java.util.NoSuchElementException if no indicator has the requested shape
+     */
     private static ModuleFlowIndicator findIndicator(
             List<FlowIndicatorEntry> indicators, ModuleFlowIndicator.Shape shape) {
         return indicators.stream()
@@ -298,6 +399,15 @@ public class ModuleScreenRenderer {
                 .orElseThrow();
     }
 
+    /** Draws the combined effect and signal markers for a shared module connection.
+     *
+     * @param graphics GUI graphics context
+     * @param x connection midpoint x coordinate
+     * @param y connection midpoint y coordinate
+     * @param verticalConnection whether the connected slots are vertically aligned
+     * @param effectIndicator effect or filter marker to draw
+     * @param signalIndicator signal marker to draw
+     */
     private static void drawCombinedLink(
             GuiGraphics graphics, int x, int y, boolean verticalConnection,
             ModuleFlowIndicator effectIndicator, ModuleFlowIndicator signalIndicator) {
@@ -306,6 +416,7 @@ public class ModuleScreenRenderer {
         drawLinkMarker(graphics, x, y, horizontal, signalIndicator);
     }
 
+    /** Draws one link marker using its custom texture when present or its built-in shape otherwise. */
     private static void drawLinkMarker(
             GuiGraphics graphics, int x, int y, boolean horizontal, ModuleFlowIndicator indicator) {
         if (indicator.linkIconTexture() != null) {
@@ -325,6 +436,15 @@ public class ModuleScreenRenderer {
             int moduleSlotIndex, int adjacentSlotIndex, ModuleFlowIndicator indicator) {}
 
 
+    /** Draws the outlined colored shaft between a flow source and destination.
+     *
+     * @param graphics GUI graphics context
+     * @param startX connector start x coordinate
+     * @param startY connector start y coordinate
+     * @param endX connector end x coordinate
+     * @param endY connector end y coordinate
+     * @param color connector tint
+     */
     private static void drawConnector(GuiGraphics graphics, int startX, int startY, int endX, int endY, int color) {
         if (startY == endY) {
             int left = Math.min(startX, endX);
@@ -339,6 +459,15 @@ public class ModuleScreenRenderer {
         }
     }
 
+    /** Draws a filled arrowhead pointing along the supplied unit direction.
+     *
+     * @param graphics GUI graphics context
+     * @param tipX arrow tip x coordinate
+     * @param tipY arrow tip y coordinate
+     * @param dx horizontal direction component
+     * @param dy vertical direction component
+     * @param color arrow tint
+     */
     private static void drawArrowHead(GuiGraphics graphics, int tipX, int tipY, int dx, int dy, int color) {
         for (int depth = 0; depth <= 3; depth++) {
             int x = tipX - dx * depth;
@@ -354,6 +483,15 @@ public class ModuleScreenRenderer {
         }
     }
 
+    /** Draws a two-armed chevron at the end of a flow connector.
+     *
+     * @param graphics GUI graphics context
+     * @param tipX chevron tip x coordinate
+     * @param tipY chevron tip y coordinate
+     * @param dx horizontal direction component
+     * @param dy vertical direction component
+     * @param color chevron tint
+     */
     private static void drawChevronHead(GuiGraphics graphics, int tipX, int tipY, int dx, int dy, int color) {
         int perpendicularX = -dy;
         int perpendicularY = dx;

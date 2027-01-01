@@ -1,5 +1,7 @@
 # Mob Farm Automation
 
+![mob-farm.png](images/mob-farm.png)
+
 Use the **Feeder** to attract and feed selected livestock, and the **Grinder** to harvest selected adult livestock or process hostile mobs delivered by a player-built farm. They can be used separately or in a multi-machine farm. This guide covers the shared setup first, then explains each module's specific behavior. See [[Modules]] for the full module list.
 
 ## Shared setup and controls
@@ -19,7 +21,9 @@ Both modules use machine-directed animal navigation rather than vanilla player-h
 
 ## Feeder Module
 
-The Feeder supports cows (including Mooshrooms), pigs, sheep, chickens, goats, and rabbits. No species are selected by default. Its center panel lets you toggle each species and adjust the Feeder's individual attraction radius.
+![feeder.png](images/feeder.png)
+
+The Feeder supports cows (including Mooshrooms variants), pigs, sheep, chickens, goats, axolotls and rabbits. No species are selected by default. Its center panel lets you toggle each species and adjust the Feeder's individual attraction radius.
 
 Add compatible food to an adjacent Inventory Module and set that direction to `FOOD`. Set an adjacent I/O Module link to `ENABLED` and use an `OUTPUT` or `OPEN` face as the feeding point. The Feeder follows each animal's vanilla food rules.
 
@@ -31,6 +35,8 @@ Add compatible food to an adjacent Inventory Module and set that direction to `F
 The Feeder's processing interval defaults to 8 game ticks. Machine config controls the global range maximum, population limit, and interval. The Feeder supports `IGNORE`, `HIGH`, and `LOW` redstone control; when paused it stops feeding and cancels its own selected-animal attraction paths.
 
 ## Grinder Module
+
+![grinder.png](images/grinder.png)
 
 The Grinder has two separate target lists:
 

@@ -29,8 +29,13 @@ import net.neoforged.neoforge.registries.DeferredRegister;
  * its resource location: praeteritum_futurum:item_name.
  */
 public class ModItems {
+    /** Creates the item registration holder. */
+    public ModItems() {
+    }
+
     // The DeferredRegister holds all our item definitions, tied to our mod ID.
     // It's registered to the mod event bus in PraeteritumFuturumMod's constructor.
+    /** Deferred registry containing the mod's item definitions. */
     public static final DeferredRegister.Items ITEMS =
             DeferredRegister.createItems(PraeteritumFuturumMod.MODID);
 
@@ -117,6 +122,12 @@ public class ModItems {
                     ModBlocks.MACHINE_FRAMEWORK
             );
 
+    /** Block item for placing the Advanced Framework. */
+    public static final DeferredItem<BlockItem> ADVANCED_FRAMEWORK_ITEM =
+            ITEMS.registerSimpleBlockItem("advanced_framework",
+                    ModBlocks.ADVANCED_FRAMEWORK
+            );
+
     /**
      * Scrap Block BlockItem — the pickable form of the Scrap Block.
      * In the redstone circuit grid, it acts as a WALL component.
@@ -135,6 +146,10 @@ public class ModItems {
                     properties -> new YoolItem(properties.stacksTo(1))
             );
 
+    /** Tool for transferring player experience to and from Tank Modules. */
+    public static final DeferredItem<ExperienceSiphonItem> EXPERIENCE_SIPHON =
+            ITEMS.registerItem("experience_siphon", ExperienceSiphonItem::new);
+
     // --- Machine Modules ---
     // Modules are the core gameplay mechanic: players place them into a Machine Framework
     // to give it functionality. Each module type extends BaseModuleItem and implements
@@ -148,6 +163,14 @@ public class ModItems {
      */
     public static final DeferredItem<InventoryModuleItem> INVENTORY_MODULE =
             ITEMS.registerItem("inventory_module", InventoryModuleItem::new);
+
+    /** Fluid storage module that shares a bank with adjacent same-fluid Tanks. */
+    public static final DeferredItem<TankModuleItem> TANK_MODULE =
+            ITEMS.registerItem("tank_module", TankModuleItem::new);
+
+    /** Logistics module that collects eligible dropped items and experience orbs. */
+    public static final DeferredItem<CatcherModuleItem> CATCHER_MODULE =
+            ITEMS.registerItem("catcher_module", CatcherModuleItem::new);
 
     /**
      * IO Module — controls item input/output faces on the Machine Framework.
@@ -193,6 +216,7 @@ public class ModItems {
     public static final DeferredItem<StonecutterModuleItem> STONECUTTER_MODULE =
             ITEMS.registerItem("stonecutter_module", StonecutterModuleItem::new);
 
+    /** Processing module that crafts items from a configured recipe grid. */
     public static final DeferredItem<CrafterModuleItem> CRAFTER_MODULE =
             ITEMS.registerItem("crafter_module", CrafterModuleItem::new);
 
@@ -239,18 +263,27 @@ public class ModItems {
     public static final DeferredItem<EjectionModuleItem> EJECTION_MODULE =
             ITEMS.registerItem("ejection_module", EjectionModuleItem::new);
 
+    /** Logistics module that attracts and feeds configured livestock. */
     public static final DeferredItem<FeederModuleItem> FEEDER_MODULE =
             ITEMS.registerItem("feeder_module", FeederModuleItem::new);
 
+    /** Processing module that houses bees and collects honey. */
     public static final DeferredItem<ApiaryModuleItem> APIARY_MODULE =
             ITEMS.registerItem("apiary_module", ApiaryModuleItem::new);
 
+    /** Logistics module that harvests recognized trees through linked inventories. */
     public static final DeferredItem<ForesterModuleItem> FORESTER_MODULE =
             ITEMS.registerItem("forester_module", ForesterModuleItem::new);
 
+    /** Processing module that generates fishing catches and routes them to linked inventories. */
+    public static final DeferredItem<FishingModuleItem> FISHING_MODULE =
+            ITEMS.registerItem("fishing_module", FishingModuleItem::new);
+
+    /** Processing module that targets configured entities and queues their drops. */
     public static final DeferredItem<GrinderModuleItem> GRINDER_MODULE =
             ITEMS.registerItem("grinder_module", GrinderModuleItem::new);
 
+    /** Logistics module that places or breaks blocks using linked inventories. */
     public static final DeferredItem<BlockManipulatorModuleItem> BLOCK_MANIPULATOR_MODULE =
             ITEMS.registerItem("block_manipulator_module", BlockManipulatorModuleItem::new);
 
@@ -314,6 +347,8 @@ public class ModItems {
      * Registers this DeferredRegister with the mod's event bus.
      * Called from PraeteritumFuturumMod's constructor. This is what actually tells
      * NeoForge to create and register all the items defined above.
+     *
+     * @param eventBus mod event bus receiving item registrations
      */
     public static void register(IEventBus eventBus) {
         ITEMS.register(eventBus);

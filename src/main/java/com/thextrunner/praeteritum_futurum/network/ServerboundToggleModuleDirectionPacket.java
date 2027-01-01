@@ -29,6 +29,11 @@ import org.jetbrains.annotations.NotNull;
  * The {@code shiftHeld} flag indicates whether the player held shift, allowing the server
  * to cycle modes in reverse order. This makes shift-click reverse cycling universal
  * for all modules — no per-module shift detection needed.
+ *
+ * @param slotIndex module-grid slot containing the configured module
+ * @param direction neighboring grid direction being changed
+ * @param blockPos position of the Machine Framework
+ * @param shiftHeld whether the client requested reverse cycling
  */
 public record ServerboundToggleModuleDirectionPacket(int slotIndex, GridDirection direction, BlockPos blockPos, boolean shiftHeld) implements CustomPacketPayload {
     public static final Type<ServerboundToggleModuleDirectionPacket> TYPE = new Type<>(
@@ -50,11 +55,17 @@ public record ServerboundToggleModuleDirectionPacket(int slotIndex, GridDirectio
             ServerboundToggleModuleDirectionPacket::new
     );
 
+    /** Returns the registered payload discriminator for this packet. */
     @Override
     public @NotNull Type<ServerboundToggleModuleDirectionPacket> type() {
         return TYPE;
     }
 
+    /** Applies the requested direction-mode change to the installed module.
+     *
+     * @param packet direction toggle request
+     * @param context server payload context
+     */
     public static void handle(ServerboundToggleModuleDirectionPacket packet, IPayloadContext context) {
         context.enqueueWork(() -> {
             ServerPlayer player = (ServerPlayer) context.player();

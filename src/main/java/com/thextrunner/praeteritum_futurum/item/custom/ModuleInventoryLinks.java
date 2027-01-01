@@ -12,6 +12,7 @@ import java.util.Map;
 
 /** Shared helpers for resolving configured Inventory Modules around a machine-grid slot. */
 public final class ModuleInventoryLinks {
+    /** Prevents construction of this static inventory-link helper. */
     private ModuleInventoryLinks() {}
 
     /**
@@ -38,8 +39,9 @@ public final class ModuleInventoryLinks {
         List<Integer> inputs = new ArrayList<>();
         List<Integer> outputs = new ArrayList<>();
 
-        for (GridDirection direction : GridDirection.getAdjacentDirectionsInSlotOrder(slotIndex)) {
-            int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex);
+        for (GridDirection direction : GridDirection.getAdjacentDirectionsInSlotOrder(
+                slotIndex, blockEntity.getGridRows())) {
+            int adjacentSlot = direction.getAdjacentSlotIndex(slotIndex, blockEntity.getGridRows());
             if (adjacentSlot < 0) continue;
 
             ItemStack adjacentModule = blockEntity.getModuleHandler().getStackInSlot(adjacentSlot);

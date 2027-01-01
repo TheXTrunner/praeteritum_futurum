@@ -30,12 +30,21 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.List;
 
+/** GameTests for Apiary configuration, bee storage, honey production, and cleanup. */
 @PrefixGameTestTemplate(false)
 public class ApiaryModuleGameTests {
     private static final String TEST_TEMPLATE = "ruined_outpost";
     private static final String TEST_NAMESPACE = "praeteritum_futurum";
     private static final int CENTER_MODULE_SLOT = 13;
 
+    /** Creates the stateless GameTest suite instance. */
+    public ApiaryModuleGameTests() {
+    }
+
+    /** Verifies Apiary direction modes and per-mode link limits.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void apiaryHasProcessingDirectionConfiguration(GameTestHelper helper) {
         ApiaryModuleItem apiary = ModItems.APIARY_MODULE.get();
@@ -64,6 +73,10 @@ public class ApiaryModuleGameTests {
         helper.succeed();
     }
 
+    /** Verifies blueprints preserve configuration without copying stored bees or honey.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void apiaryBlueprintDoesNotCopyStoredBeesOrHoney(GameTestHelper helper) {
         ApiaryModuleItem apiary = ModItems.APIARY_MODULE.get();
@@ -92,6 +105,58 @@ public class ApiaryModuleGameTests {
         helper.succeed();
     }
 
+    /** Verifies legacy machine-owned Apiary state migrates once into the module stack.
+     *
+     * @param helper active GameTest helper
+     */
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void apiaryMigratesLegacyMachineDataOnce(GameTestHelper helper) {
+        BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
+        MachineFrameworkBlockEntity machine = createApiaryMachine(helper, machinePos);
+        if (machine == null) return;
+
+        CompoundTag legacyData = new CompoundTag();
+        legacyData.put("Modules", machine.getModuleHandler().serializeNBT(helper.getLevel().registryAccess()));
+        ListTag legacyBees = new ListTag();
+        CompoundTag occupant = new CompoundTag();
+        occupant.put("Bee", new CompoundTag());
+        occupant.putLong("EnteredAt", 123L);
+        legacyBees.add(occupant);
+        legacyData.put("ApiaryBees", legacyBees);
+        legacyData.putInt("ApiaryHoneyLevel", 4);
+
+        machine.loadAdditional(legacyData, helper.getLevel().registryAccess());
+        int apiarySlot = CENTER_MODULE_SLOT - 1;
+        ItemStack apiaryStack = machine.getModuleHandler().getStackInSlot(apiarySlot);
+        if (ApiaryModuleItem.getApiaryBeeCount(apiaryStack) != 1) {
+            helper.fail("migrated bees=" + ApiaryModuleItem.getApiaryBeeCount(apiaryStack));
+            return;
+        }
+        if (ApiaryModuleItem.getApiaryHoneyLevel(apiaryStack) != 4) {
+            helper.fail("migrated honey=" + ApiaryModuleItem.getApiaryHoneyLevel(apiaryStack));
+            return;
+        }
+        if (legacyData.contains("ApiaryBees") || legacyData.contains("ApiaryHoneyLevel")) {
+            helper.fail("legacy Apiary keys were not removed");
+            return;
+        }
+
+        ApiaryModuleItem.setApiaryHoneyLevel(apiaryStack, 2);
+        legacyData.put("Modules", machine.getModuleHandler().serializeNBT(helper.getLevel().registryAccess()));
+        machine.loadAdditional(legacyData, helper.getLevel().registryAccess());
+        ItemStack reloadedStack = machine.getModuleHandler().getStackInSlot(apiarySlot);
+        if (ApiaryModuleItem.getApiaryBeeCount(reloadedStack) != 1
+                || ApiaryModuleItem.getApiaryHoneyLevel(reloadedStack) != 2) {
+            helper.fail("A later load must not reapply stale machine-owned Apiary state");
+            return;
+        }
+        helper.succeed();
+    }
+
+    /** Verifies an OPEN I/O face alone is not registered as a vanilla bee home.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void openIoFaceDoesNotMakeMachineAVanillaBeeHome(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
@@ -122,8 +187,12 @@ public class ApiaryModuleGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 120)
-    public static void beeCanEnterMachineThroughOpenIoFace(GameTestHelper helper) {
+    /** Verifies a returning bee can be stored at a configured open Apiary entrance.
+     *
+     * @param helper active GameTest helper
+     */
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void apiaryStoresBeeAtConfiguredOpenFace(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
         var level = helper.getLevel();
         MachineFrameworkBlockEntity machine = createApiaryMachine(helper, machinePos);
@@ -141,25 +210,33 @@ public class ApiaryModuleGameTests {
                 machinePos.getZ() + 0.5D + front.getStepZ(), 0.0F, 0.0F);
         level.addFreshEntity(bee);
 
-        helper.runAfterDelay(100, () -> {
-            int apiarySlot = machine.getApiaryModuleSlot();
-            if (bee.isAlive() || apiarySlot < 0
-                    || ApiaryModuleItem.getApiaryBeeCount(machine.getModuleHandler().getStackInSlot(apiarySlot)) != 1) {
-                helper.fail("Bee should enter the Machine Framework through its configured OPEN face");
-                return;
-            }
-            ItemStack apiaryStack = machine.getModuleHandler().getStackInSlot(apiarySlot);
-            CustomData moduleData = apiaryStack.get(DataComponents.CUSTOM_DATA);
-            if (moduleData == null
-                    || moduleData.copyTag().getCompound("ApiaryData").getList("Bees", CompoundTag.TAG_COMPOUND).size() != 1) {
-                helper.fail("The Apiary module should store the bee data on its own item stack");
-                return;
-            }
-            helper.succeed();
-        });
+        if (!ApiaryBeeHome.tryEnter(bee)) {
+            helper.fail("Apiary should accept a returning bee positioned at its configured OPEN entrance; pos="
+                    + bee.blockPosition() + ", home=" + bee.getHivePos() + ", nectar=" + bee.hasNectar());
+            return;
+        }
+        int apiarySlot = ApiaryBeeHome.getApiaryModuleSlot(machine);
+        if (bee.isAlive() || apiarySlot < 0
+                || ApiaryModuleItem.getApiaryBeeCount(machine.getModuleHandler().getStackInSlot(apiarySlot)) != 1) {
+            helper.fail("Apiary should store and remove a bee accepted at its configured OPEN entrance");
+            return;
+        }
+        ItemStack apiaryStack = machine.getModuleHandler().getStackInSlot(apiarySlot);
+        CustomData moduleData = apiaryStack.get(DataComponents.CUSTOM_DATA);
+        if (moduleData == null
+                || moduleData.copyTag().getCompound("ApiaryData").getList("Bees", CompoundTag.TAG_COMPOUND).size() != 1) {
+            helper.fail("The Apiary module should store the bee data on its own item stack");
+            return;
+        }
+        helper.succeed();
     }
 
-    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 300)
+    /** Verifies a bee can navigate to and enter through the configured open Apiary face.
+     *
+     * @param helper active GameTest helper
+     */
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 300,
+            batch = "apiaryBeeNavigation")
     public static void returningBeeNavigatesToOpenApiaryFace(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
         var level = helper.getLevel();
@@ -184,7 +261,7 @@ public class ApiaryModuleGameTests {
         level.addFreshEntity(bee);
 
         helper.runAfterDelay(200, () -> {
-            int apiarySlot = machine.getApiaryModuleSlot();
+            int apiarySlot = ApiaryBeeHome.getApiaryModuleSlot(machine);
             int beeCount = apiarySlot < 0 ? 0
                     : ApiaryModuleItem.getApiaryBeeCount(machine.getModuleHandler().getStackInSlot(apiarySlot));
             if (beeCount != 1 || bee.isAlive()) {
@@ -202,6 +279,10 @@ public class ApiaryModuleGameTests {
         });
     }
 
+    /** Verifies a stored bee exits through an open face after its occupation interval.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 700)
     public static void apiaryReleasesBeeThroughOpenFaceAfterHiveRest(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
@@ -220,7 +301,7 @@ public class ApiaryModuleGameTests {
         bee.setHivePos(machinePos);
         bee.moveTo(machinePos.getX() + 0.5D + front.getStepX(), machinePos.getY() + 0.5D,
                 machinePos.getZ() + 0.5D + front.getStepZ(), 0.0F, 0.0F);
-        int apiarySlot = machine.getApiaryModuleSlot();
+        int apiarySlot = ApiaryBeeHome.getApiaryModuleSlot(machine);
         if (apiarySlot < 0 || !ApiaryModuleItem.storeBee(machine, apiarySlot, bee)) {
             helper.fail("Apiary should store a bee before testing its release interval");
             return;
@@ -228,7 +309,7 @@ public class ApiaryModuleGameTests {
         ItemStack apiaryStack = machine.getModuleHandler().getStackInSlot(apiarySlot);
         ApiaryModuleItem.setStoredApiaryBeeEnteredAt(apiaryStack, 0,
                 level.getGameTime() - BeehiveBlockEntity.MIN_OCCUPATION_TICKS_NECTARLESS - 1L);
-        ApiaryBeeHome.tickMachine((net.minecraft.server.level.ServerLevel) level, machinePos, machine);
+        MachineFrameworkBlockEntity.serverTick(level, machinePos, level.getBlockState(machinePos), machine);
         level.setDayTime(previousDayTime);
 
         if (ApiaryModuleItem.getApiaryBeeCount(apiaryStack) != 0) {
@@ -242,6 +323,10 @@ public class ApiaryModuleGameTests {
         helper.succeed();
     }
 
+    /** Verifies breaking a machine releases its stored bees into the world.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void breakingMachineReleasesStoredBees(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
@@ -257,7 +342,7 @@ public class ApiaryModuleGameTests {
         }
         bee.moveTo(machinePos.getX() + 0.5D + front.getStepX(), machinePos.getY() + 0.5D,
                 machinePos.getZ() + 0.5D + front.getStepZ(), 0.0F, 0.0F);
-        int apiarySlot = machine.getApiaryModuleSlot();
+        int apiarySlot = ApiaryBeeHome.getApiaryModuleSlot(machine);
         if (apiarySlot < 0 || !ApiaryModuleItem.storeBee(machine, apiarySlot, bee)) {
             helper.fail("Apiary should store a bee before testing machine removal");
             return;
@@ -271,6 +356,10 @@ public class ApiaryModuleGameTests {
         helper.fail("Breaking a machine should release its stored bee instead of deleting it");
     }
 
+    /** Verifies a full Apiary consumes a glass bottle and routes a honey bottle to output.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 40)
     public static void apiaryBottlesFullHoneyIntoOutputInventory(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createProcessingApiaryMachine(helper, Items.GLASS_BOTTLE);
@@ -291,6 +380,10 @@ public class ApiaryModuleGameTests {
         });
     }
 
+    /** Verifies harvesting a full Apiary with shears produces three honeycombs and one damage.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 40)
     public static void apiaryUsesShearsForThreeHoneycombs(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createProcessingApiaryMachine(helper, Items.SHEARS);
@@ -312,6 +405,10 @@ public class ApiaryModuleGameTests {
         });
     }
 
+    /** Verifies a full output inventory prevents honey harvesting and preserves its input.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 40)
     public static void apiaryDoesNotHarvestWhenOutputIsFull(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createProcessingApiaryMachine(helper, Items.GLASS_BOTTLE);
@@ -332,6 +429,12 @@ public class ApiaryModuleGameTests {
         });
     }
 
+    /** Creates a machine configured with an Apiary, adjacent input/output inventories, and full honey.
+     *
+     * @param helper active GameTest helper
+     * @param inputItem item placed in the Apiary input inventory
+     * @return configured machine, or {@code null} if its block entity could not be created
+     */
     private static MachineFrameworkBlockEntity createProcessingApiaryMachine(GameTestHelper helper, net.minecraft.world.item.Item inputItem) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
         var level = helper.getLevel();
@@ -361,6 +464,12 @@ public class ApiaryModuleGameTests {
         return machine;
     }
 
+    /** Creates a machine with an Apiary module and a clear OPEN front face.
+     *
+     * @param helper active GameTest helper
+     * @param machinePos absolute position where the machine is created
+     * @return configured machine, or {@code null} if its block entity could not be created
+     */
     private static MachineFrameworkBlockEntity createApiaryMachine(GameTestHelper helper, BlockPos machinePos) {
         var level = helper.getLevel();
         level.setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);

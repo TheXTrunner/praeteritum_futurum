@@ -46,6 +46,9 @@ import java.util.List;
  * </ul>
  */
 public class BlockManipulatorBreakingEngine {
+    /** Prevents construction of this static block-breaking utility. */
+    private BlockManipulatorBreakingEngine() {
+    }
 
     /**
      * Breaks a block in the world in the given world direction and stores it in a specific inventory slot.

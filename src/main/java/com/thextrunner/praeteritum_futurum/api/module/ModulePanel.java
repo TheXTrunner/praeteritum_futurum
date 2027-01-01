@@ -19,19 +19,30 @@ import java.util.function.Function;
  * for validation, but does not persist the state on the module or broadcast it to other menus.
  */
 public interface ModulePanel {
-    /** @return the stable ID shared with this panel's client view registration */
+    /** Returns the stable ID shared with this panel's client view registration.
+     *
+     * @return the panel ID
+     */
     ResourceLocation getId();
 
-    /** @return the panel rectangle, in pixels relative to the machine GUI's top-left corner */
+    /** Returns the panel rectangle in pixels relative to the machine GUI's top-left corner.
+     *
+     * @return the panel bounds
+     */
     Bounds getBounds();
 
-    /** @return the initial transient state used when this panel opens */
+    /** Returns the initial transient state used when this panel opens.
+     *
+     * @return the initial state value
+     */
     default int getInitialState() {
         return 0;
     }
 
-    /** @param state transient state to validate
-     *  @return whether the state is supported by this panel
+    /** Checks whether a transient panel state is supported.
+     *
+     * @param state transient state to validate
+     * @return whether the state is supported by this panel
      */
     default boolean isValidState(int state) {
         return state == getInitialState();
@@ -107,26 +118,43 @@ public interface ModulePanel {
      * This deliberately does not expose the machine block entity or concrete menu implementation.
      */
     interface MenuContext {
-        /** @return the player who opened this Machine Info menu */
+        /** Returns the player who opened this Machine Info menu.
+         *
+         * @return menu viewer
+         */
         Player player();
 
-        /** @return registry access for reading and writing registry-aware module data */
+        /** Returns registry access for reading and writing registry-aware module data.
+         *
+         * @return menu registry lookup provider
+         */
         HolderLookup.Provider registries();
 
-        /** @return the selected module slot, or a negative value when none is active */
+        /** Returns the selected module slot.
+         *
+         * @return active module grid slot, or a negative value when none is selected
+         */
         int getActiveModuleSlot();
 
-        /** @return the selected module stack, or an empty stack when none is active */
+        /** Returns the selected module stack.
+         *
+         * @return active module stack, or an empty stack when none is selected
+         */
         ItemStack getActiveModuleStack();
 
         /**
+         * Checks whether a panel-local slot is active for the selected module and panel state.
+         *
          * @param moduleSlot module grid slot containing the panel provider
          * @param panelSlot panel-local slot ID
          * @return whether the panel slot is active for the current panel state
          */
         boolean isModulePanelSlotActive(int moduleSlot, int panelSlot);
 
-        /** @return whether the current player may edit machine configuration */
+        /** Checks whether the current player may edit machine configuration.
+         *
+         * @return whether configuration edits are permitted
+         */
         boolean canEditConfiguration();
 
         /**

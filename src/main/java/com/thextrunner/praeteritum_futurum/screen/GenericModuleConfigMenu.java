@@ -3,7 +3,10 @@ package com.thextrunner.praeteritum_futurum.screen;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleMenuContext;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleMenuProvider;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleSettingMenu;
+import com.thextrunner.praeteritum_futurum.Config;
+import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
+import com.thextrunner.praeteritum_futurum.item.ModItems;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
@@ -107,24 +110,6 @@ public class GenericModuleConfigMenu extends BaseMachineContainerMenu implements
     }
 
     /**
-     * Adds player inventory slots at the specified Y positions.
-     * @param playerInventory the player's inventory
-     * @param mainInventoryY Y position of the main inventory (top row of 3-row section)
-     * @param hotbarY Y position of the hotbar
-     */
-    protected void addPlayerInventory(Inventory playerInventory, int mainInventoryY, int hotbarY) {
-        for (int row = 0; row < 3; row++) {
-            for (int col = 0; col < 9; col++) {
-                this.addSlot(new Slot(playerInventory, col + row * 9 + 9, 8 + col * 18, mainInventoryY + row * 18));
-            }
-        }
-
-        for (int col = 0; col < 9; col++) {
-            this.addSlot(new Slot(playerInventory, col, 8 + col * 18, hotbarY));
-        }
-    }
-
-    /**
      * Routes clicks to the module provider after validating the viewer and protecting module slots
      * from players who cannot edit the machine. Marks the installed module slot changed after provider handling.
      *
@@ -135,6 +120,12 @@ public class GenericModuleConfigMenu extends BaseMachineContainerMenu implements
      */
     @Override
     public void clicked(int slotId, int button, @NotNull ClickType clickType, @NotNull Player player) {
+        if (Config.isDebugLoggingEnabled() && getModuleStack().is(ModItems.FILTER_MODULE.get())) {
+            PraeteritumFuturumMod.LOGGER.info(
+                    "[FILTER CLICK DEBUG] menu side={} machine={} moduleSlot={} clickedSlot={} button={} clickType={} carried={}",
+                    player.level().isClientSide ? "CLIENT" : "SERVER", blockPos, slotIndexInMachine,
+                    slotId, button, clickType, getCarried());
+        }
         if (!player.level().isClientSide() && !isCurrentConfigViewer(player)) {
             player.closeContainer();
             return;
@@ -154,7 +145,13 @@ public class GenericModuleConfigMenu extends BaseMachineContainerMenu implements
         super.clicked(slotId, button, clickType, player);
     }
 
-    /** Applies the vanilla click handler directly for providers that need default slot behavior. */
+    /** Applies the vanilla click handler directly for providers that need default slot behavior.
+     *
+     * @param slotId clicked menu slot, or a negative ID for an outside click
+     * @param button mouse button or click-specific button value
+     * @param clickType kind of inventory click
+     * @param player player performing the click
+     */
     public void superClicked(int slotId, int button, ClickType clickType, Player player) {
         super.clicked(slotId, button, clickType, player);
     }
@@ -170,6 +167,10 @@ public class GenericModuleConfigMenu extends BaseMachineContainerMenu implements
         return moduleSlotCount;
     }
 
+    /** Returns the menu's slots as an unmodifiable list.
+     *
+     * @return module and player inventory slots in menu order
+     */
     @Override
     public List<Slot> getSlots() {
         return Collections.unmodifiableList(slots);
@@ -253,13 +254,14 @@ public class GenericModuleConfigMenu extends BaseMachineContainerMenu implements
     }
 
     /**
-     * Returns the live server-side module stack while the same item remains installed in the target slot.
-     * On the client, or if the slot no longer matches, returns the stack snapshot captured when the menu opened.
+     * Returns the installed module stack while the same item remains in the target slot.
+     * The client reads the block entity's synchronized module data so module-owned settings stay current.
+     * If the slot is unavailable or no longer matches, returns the snapshot captured when the menu opened.
      *
-     * @return live installed stack when available, otherwise the opening snapshot
+     * @return current installed stack when available, otherwise the opening snapshot
      */
     public ItemStack getModuleStack() {
-        if (!moduleStack.isEmpty() && !level.isClientSide
+        if (!moduleStack.isEmpty()
                 && level.getBlockEntity(blockPos) instanceof MachineFrameworkBlockEntity blockEntity
                 && slotIndexInMachine >= 0 && slotIndexInMachine < blockEntity.getModuleHandler().getSlots()) {
             ItemStack current = blockEntity.getModuleHandler().getStackInSlot(slotIndexInMachine);
@@ -272,6 +274,9 @@ public class GenericModuleConfigMenu extends BaseMachineContainerMenu implements
     /**
      * Checks that this player still owns the viewer claim for the same module item in the configured slot.
      * Server click handlers use this to reject stale menus after the module is removed or replaced.
+     *
+     * @param player player whose viewer claim is checked
+     * @return whether the player still owns a valid claim for this configured module
      */
     private boolean isCurrentConfigViewer(Player player) {
         if (!(player.level().getBlockEntity(blockPos) instanceof MachineFrameworkBlockEntity blockEntity)
@@ -288,7 +293,8 @@ public class GenericModuleConfigMenu extends BaseMachineContainerMenu implements
         return slotIndexInMachine;
     }
 
-    /**
+    /** Returns whether the supplied machine position and module slot identify this menu's target.
+     *
      * @param pos machine position to compare
      * @param slotIndex module-grid slot to compare
      * @return whether the supplied position and slot identify this menu's target

@@ -19,30 +19,58 @@ public interface IModuleMenuContext {
     /**
      * Returns the live stack installed in the module slot being configured.
      * Callers should not retain the stack beyond the menu operation that uses it.
+     *
+     * @return live installed module stack
      */
     ItemStack getModuleStack();
 
-    /** @return the configured module's slot index in the Machine Framework grid */
+    /** Returns the configured module's slot index in the machine grid.
+     *
+     * @return configured module slot index
+     */
     int getSlotIndexInMachine();
 
-    /** @return the world position of the Machine Framework */
+    /** Returns the world position of the machine containing the module.
+     *
+     * @return machine block position
+     */
     BlockPos getBlockPos();
 
-    /** Returns the live menu slots; callers must not add or remove entries. */
+    /** Returns the live menu slots; callers must not add or remove entries.
+     *
+     * @return live menu slot list
+     */
     List<Slot> getSlots();
 
-    /** @return the number of leading slots owned by this module-config menu */
+    /** Returns the number of leading slots owned by this module-config menu.
+     *
+     * @return module-specific slot count
+     */
     int getModuleSlotCount();
 
-    /** @return the stack currently carried by the menu, or an empty stack */
+    /** Returns the stack currently carried by the menu.
+     *
+     * @return carried stack, or an empty stack when the cursor is clear
+     */
     ItemStack getCarried();
 
     /** Synchronizes the menu's current slot and data state with its viewers. */
     void broadcastChanges();
 
-    /** Runs the host menu's normal slot-click handling. */
+    /** Runs the host menu's normal slot-click handling.
+     *
+     * @param slotId clicked menu slot, or a negative ID for an outside click
+     * @param button mouse button or click-specific button value
+     * @param clickType kind of inventory click
+     * @param player player performing the click
+     */
     void handleVanillaClick(int slotId, int button, ClickType clickType, Player player);
 
-    /** Runs the host menu's normal quick-move handling. */
+    /** Runs the host menu's normal quick-move handling.
+     *
+     * @param player player performing the transfer
+     * @param index clicked menu slot index
+     * @return original stack when a move occurs, or an empty stack when nothing moves
+     */
     ItemStack handleVanillaQuickMove(Player player, int index);
 }

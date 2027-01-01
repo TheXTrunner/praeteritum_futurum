@@ -32,6 +32,12 @@ public abstract class PistonBlockEntityMixin extends BlockEntity implements Pist
     @Unique
     private CompoundTag mte_heldBlockEntityData;
 
+    /** Initializes the moving block entity base for the piston mixin target.
+     *
+     * @param type target block entity type
+     * @param pos moving block entity position
+     * @param state moving piston block state
+     */
     protected PistonBlockEntityMixin(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
     }
@@ -64,11 +70,23 @@ public abstract class PistonBlockEntityMixin extends BlockEntity implements Pist
                 : null;
     }
 
+    /** Attempts to restore attached machine data after the moving piston finishes its final tick.
+     *
+     * @param ci callback for the target method
+     */
     @Inject(method = "finalTick()V", at = @At("TAIL"))
     private void mte_restoreHeldData(CallbackInfo ci) {
         mte_restoreHeldData((PistonMovingBlockEntity) (Object) this);
     }
 
+    /** Retries restoration after a moving-piston tick, when its destination may now be in place.
+     *
+     * @param level world containing the moving piston
+     * @param pos moving-piston block position
+     * @param state moving-piston block state
+     * @param moving moving-piston block entity carrying the saved payload
+     * @param ci callback for the target tick method
+     */
     @Inject(
             method = "tick(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/block/piston/PistonMovingBlockEntity;)V",
             at = @At("TAIL")
@@ -77,6 +95,11 @@ public abstract class PistonBlockEntityMixin extends BlockEntity implements Pist
         mte_restoreHeldData(moving);
     }
 
+    /** Applies a carried machine payload when the moving piston has reached a machine block entity.
+     * Client worlds, absent payloads, and destinations that have not settled into a machine are left untouched.
+     *
+     * @param moving moving-piston block entity that carries the serialized machine data
+     */
     @Unique
     private static void mte_restoreHeldData(PistonMovingBlockEntity moving) {
         if (!(moving instanceof PistonBlockEntityPatch patch)) return;
@@ -101,6 +124,11 @@ public abstract class PistonBlockEntityMixin extends BlockEntity implements Pist
         }
     }
 
+    /** Logs a piston payload diagnostic message only when debug logging is enabled.
+     *
+     * @param message log message, optionally containing placeholders
+     * @param args values substituted into the message placeholders
+     */
     @Unique
     private static void mte_logDebug(String message, Object... args) {
         if (Config.isDebugLoggingEnabled()) {
@@ -108,6 +136,11 @@ public abstract class PistonBlockEntityMixin extends BlockEntity implements Pist
         }
     }
 
+    /** Counts the occupied slots in an item handler.
+     *
+     * @param handler inventory to inspect
+     * @return number of slots containing a non-empty stack
+     */
     @Unique
     private static int occupied(net.neoforged.neoforge.items.ItemStackHandler handler) {
         int count = 0;

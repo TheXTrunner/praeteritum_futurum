@@ -14,14 +14,20 @@ import net.neoforged.neoforge.common.data.ExistingFileHelper;
  * Registers flat (generated) item models for modules, materials, and utility items.
  * The Anomaly Compass uses a special multi-layer override system with 32 frames
  * for its rotating animation. Handheld items (Yool, Salvage Cutter) use the
- * handheld transform parent. The Machine Framework item model is hand-crafted
+ * handheld transform parent. The Machine Framework item models are hand-crafted
  * in src/main/resources/ and not generated here.
  */
 public class ModItemModelProvider extends ItemModelProvider {
+    /** Creates the item model provider.
+     *
+     * @param output generated-resource output location
+     * @param existingFileHelper helper for validating referenced resource files
+     */
     public ModItemModelProvider(PackOutput output, ExistingFileHelper existingFileHelper) {
         super(output, PraeteritumFuturumMod.MODID, existingFileHelper);
     }
 
+    /** Registers item models that are generated rather than supplied as hand-authored resources. */
     @Override
     protected void registerModels() {
         ItemModelBuilder compassBuilder = withExistingParent(ModItems.ANOMALY_COMPASS.getId().getPath(),
@@ -44,9 +50,11 @@ public class ModItemModelProvider extends ItemModelProvider {
         basicItem(ModItems.REFINED_SCRAP.get());
         basicItem(ModItems.STRANGE_ARTIFACT.get());
         basicItem(ModItems.BLUEPRINT.get());
+        withExistingParent(ModItems.EXPERIENCE_SIPHON.getId().getPath(), mcLoc("item/generated"))
+                .texture("layer0", modLoc("item/experience_siphon"));
         basicItem(ModItems.SCRAP_BLOCK_ITEM.get());
 
-        // Machine Framework item model is hand-crafted in src/main/resources/
+        // Machine framework item models are hand-crafted in src/main/resources/
 
         withExistingParent(ModItems.YOOL.getId().getPath(),
                 mcLoc("item/handheld"))
@@ -59,6 +67,14 @@ public class ModItemModelProvider extends ItemModelProvider {
         withExistingParent(ModItems.INVENTORY_MODULE.getId().getPath(),
                 mcLoc("item/generated"))
                 .texture("layer0", modLoc("item/inventory_module"));
+
+        withExistingParent(ModItems.TANK_MODULE.getId().getPath(),
+                mcLoc("item/generated"))
+                .texture("layer0", modLoc("item/tank_module"));
+
+        withExistingParent(ModItems.CATCHER_MODULE.getId().getPath(),
+                mcLoc("item/generated"))
+                .texture("layer0", modLoc("item/catcher_module"));
 
         withExistingParent(ModItems.IO_MODULE.getId().getPath(),
                 mcLoc("item/generated"))
@@ -123,6 +139,10 @@ public class ModItemModelProvider extends ItemModelProvider {
         withExistingParent(ModItems.FORESTER_MODULE.getId().getPath(),
                 mcLoc("item/generated"))
                 .texture("layer0", modLoc("item/forester_module"));
+
+        withExistingParent(ModItems.FISHING_MODULE.getId().getPath(),
+                mcLoc("item/generated"))
+                .texture("layer0", modLoc("item/fishing_module"));
 
         withExistingParent(ModItems.GRINDER_MODULE.getId().getPath(),
                 mcLoc("item/generated"))

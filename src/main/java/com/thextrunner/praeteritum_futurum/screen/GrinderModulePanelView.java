@@ -48,12 +48,17 @@ public final class GrinderModulePanelView implements ModulePanelClientView {
     private Tab tab = Tab.LIVESTOCK;
     private int hostilePage;
 
+    /** Creates the client view for Grinder target and settings controls. */
+    public GrinderModulePanelView() {
+    }
+
     private enum Tab {
         LIVESTOCK,
         HOSTILE,
         SETTINGS
     }
 
+    /** Draws the active target/settings tab and the carried-item preview when applicable. */
     @Override
     public void render(Context context) {
         GuiGraphics graphics = context.graphics();
@@ -200,6 +205,7 @@ public final class GrinderModulePanelView implements ModulePanelClientView {
         return false;
     }
 
+    /** Returns tooltips for the active tab's controls and hovered targets. */
     @Override
     public List<Component> getTooltip(Context context) {
         if (!(context.moduleStack().getItem() instanceof GrinderModuleItem grinder)) return List.of();
@@ -276,6 +282,7 @@ public final class GrinderModulePanelView implements ModulePanelClientView {
         return List.of();
     }
 
+    /** Draws the panel background and divider beneath its heading. */
     private static void drawPanel(GuiGraphics graphics, int x, int y) {
         graphics.fill(x, y, x + PANEL_WIDTH, y + PANEL_HEIGHT, 0xFF171613);
         graphics.fill(x + 1, y + 1, x + PANEL_WIDTH - 1, y + PANEL_HEIGHT - 1, 0xFF6E6759);
@@ -283,6 +290,7 @@ public final class GrinderModulePanelView implements ModulePanelClientView {
         graphics.fill(x + 4, y + 15, x + PANEL_WIDTH - 4, y + 16, 0xFF514B40);
     }
 
+    /** Draws the close control, using a distinct background while hovered. */
     private static void drawCloseButton(GuiGraphics graphics, Font font, int panelX, int panelY, boolean hovered) {
         int x = panelX + CLOSE_BUTTON_X;
         int y = panelY + 3;
@@ -292,6 +300,7 @@ public final class GrinderModulePanelView implements ModulePanelClientView {
         graphics.drawCenteredString(font, Component.literal("×"), x + CLOSE_BUTTON_SIZE / 2, y + 1, 0xFFE9E2D0);
     }
 
+    /** Draws the livestock, hostile, and settings tabs with their current hover and selection states. */
     private static void drawCategoryTabs(GuiGraphics graphics, Font font, int panelX, int panelY, Tab selectedTab,
                                          boolean livestockHovered, boolean hostileHovered, boolean settingsHovered) {
         drawCategoryTab(graphics, font, panelX + 5, panelY + CATEGORY_Y, CATEGORY_WIDTH,
@@ -305,6 +314,7 @@ public final class GrinderModulePanelView implements ModulePanelClientView {
                 selectedTab == Tab.SETTINGS, settingsHovered);
     }
 
+    /** Draws one category tab and highlights it when selected or hovered. */
     private static void drawCategoryTab(GuiGraphics graphics, Font font, int x, int y, int width,
                                         Component label, boolean selected, boolean hovered) {
         graphics.fill(x, y, x + width, y + CATEGORY_HEIGHT,
@@ -313,6 +323,7 @@ public final class GrinderModulePanelView implements ModulePanelClientView {
                 selected ? 0xFFFFE6A8 : 0xFFB7B1A3);
     }
 
+    /** Draws livestock selection counts, bulk controls, and per-species toggles. */
     private static void drawLivestockTargets(Context context, GrinderModuleItem grinder, int panelX, int panelY) {
         int selectedCount = Integer.bitCount(grinder.getSpeciesMask(context.moduleStack()));
         int speciesCount = GrinderModuleItem.Species.values().length;
@@ -337,6 +348,7 @@ public final class GrinderModulePanelView implements ModulePanelClientView {
         }
     }
 
+    /** Draws a bulk species-selection button with its hover state. */
     private static void drawSpeciesActionButton(GuiGraphics graphics, Font font, int x, int y, int width,
                                                 Component label, boolean hovered) {
         graphics.fill(x, y, x + width, y + SPECIES_ACTION_BUTTON_HEIGHT,
@@ -344,6 +356,7 @@ public final class GrinderModulePanelView implements ModulePanelClientView {
         graphics.drawCenteredString(font, label, x + width / 2, y + 1, 0xFFE9E2D0);
     }
 
+    /** Draws attraction-range and adult-reserve values with their sliders. */
     private static void drawSettings(Context context, GrinderModuleItem grinder, int panelX, int panelY) {
         int maximumRange = Math.max(GrinderModuleItem.MIN_ATTRACTION_RANGE,
                 Config.Machine.GRINDER_MAX_ATTRACTION_RANGE.get());
@@ -366,6 +379,7 @@ public final class GrinderModulePanelView implements ModulePanelClientView {
                 isAdultsToKeepSliderAt(context.mouseX(), context.mouseY(), panelX, panelY));
     }
 
+    /** Draws the current page of hostile targets and its page-navigation controls. */
     private void drawHostileTargets(Context context, GrinderModuleItem grinder, int panelX, int panelY) {
         context.graphics().drawString(context.font(), Component.translatable(
                 "screen.praeteritum_futurum.grinder.hostile.hint"), panelX + 5, panelY + 28,
@@ -386,6 +400,7 @@ public final class GrinderModulePanelView implements ModulePanelClientView {
         }
     }
 
+    /** Draws previous/next controls and the current hostile-target page number. */
     private void drawHostilePageControls(GuiGraphics graphics, Font font, int panelX, int panelY,
                                          int pageCount, boolean previousHovered, boolean nextHovered) {
         int y = panelY + 26;
@@ -399,12 +414,14 @@ public final class GrinderModulePanelView implements ModulePanelClientView {
                 panelX + (PAGE_PREVIOUS_X + PAGE_BUTTON_SIZE + PAGE_NEXT_X) / 2, y + 2, 0xFFE9E2D0);
     }
 
+    /** Draws a hostile-target page arrow button with its hover state. */
     private static void drawPageButton(GuiGraphics graphics, Font font, int x, int y, String label, boolean hovered) {
         graphics.fill(x, y, x + PAGE_BUTTON_SIZE, y + PAGE_BUTTON_SIZE,
                 hovered ? 0xFF5A5549 : 0xFF37352D);
         graphics.drawCenteredString(font, label, x + PAGE_BUTTON_SIZE / 2, y + 2, 0xFFE9E2D0);
     }
 
+    /** Draws a target toggle, truncating its label to fit beside the enabled-state marker. */
     private static void drawTargetButton(GuiGraphics graphics, Font font, int panelX, int panelY, int index,
                                          Component label, boolean enabled, boolean hovered) {
         int x = targetButtonX(panelX, index);
@@ -435,6 +452,7 @@ public final class GrinderModulePanelView implements ModulePanelClientView {
         graphics.drawString(font, visibleLabel, textX, y, enabled ? 0xFFE9E2D0 : 0xFF9B9689, false);
     }
 
+    /** Draws a settings slider at the supplied normalized progress value. */
     private static void drawSettingSlider(GuiGraphics graphics, int panelX, int panelY, int sliderY,
                                          float progress, boolean hovered) {
         int sliderX = panelX + RANGE_SLIDER_X;
@@ -486,14 +504,17 @@ public final class GrinderModulePanelView implements ModulePanelClientView {
                 setting.encodeValue(value, context.minecraft().player.registryAccess())));
     }
 
+    /** Checks whether the pointer is inside the attraction-range slider. */
     private static boolean isRangeSliderAt(double mouseX, double mouseY, int panelX, int panelY) {
         return isSettingSliderAt(mouseX, mouseY, panelX, panelY, RANGE_SLIDER_Y);
     }
 
+    /** Checks whether the pointer is inside the adult-reserve slider. */
     private static boolean isAdultsToKeepSliderAt(double mouseX, double mouseY, int panelX, int panelY) {
         return isSettingSliderAt(mouseX, mouseY, panelX, panelY, ADULT_KEEP_SLIDER_Y);
     }
 
+    /** Checks the shared slider hit area at the requested panel row. */
     private static boolean isSettingSliderAt(double mouseX, double mouseY, int panelX, int panelY, int sliderY) {
         return mouseX >= panelX + RANGE_SLIDER_X - 4
                 && mouseX < panelX + RANGE_SLIDER_X + RANGE_SLIDER_WIDTH + 4
@@ -501,10 +522,12 @@ public final class GrinderModulePanelView implements ModulePanelClientView {
                 && mouseY < panelY + sliderY + 6;
     }
 
+    /** Checks whether the pointer is over the requested category tab. */
     private static boolean isCategoryAt(double mouseX, double mouseY, int panelX, int panelY, Tab tab) {
         return getTabAt(mouseX, mouseY, panelX, panelY) == tab;
     }
 
+    /** Resolves the hovered category tab, or returns {@code null} outside the tab strip. */
     private static Tab getTabAt(double mouseX, double mouseY, int panelX, int panelY) {
         if (mouseY < panelY + CATEGORY_Y || mouseY >= panelY + CATEGORY_Y + CATEGORY_HEIGHT) return null;
         if (isWithinCategory(mouseX, panelX + 5)) return Tab.LIVESTOCK;
@@ -513,28 +536,34 @@ public final class GrinderModulePanelView implements ModulePanelClientView {
         return null;
     }
 
+    /** Checks whether the horizontal pointer coordinate lies within a category tab. */
     private static boolean isWithinCategory(double mouseX, int x) {
         return mouseX >= x && mouseX < x + CATEGORY_WIDTH;
     }
 
+    /** Checks whether the pointer is over either hostile-target page button. */
     private static boolean isHostilePageButtonAt(double mouseX, double mouseY, int panelX, int panelY) {
         return isHostilePagePreviousButtonAt(mouseX, mouseY, panelX, panelY)
                 || isHostilePageNextButtonAt(mouseX, mouseY, panelX, panelY);
     }
 
+    /** Checks whether the pointer is over the previous-page button. */
     private static boolean isHostilePagePreviousButtonAt(double mouseX, double mouseY, int panelX, int panelY) {
         return isPageButtonAt(mouseX, mouseY, panelX + PAGE_PREVIOUS_X, panelY + 26);
     }
 
+    /** Checks whether the pointer is over the next-page button. */
     private static boolean isHostilePageNextButtonAt(double mouseX, double mouseY, int panelX, int panelY) {
         return isPageButtonAt(mouseX, mouseY, panelX + PAGE_NEXT_X, panelY + 26);
     }
 
+    /** Checks whether the pointer lies within a page-navigation button. */
     private static boolean isPageButtonAt(double mouseX, double mouseY, int x, int y) {
         return mouseX >= x && mouseX < x + PAGE_BUTTON_SIZE
                 && mouseY >= y && mouseY < y + PAGE_BUTTON_SIZE;
     }
 
+    /** Checks whether the pointer is over the target button at the supplied visible index. */
     private static boolean isTargetButtonAt(double mouseX, double mouseY, int panelX, int panelY, int index) {
         int x = targetButtonX(panelX, index);
         int y = targetButtonY(panelY, index);
@@ -542,14 +571,17 @@ public final class GrinderModulePanelView implements ModulePanelClientView {
                 && mouseY >= y && mouseY < y + TARGET_BUTTON_HEIGHT;
     }
 
+    /** Checks whether the pointer is over the select-all livestock button. */
     private static boolean isSelectAllButtonAt(double mouseX, double mouseY, int panelX, int panelY) {
         return isSpeciesActionButtonAt(mouseX, mouseY, panelX, panelY, SELECT_ALL_X, SELECT_ALL_WIDTH);
     }
 
+    /** Checks whether the pointer is over the select-none livestock button. */
     private static boolean isSelectNoneButtonAt(double mouseX, double mouseY, int panelX, int panelY) {
         return isSpeciesActionButtonAt(mouseX, mouseY, panelX, panelY, SELECT_NONE_X, SELECT_NONE_WIDTH);
     }
 
+    /** Checks whether the pointer is inside a bulk species-selection button. */
     private static boolean isSpeciesActionButtonAt(double mouseX, double mouseY, int panelX, int panelY,
                                                    int buttonX, int buttonWidth) {
         return mouseX >= panelX + buttonX && mouseX < panelX + buttonX + buttonWidth
@@ -557,10 +589,12 @@ public final class GrinderModulePanelView implements ModulePanelClientView {
                 && mouseY < panelY + SPECIES_ACTIONS_Y + SPECIES_ACTION_BUTTON_HEIGHT;
     }
 
+    /** Maps a visible target index to its column's left coordinate. */
     private static int targetButtonX(int panelX, int index) {
         return panelX + 5 + index % 2 * 77;
     }
 
+    /** Maps a visible target index to its row's top coordinate. */
     private static int targetButtonY(int panelY, int index) {
         return panelY + TARGET_START_Y + index / 2 * 9;
     }
@@ -570,6 +604,7 @@ public final class GrinderModulePanelView implements ModulePanelClientView {
         return (GrinderModuleItem.HostileTarget.values().length + TARGET_PAGE_SIZE - 1) / TARGET_PAGE_SIZE;
     }
 
+    /** Checks whether the pointer is inside the close button. */
     private static boolean isCloseButtonAt(double mouseX, double mouseY, int panelX, int panelY) {
         int x = panelX + CLOSE_BUTTON_X;
         int y = panelY + 3;
@@ -577,6 +612,7 @@ public final class GrinderModulePanelView implements ModulePanelClientView {
                 && mouseY >= y && mouseY < y + CLOSE_BUTTON_SIZE;
     }
 
+    /** Plays the standard UI click sound when a client player is available. */
     private static void playClickSound(Context context) {
         if (context.minecraft() != null && context.minecraft().player != null) {
             context.minecraft().player.playNotifySound(SoundEvents.UI_BUTTON_CLICK.value(),

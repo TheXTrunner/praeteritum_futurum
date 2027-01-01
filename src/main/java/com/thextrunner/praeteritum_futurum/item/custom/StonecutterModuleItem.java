@@ -2,7 +2,9 @@ package com.thextrunner.praeteritum_futurum.item.custom;
 
 import com.thextrunner.praeteritum_futurum.api.module.ProcessingMode;
 import com.thextrunner.praeteritum_futurum.api.module.IModuleRedstoneControl;
+import com.thextrunner.praeteritum_futurum.api.module.IModuleObserverActionEvents;
 import com.thextrunner.praeteritum_futurum.api.module.ModuleSoundHelper;
+import com.thextrunner.praeteritum_futurum.api.module.ModuleObserverEvents;
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
 import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
@@ -38,12 +40,21 @@ import java.util.Map;
  * The config slot holds the target item — only recipes that produce this exact item will
  * be processed. Multiple input items are processed at once (up to 64 per tick).
  */
-public class StonecutterModuleItem extends ProcessingModuleItem implements IModuleRedstoneControl {
+public class StonecutterModuleItem extends ProcessingModuleItem
+        implements IModuleRedstoneControl, IModuleObserverActionEvents {
+    /** Returns the module's configured input and output directions. */
     @Override
     public List<Component> getMachineOverviewTooltip(ItemStack stack) {
         return getConfiguredDirectionSummary(stack);
     }
 
+    /** Adds the configured target item, or a prompt when no target is selected.
+     *
+     * @param stack installed module stack
+     * @param blockEntity machine containing the module
+     * @param slotIndex module-grid slot containing the module
+     * @return configured directions, processing progress, and target status
+     */
     @Override
     protected List<Component> getMachineOverviewStatus(ItemStack stack, MachineFrameworkBlockEntity blockEntity,
                                                        int slotIndex) {
@@ -62,9 +73,13 @@ public class StonecutterModuleItem extends ProcessingModuleItem implements IModu
         return status;
     }
 
+    /** Direction modes for Stonecutter input and result inventories. */
     public enum SlotMode implements ProcessingMode {
+        /** Leaves an adjacent grid direction unused. */
         DISABLED("D", 0xFF555555, "This slot is ignored", Role.DISABLED),
+        /** Pulls a stonecutting input from the adjacent inventory. */
         INPUT("I", 0xFF3366CC, "Pull items from the adjacent inventory for processing", Role.INPUT),
+        /** Routes cut output to the adjacent inventory. */
         OUTPUT("O", 0xFFCC3333, "Send processed items to the adjacent inventory", Role.OUTPUT);
 
         private final String labelChar;
@@ -72,6 +87,7 @@ public class StonecutterModuleItem extends ProcessingModuleItem implements IModu
         private final String description;
         private final Role role;
 
+        /** Creates a direction mode with its label, color, tooltip, and transfer role. */
         SlotMode(String labelChar, int color, String description, Role role) {
             this.labelChar = labelChar;
             this.color = color;
@@ -79,9 +95,13 @@ public class StonecutterModuleItem extends ProcessingModuleItem implements IModu
             this.role = role;
         }
 
+        /** Returns the compact label displayed for this direction mode. */
         @Override public String getLabelChar() { return labelChar; }
+        /** Returns the color used to render this direction mode. */
         @Override public int getColor() { return color; }
+        /** Returns the user-facing explanation of this direction mode. */
         @Override public String getDescription() { return description; }
+        /** Returns the transfer role used to select compatible adjacent inventories. */
         @Override public Role getRole() { return role; }
     }
 
@@ -97,6 +117,13 @@ public class StonecutterModuleItem extends ProcessingModuleItem implements IModu
         super(properties);
     }
 
+    /** Draws the stonecutter face overlay and the inherited config-slot marker.
+     *
+     * @param graphics GUI graphics context
+     * @param slot screen slot occupied by this module
+     * @param stack installed module stack
+     * @param blockEntity machine containing the module
+     */
     @Override
     public void renderModuleOverlay(GuiGraphics graphics, Slot slot, ItemStack stack, MachineFrameworkBlockEntity blockEntity) {
         graphics.blit(
@@ -110,31 +137,51 @@ public class StonecutterModuleItem extends ProcessingModuleItem implements IModu
     }
 
 
+    /** Returns the stable CustomData key that stores this module's direction modes. */
     @Override
     public String getModuleConfigKey() {
         return NBT_KEY;
     }
 
+    /** Exposes a config slot for the desired stonecutting result. */
     @Override
     public boolean hasConfigSlot() {
         return true;
     }
 
+    /** Uses the center slot as a ghost item representing the desired result.
+     *
+     * @return always {@code true}
+     */
     @Override
     public boolean usesCenterSlot() {
         return true; // ghost target item slot
     }
 
+    /** Allows up to three adjacent input inventories.
+     *
+     * @return maximum input links
+     */
     @Override
     public int getMaxInputs() {
         return 3;
     }
 
+    /** Allows one adjacent output inventory.
+     *
+     * @return maximum output links
+     */
     @Override
     public int getMaxOutputs() {
         return 1;
     }
 
+    /** Reads the desired stonecutter result from this stack's configuration data.
+     *
+     * @param stack installed module stack
+     * @param registries registry access used to decode the saved item
+     * @return configured target item, or empty when no target is set or its data is invalid
+     */
     @Override
     public ItemStack getConfigSlotItem(ItemStack stack, HolderLookup.Provider registries) {
         CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
@@ -147,6 +194,12 @@ public class StonecutterModuleItem extends ProcessingModuleItem implements IModu
         return ItemStack.EMPTY;
     }
 
+    /** Saves or clears the desired stonecutter result in this stack's configuration data.
+     *
+     * @param stack installed module stack to update
+     * @param target desired result, or empty to clear the target
+     * @param registries registry access used to encode the item
+     */
     @Override
     public void setConfigSlotItem(ItemStack stack, ItemStack target, HolderLookup.Provider registries) {
         CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
@@ -161,11 +214,23 @@ public class StonecutterModuleItem extends ProcessingModuleItem implements IModu
         stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
     }
 
+    /** Lists the disabled, input, and output direction modes supported by this module.
+     *
+     * @return supported direction modes
+     */
     @Override
     public SlotMode[] getSupportedModes() {
         return new SlotMode[]{SlotMode.DISABLED, SlotMode.INPUT, SlotMode.OUTPUT};
     }
 
+    /** Processes matching stonecutting inputs into the configured result, up to 64 items per tick.
+     *
+     * @param level world containing the machine
+     * @param pos machine position
+     * @param blockEntity machine containing this module
+     * @param slotIndex module-grid slot containing this module
+     * @param stack installed module stack with its target and direction configuration
+     */
     @Override
     protected void processModule(Level level, BlockPos pos, MachineFrameworkBlockEntity blockEntity, int slotIndex, ItemStack stack) {
         ItemStack targetItem = getConfigSlotItem(stack, level.registryAccess());
@@ -227,6 +292,7 @@ public class StonecutterModuleItem extends ProcessingModuleItem implements IModu
                             } else {
                                 currentOut.grow(finalResult.getCount());
                             }
+                            ModuleObserverEvents.recordSuccessfulEvent(blockEntity, slotIndex);
                             ModuleSoundHelper.play(level, pos, SoundEvents.UI_STONECUTTER_TAKE_RESULT);
                             return;
                         }

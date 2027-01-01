@@ -1,6 +1,6 @@
 # Module Ideas
 
-This is a public pool of module concepts and open design questions, not a committed roadmap or promise that every idea will ship. The sections distinguish ideas by planning horizon, not by mechanic type: pre-1.0.0 concepts could be explored before the first stable release, while post-1.0.0 ideas are deferred until afterward. Pre-1.0.0 proposals generally focus on automating existing vanilla mechanics; deferred proposals can include either custom systems or complex extensions of vanilla mechanics. Ideas may change; check [GitHub Issues](https://github.com/TheXTrunner/praeteritum_futurum/issues) for proposals being actively tracked and the changelog for implemented features. The Redstone Module and its current circuit behavior are implemented; see [REDSTONE-MODULE.md](REDSTONE-MODULE.md) for the developer reference. The circuit model is internal, and custom redstone component registration is not currently an add-on API.
+This is a public pool of module concepts and open design questions, not a committed roadmap or promise that every idea will ship. The sections distinguish ideas by planning horizon, not by mechanic type: pre-1.0.0 concepts may be selected for any 0.x release, while post-1.0.0 ideas remain deferred until afterward. Pre-1.0.0 proposals generally focus on automating existing vanilla mechanics, but may also include custom systems or complex extensions. Ideas may change; check [GitHub Issues](https://github.com/TheXTrunner/praeteritum_futurum/issues) for proposals being actively tracked and the changelog for implemented features.
 
 ---
 
@@ -88,23 +88,6 @@ These are candidates for exploration before 1.0.0, generally focused on automati
 
 **Notes:** The appeal is controlled harvesting and replanting, not faster crop growth. Vanilla crop growth depends on random ticks and conditions such as light and farmland, while existing farm designs can already automate harvesting and replanting with villagers or redstone. This should offer a safer, more compact setup rather than simply increase yield. See [Minecraft Wiki: Crop farming](https://minecraft.wiki/w/Tutorial:Crop_farming) and the [1.21.1 CropBlock mappings](https://mappings.dev/1.21.1/net/minecraft/world/level/block/CropBlock.html).
 
-### Fishing Module
-
-**Summary:** Automates fishing at a configured water target and routes catches into machine storage.
-
-**Proposed mechanics:**
-- Prefer vanilla fishing-hook and loot-table behavior over a custom catch timer or hand-built loot list, so rod enchantments, fishing conditions, and loot data can remain relevant.
-- Account for the open-water check that controls access to treasure, as well as biome and weather conditions that affect fishing.
-- Define how the rod is supplied and returned, including enchantments, durability loss, and breakage; also decide how fishing experience is handled.
-
-**Open design questions:**
-- Where does the bobber cast from, and how does the player configure or validate the target water area?
-- Vanilla `FishingHook` is player-owned and its constructor accepts a `Player`; how can a machine use vanilla fishing behavior without an actual player owner, or what small adaptation is needed?
-- Should rod damage, enchantments, and fishing loot remain fully vanilla, and where should experience orbs go if the machine has no player to receive them?
-- What should happen when water, open-water conditions, or output capacity changes during a fishing attempt?
-
-**Notes:** In Java Edition, fish and junk can be caught outside open water, but treasure requires the bobber's surrounding area to pass the open-water check. Rain can shorten the wait only under the relevant exposure conditions, so the module should not treat any rainy location as an unconditional speed bonus. See [Minecraft Wiki: Fishing](https://minecraft.wiki/w/Fishing) and the [1.21.1 FishingHook mappings](https://mappings.dev/1.21.1/net/minecraft/world/entity/projectile/FishingHook.html).
-
 ### Weather Module
 
 **Summary:** Requests rain or thunderstorms for the machine's configured level, with rain and thunderstorm behavior independently enabled or disabled in configuration.
@@ -122,10 +105,6 @@ These are candidates for exploration before 1.0.0, generally focused on automati
 
 **Notes:** Java weather distinguishes clear, rain, and thunder states, and weather commands can specify a duration. Rain and thunder are not simply a local effect, so the duration, target level, and behavior when configuration is disabled need to be explicit. See [Minecraft Wiki: Weather](https://minecraft.wiki/w/Weather), [Minecraft Wiki: `/weather`](https://minecraft.wiki/w/Commands/weather), and the [1.21.1 `ServerLevel` mappings](https://mappings.dev/1.21.1/net/minecraft/server/level/ServerLevel.html) and [`WeatherCommand` mappings](https://mappings.dev/1.21.1/net/minecraft/server/commands/WeatherCommand.html).
 
-## Post-1.0.0 Ideas
-
-These concepts are deferred until after 1.0.0 because of scope, complexity, or unresolved design. Some propose custom systems, while others extend vanilla mechanics; their order does not imply priority.
-
 ### More Logistics Modules (Advanced Custom Logistics)
 
 **GitHub Issue:** [#6](https://github.com/TheXTrunner/praeteritum_futurum/issues/6)
@@ -141,6 +120,58 @@ These concepts are deferred until after 1.0.0 because of scope, complexity, or u
 - Advanced IO modules could select which inventory module or redstone activation module receives a push, instead of pushing in all four directions.
 - Keep configuration interactions consistent across advanced logistics modules: directional slots use the usual controls for connecting adjacent modules, while the center button opens that module's own configuration. For example, an Advanced Filter opens the filter screen with its advanced matching options, and an IO Module opens the usual six-face configuration.
 - Use each module's center-button configuration for its own logistics behavior, such as the Piping Module's item-flow rules, without replacing the shared directional connection controls.
+
+### Experience Catcher and Storage
+
+**Summary:** Collects nearby experience orbs and stores their value for later use instead of automatically awarding it to a nearby player.
+
+**Open design questions:**
+- How is stored experience represented, capped, and inserted, withdrawn, or transferred by players and other modules?
+- What are the collection range and full-storage behavior, and how can experience be conserved across transfers, saves, chunk unloads, and multiplayer interaction?
+- Which Minecraft 1.21.1 experience-orb behavior and NeoForge APIs apply? Verify them from project sources before implementation rather than assuming or overriding vanilla pickup behavior.
+
+### Self-Destruct Module
+
+**Summary:** Immediately detonates its Machine Framework when triggered, making the machine act like instant TNT.
+
+**Proposed mechanics:**
+- Requires a Redstone Module circuit to send a signal directly to the Self-Destruct Module; any signal strength detonates it, while an I/O Module input alone cannot trigger it.
+- Detonates without a fuse, with the power of a normal TNT explosion. The blast destroys the Machine Framework's contents, including installed modules and stored items, without dropping them.
+
+### Multi-head Piston Module (Vanilla Piston Extension)
+
+**GitHub Issue:** [#8](https://github.com/TheXTrunner/praeteritum_futurum/issues/8)
+
+**Summary:** Lets a Machine Framework extend and retract piston heads independently of multiple faces, complementing the existing vanilla piston push/pull support for machines.
+
+**Proposed mechanics:**
+- Configure which machine faces have piston heads, with each head controlled by that face's IO or redstone input.
+- Use vanilla piston movement rules where appropriate, while allowing multiple heads to move separate structures during the same activation.
+- Plan all activated heads against the same starting world state before moving blocks.
+
+**Open design questions:**
+- How should overlapping movement plans be resolved, including opposing or perpendicular heads and slime-connected structures?
+- How should movement handle block entities, sticky retraction, head state, synchronization, and animation?
+- Which face input and movement behaviors should be configurable?
+
+## Post-1.0.0 Ideas
+
+These remaining concepts are deferred until after 1.0.0 because of scope, complexity, or unresolved design. Some propose custom systems, while others extend vanilla mechanics; their order does not imply priority.
+
+### Artificer Monolith and Third-Tier Machine Framework (post-1.0.0 endgame proposal)
+
+**Summary:** An endgame progression candidate for the post-1.0.0 exploration expansion, reconstructing Artificer technology through a large-scale Machine Framework assembled from several machines and specialized components.
+
+**Proposed mechanics:**
+- Tie construction to exploration, an underground resource, and stored anomaly energy, while keeping these requirements out of basic machines and ordinary automation.
+- Make assembly a deliberate, multistep process. Decide the required site or preparation, component machines, resource and energy costs, assembly order, and whether existing machines are incorporated or remain independently usable.
+- Coordinate the third-tier monolith with the Advanced Framework and advanced custom logistics as a later progression step, not as the same release milestone. Networked machines could contribute storage, throughput, or specialized functions without proximity alone granting endgame capabilities.
+- Revisit the Weather Module alongside this advanced framework work. Vanilla 1.21.1 shares weather data across dimensions, so decide between one coordinated world state and a custom dimension-scoped system rather than assuming ordinary per-dimension weather calls are independent.
+
+**Open design questions:**
+- What useful capabilities define the third tier, and how should it differ from the Advanced Framework and existing machines?
+- How do the monolith, advanced logistics, Brain Module progression, underground resource, and anomaly energy fit together without making one rare discovery block progression?
+- How should multiblock validation, synchronization, chunk boundaries, dismantling, and recovery preserve machine state and inventories?
 
 ### Fletching Module
 
@@ -184,30 +215,6 @@ These concepts are deferred until after 1.0.0 because of scope, complexity, or u
 - Configurable range limit for balance.
 
 **Notes:** Will hook into the Redstone Module's circuit system for signal transmission logic. Pairing and frequency channel state will need to be stored per-module.
-
-### Self-Destruct Module
-
-**Summary:** Immediately detonates its Machine Framework when triggered, making the machine act like instant TNT.
-
-**Proposed mechanics:**
-- Requires a Redstone Module circuit to send a signal directly to the Self-Destruct Module; any signal strength detonates it, while an IO module input alone cannot trigger it.
-- Detonates without a fuse, with the power of a normal TNT explosion. The blast destroys the Machine Framework's contents, including installed modules and stored items, without dropping them.
-
-### Multi-head Piston Module (Vanilla Piston Extension)
-
-**GitHub Issue:** [#8](https://github.com/TheXTrunner/praeteritum_futurum/issues/8)
-
-**Summary:** Lets a Machine Framework extend and retract piston heads independently of multiple faces, complementing the existing vanilla piston push/pull support for machines.
-
-**Proposed mechanics:**
-- Configure which machine faces have piston heads, with each head controlled by that face's IO or redstone input.
-- Use vanilla piston movement rules where appropriate, while allowing multiple heads to move separate structures during the same activation.
-- Plan all activated heads against the same starting world state before moving blocks.
-
-**Open design questions:**
-- How should overlapping movement plans be resolved, including opposing or perpendicular heads and slime-connected structures?
-- How should movement handle block entities, sticky retraction, head state, synchronization, and animation?
-- Which face input and movement behaviors should be configurable?
 
 ### Woodcutter Module
 

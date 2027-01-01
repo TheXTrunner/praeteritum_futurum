@@ -31,14 +31,27 @@ import java.util.concurrent.CompletableFuture;
  * </ul>
  */
 public class ModItemTagProvider extends ItemTagsProvider {
+    /** Creates the item tag provider.
+     *
+     * @param output generated-resource output location
+     * @param lookupProvider asynchronous registry lookup used to resolve item holders
+     * @param blockTagLookup asynchronous lookup for generated block tags
+     * @param existingFileHelper helper for validating referenced resource files, when available
+     */
     public ModItemTagProvider(PackOutput output, CompletableFuture<HolderLookup.Provider> lookupProvider, CompletableFuture<TagLookup<Block>> blockTagLookup, @Nullable ExistingFileHelper existingFileHelper) {
         super(output, lookupProvider, blockTagLookup, PraeteritumFuturumMod.MODID, existingFileHelper);
     }
 
+    /** Generates the module-family, capability, and Blueprint item tags.
+     *
+     * @param provider registry lookup used while resolving tag entries
+     */
     @Override
     protected void addTags(HolderLookup.@NotNull Provider provider) {
         this.tag(ModTags.Items.MACHINE_MODULES).add(
                 ModItems.INVENTORY_MODULE.get(),
+                ModItems.TANK_MODULE.get(),
+                ModItems.CATCHER_MODULE.get(),
                 ModItems.IO_MODULE.get(),
                 ModItems.FILTER_MODULE.get(),
                 ModItems.SMELTING_MODULE.get(),
@@ -55,6 +68,7 @@ public class ModItemTagProvider extends ItemTagsProvider {
                 ModItems.FEEDER_MODULE.get(),
                 ModItems.APIARY_MODULE.get(),
                 ModItems.FORESTER_MODULE.get(),
+                ModItems.FISHING_MODULE.get(),
                 ModItems.GRINDER_MODULE.get(),
                 ModItems.BLOCK_MANIPULATOR_MODULE.get(),
                 ModItems.JUKEBOX_MODULE.get(),
@@ -66,8 +80,11 @@ public class ModItemTagProvider extends ItemTagsProvider {
         this.tag(ModTags.Items.CONFIGURABLE_MODULES).add(
                 ModItems.IO_MODULE.get(),
                 ModItems.FILTER_MODULE.get(),
+                ModItems.TANK_MODULE.get(),
+                ModItems.CATCHER_MODULE.get(),
                 ModItems.APIARY_MODULE.get(),
                 ModItems.FORESTER_MODULE.get(),
+                ModItems.FISHING_MODULE.get(),
                 ModItems.SMELTING_MODULE.get(),
                 ModItems.BLAST_MODULE.get(),
                 ModItems.SMOKER_MODULE.get(),
@@ -101,6 +118,11 @@ public class ModItemTagProvider extends ItemTagsProvider {
         );
     }
 
+    /** Collects registered module items that declare the requested family.
+     *
+     * @param family module family to collect
+     * @return matching registered module items
+     */
     private static Item[] getItemsInFamily(ModuleFamily family) {
         return ModItems.ITEMS.getEntries().stream()
                 .map(entry -> entry.get())

@@ -1,6 +1,7 @@
 package com.thextrunner.praeteritum_futurum.block;
 
 import com.thextrunner.praeteritum_futurum.PraeteritumFuturumMod;
+import com.thextrunner.praeteritum_futurum.block.custom.AdvancedFrameworkBlock;
 import com.thextrunner.praeteritum_futurum.block.custom.MachineFrameworkBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockBehaviour;
@@ -20,8 +21,13 @@ import net.neoforged.neoforge.registries.DeferredRegister;
  * its resource location: praeteritum_futurum:block_name.
  */
 public class ModBlocks {
+    /** Creates the block registration holder. */
+    public ModBlocks() {
+    }
+
     // The DeferredRegister is the container that holds all our block definitions.
     // It's tied to our mod ID so all registered blocks get the "praeteritum_futurum:" prefix.
+    /** Deferred registry containing the mod's blocks. */
     public static final DeferredRegister.Blocks BLOCKS =
             DeferredRegister.createBlocks(PraeteritumFuturumMod.MODID);
 
@@ -68,6 +74,19 @@ public class ModBlocks {
             BLOCKS.register(
                     "machine_framework",
                     () -> new MachineFrameworkBlock(
+                            BlockBehaviour.Properties.of()
+                                    .mapColor(MapColor.METAL)
+                                    .destroyTime(3.5f)
+                                    .isRedstoneConductor((state, level, pos) -> false)
+                                    .requiresCorrectToolForDrops()
+                    )
+            );
+
+    /** Advanced Framework block with the shared machine block-entity type and expanded grid layout. */
+    public static final DeferredBlock<Block> ADVANCED_FRAMEWORK =
+            BLOCKS.register(
+                    "advanced_framework",
+                    () -> new AdvancedFrameworkBlock(
                             BlockBehaviour.Properties.of()
                                     .mapColor(MapColor.METAL)
                                     .destroyTime(3.5f)

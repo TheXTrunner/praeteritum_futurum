@@ -22,7 +22,7 @@ import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEnt
  * {@code null}, the module is skipped for that side. The handler should remain valid for the
  * current transfer and enforce any module-specific insertion or extraction rules.
  * <p>
- * Implementing classes: JukeboxModuleItem.
+ * Implementing modules include Jukebox and Fishing, which expose filtered module-owned slots.
  */
 public interface IItemHandlerModule {
 

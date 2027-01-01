@@ -7,7 +7,7 @@
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1-blue.svg)](https://minecraft.net)
 [![Build](https://github.com/TheXTrunner/praeteritum_futurum/actions/workflows/build.yml/badge.svg)](https://github.com/TheXTrunner/praeteritum_futurum/actions/workflows/build.yml)
 
-Praeteritum Futurum is a Minecraft 1.21.1 NeoForge mod made to facilitate automation through exploration. Explore the world, find Ruined Outposts, gather materials to create and manipulate your machines. Build a Machine Framework with interchangeable modules to route items and automate jobs like smelting and crafting. Configure your modules however you want.
+Praeteritum Futurum is a Minecraft 1.21.1 NeoForge mod made to facilitate automation through exploration. Explore the world, find Ruined Outposts, gather materials to create and manipulate your machines. Build a Machine Framework with interchangeable modules to route items and automate jobs like smelting, crafting, and fishing.
 
 ---
 
@@ -33,7 +33,7 @@ Place modules in the Machine Framework and combine storage, I/O, filters, and pr
 
 ### Routing items
 
-I/O Modules connect the machine to nearby inventories, and Filter Modules let you control which item types pass through. Processing modules handle jobs such as smelting, crafting, brewing, etc.
+I/O Modules connect the machine to nearby inventories and fluid handlers, and Filter Modules let you control which item types pass through. Tank Modules store experience fluid; Catcher Modules can collect dropped items, XP orbs, or both. Processing modules handle jobs such as smelting, crafting, brewing, and fishing.
 
 ### Redstone sandbox
 
@@ -77,5 +77,3 @@ Contributions, bug reports, and feature requests are welcome.
 - [Documentation index](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/README.md), including the [architecture overview](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/ARCHITECTURE.md), [Module API Guide](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/MODULE-API-GUIDE.md), and [Block Manipulator engine guide](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/BLOCK-MANIPULATOR-ENGINE.md)
 - [Changelog](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/CHANGELOG.md)
 - [License](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/LICENSE)
-
-

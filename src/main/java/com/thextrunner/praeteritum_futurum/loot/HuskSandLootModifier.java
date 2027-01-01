@@ -29,18 +29,35 @@ import org.jetbrains.annotations.NotNull;
  */
 public class HuskSandLootModifier extends LootModifier {
 
+    /** Codec for decoding and encoding this modifier's loot conditions. */
     public static final MapCodec<HuskSandLootModifier> CODEC = RecordCodecBuilder.mapCodec(inst ->
             LootModifier.codecStart(inst).apply(inst, HuskSandLootModifier::new));
 
+    /** Creates the modifier with the conditions that gate its application.
+     *
+     * @param conditions loot conditions evaluated before applying the modifier
+     */
     public HuskSandLootModifier(LootItemCondition[] conditions) {
         super(conditions);
     }
 
+    /**
+     * @return the codec used to serialize and deserialize this modifier
+     */
     @Override
     public @NotNull MapCodec<? extends IGlobalLootModifier> codec() {
         return CODEC;
     }
 
+    /**
+     * Adds the configured sand drop when this modifier is enabled, the loot belongs to a Husk,
+     * and the configured chance succeeds. If the configured minimum exceeds the maximum, the
+     * minimum count is used.
+     *
+     * @param generatedLoot loot produced before this modifier is applied
+     * @param context context containing the entity and other loot parameters
+     * @return the loot list with the sand drop appended when one is awarded
+     */
     @Override
     protected @NotNull ObjectArrayList<ItemStack> doApply(@NotNull ObjectArrayList<ItemStack> generatedLoot, @NotNull LootContext context) {
         // Only apply if enabled in config

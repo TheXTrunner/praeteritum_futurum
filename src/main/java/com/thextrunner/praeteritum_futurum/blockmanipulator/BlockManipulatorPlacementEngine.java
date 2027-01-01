@@ -53,6 +53,10 @@ public class BlockManipulatorPlacementEngine {
 
     private static final Logger LOGGER = LogUtils.getLogger();
 
+    /** Creates the placement engine used by Block Manipulator placement routines. */
+    public BlockManipulatorPlacementEngine() {
+    }
+
     /**
      * Attempts to place the block item in a specific inventory slot in the requested world direction.
      * Special handlers run before generic orientation-based placement; if enabled, floating-block
@@ -2114,10 +2118,25 @@ public class BlockManipulatorPlacementEngine {
         }
     }
 
+    /** Applies a property value by its serialized name when the property accepts that value.
+     *
+     * @param state state to update
+     * @param property property to set
+     * @param valueName serialized property value
+     * @return updated state, or empty when the value is not valid for the property
+     */
     private static Optional<BlockState> setPropertyFromName(BlockState state, Property<?> property, String valueName) {
         return setPropertyFromNameCaptured(state, property, valueName);
     }
 
+    /** Applies a typed property value resolved from its serialized name.
+     *
+     * @param state state to update
+     * @param property property whose type is captured for the state update
+     * @param valueName serialized property value
+     * @param <T> property value type
+     * @return updated state, or empty when the value is not valid for the property
+     */
     private static <T extends Comparable<T>> Optional<BlockState> setPropertyFromNameCaptured(
             BlockState state, Property<T> property, String valueName) {
         return property.getValue(valueName).map(value -> state.setValue(property, value));

@@ -11,6 +11,10 @@ import com.thextrunner.praeteritum_futurum.api.module.ModuleFamily;
  * {@link GridModuleBase}.
  */
 public abstract class LogisticsModuleItem extends GridModuleBase implements IConfigurableModule {
+    /** Returns the family used to classify this module in shared module workflows.
+     *
+     * @return {@link ModuleFamily#LOGISTICS}
+     */
     @Override
     public ModuleFamily getModuleFamily() {
         return ModuleFamily.LOGISTICS;

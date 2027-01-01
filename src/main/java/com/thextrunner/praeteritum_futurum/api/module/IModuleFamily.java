@@ -11,6 +11,8 @@ import org.jetbrains.annotations.Nullable;
 public interface IModuleFamily {
     /**
      * Returns the family this module belongs to, or {@code null} when it has no family.
+     *
+     * @return semantic module family, or {@code null} when unclassified
      */
     @Nullable
     ModuleFamily getModuleFamily();

@@ -29,38 +29,66 @@ package com.thextrunner.praeteritum_futurum.redstone;
  * </ul>
  */
 public enum RedstoneComponent {
+    /** Dust that propagates and attenuates neighboring signal. */
     WIRE("Wire", 0),
+    /** Directional component with delayed full-strength output and optional side locking. */
     REPEATER("Repeater", 1),
+    /** Component that compares or subtracts side inputs from its rear input. */
     COMPARATOR("Comparator", 2),
+    /** Inverting source attached to a support block. */
     TORCH("Torch", 3),
+    /** Player-controlled source that emits while switched on. */
     LEVER("Lever", 4),
+    /** Constant full-strength source. */
     REDSTONE_BLOCK("Redstone Block", 5),
+    /** Conductive support that can pass strong power to adjacent dust. */
     WALL("Wall", 6),
+    /** Temporary source with a material-dependent pulse duration. */
     BUTTON("Button", 7),
+    /** Watches a faced slot for stable state changes and emits a delayed pulse. */
     OBSERVER("Observer", 8),
+    /** Configurable source that emits a selected strength from zero to fifteen. */
     SIGNAL_SOURCE("Signal Source", 9),
+    /** Reads a configured block target through an adjacent I/O Module. */
     BLOCK_DETECTOR("Block Detector", 10),
+    /** Reads a configured item target from an adjacent Inventory Module. */
     ITEM_DETECTOR("Item Detector", 11),
+    /** Reads configured living-entity targets through an adjacent I/O Module. */
     ENTITY_DETECTOR("Entity Detector", 12);
 
     private final String displayName;
     private final int id;
 
+    /** Associates a persisted numeric ID and UI label with the component.
+     *
+     * @param displayName human-readable component label
+     * @param id stable serialized component ID
+     */
     RedstoneComponent(String displayName, int id) {
         this.displayName = displayName;
         this.id = id;
     }
 
+    /** Returns the component label used by the circuit editor.
+     *
+     * @return human-readable component name
+     */
     public String getDisplayName() {
         return displayName;
     }
 
+    /** Returns the stable numeric ID used to serialize this component.
+     *
+     * @return persisted component ID
+     */
     public int getId() {
         return id;
     }
 
-    /**
-     * Returns the component type for the given ID.
+    /** Resolves a component from its persisted numeric ID.
+     *
+     * @param id serialized component ID
+     * @return matching component, or {@code null} for an unknown ID
      */
     public static RedstoneComponent fromId(int id) {
         for (RedstoneComponent comp : values()) {

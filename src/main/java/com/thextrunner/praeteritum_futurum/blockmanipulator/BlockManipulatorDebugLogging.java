@@ -8,6 +8,7 @@ final class BlockManipulatorDebugLogging {
 
     private static final long SAMPLE_INTERVAL_TICKS = 100;
 
+    /** Prevents construction of this static logging helper. */
     private BlockManipulatorDebugLogging() {
     }
 

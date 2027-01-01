@@ -18,7 +18,12 @@ import net.neoforged.neoforge.registries.DeferredRegister;
  * in the language file for display.
  */
 public class ModCreativeTabs {
+    /** Creates the creative-tab registration holder. */
+    public ModCreativeTabs() {
+    }
+
     // DeferredRegister for creative tabs, tied to our mod ID
+    /** Deferred registry containing the mod's creative tabs. */
     public static final DeferredRegister<CreativeModeTab> CREATIVE_MODE_TABS =
             DeferredRegister.create(Registries.CREATIVE_MODE_TAB, PraeteritumFuturumMod.MODID);
 
@@ -41,12 +46,14 @@ public class ModCreativeTabs {
                         output.accept(ModItems.ANOMALY_COMPASS.get());
                         output.accept(ModItems.SALVAGE_CUTTER.get());
                         output.accept(ModItems.YOOL.get());
+                        output.accept(ModItems.EXPERIENCE_SIPHON.get());
                         output.accept(ModItems.BLUEPRINT.get());
 
                         // Blocks (as pickable items)
                         output.accept(ModItems.SALVAGE_FRAMING_ITEM.get());
                         output.accept(ModItems.ADVANCED_SALVAGE_ITEM.get());
                         output.accept(ModItems.MACHINE_FRAMEWORK_ITEM.get());
+                        output.accept(ModItems.ADVANCED_FRAMEWORK_ITEM.get());
                         output.accept(ModItems.SCRAP_BLOCK_ITEM.get());
 
                         // Materials
@@ -56,8 +63,10 @@ public class ModCreativeTabs {
 
                         // Logistics Modules
                         output.accept(ModItems.INVENTORY_MODULE.get());
-                        output.accept(ModItems.IO_MODULE.get());
+                        output.accept(ModItems.TANK_MODULE.get());
                         output.accept(ModItems.FILTER_MODULE.get());
+                        output.accept(ModItems.IO_MODULE.get());
+                        output.accept(ModItems.CATCHER_MODULE.get());
                         output.accept(ModItems.EJECTION_MODULE.get());
                         output.accept(ModItems.BLOCK_MANIPULATOR_MODULE.get());
                         output.accept(ModItems.GRINDER_MODULE.get());
@@ -78,6 +87,7 @@ public class ModCreativeTabs {
                         output.accept(ModItems.CRAFTER_MODULE.get());
                         output.accept(ModItems.COMPOSTER_MODULE.get());
                         output.accept(ModItems.APIARY_MODULE.get());
+                        output.accept(ModItems.FISHING_MODULE.get());
                         output.accept(ModItems.GRINDSTONE_MODULE.get());
                         output.accept(ModItems.CARTOGRAPHY_MODULE.get());
                         output.accept(ModItems.ANVIL_MODULE.get());

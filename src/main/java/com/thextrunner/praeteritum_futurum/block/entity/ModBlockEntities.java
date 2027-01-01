@@ -25,27 +25,35 @@ import java.util.function.Supplier;
  * is valid (which it is, since we pass ModBlocks.MACHINE_FRAMEWORK.get()).
  */
 public class ModBlockEntities {
+    /** Creates the block entity registration holder. */
+    public ModBlockEntities() {
+    }
+
     // DeferredRegister for block entity types, tied to our mod ID
+    /** Deferred registry containing the mod's block entity types. */
     public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES =
             DeferredRegister.create(BuiltInRegistries.BLOCK_ENTITY_TYPE, PraeteritumFuturumMod.MODID);
 
     /**
      * Machine Framework Block Entity — stores the machine's internal state:
      * module slots, inventory items, IO face modes, and processing data.
-     * Linked to ModBlocks.MACHINE_FRAMEWORK so only that block spawns this BE type.
+     * Shared by both Machine Framework tiers.
      */
     @SuppressWarnings("DataFlowIssue")
     public static final Supplier<BlockEntityType<MachineFrameworkBlockEntity>> MACHINE_FRAMEWORK_BE =
             BLOCK_ENTITIES.register("machine_framework_be", () ->
                     BlockEntityType.Builder.of(
                             MachineFrameworkBlockEntity::new,    // Constructor to instantiate the BE
-                            ModBlocks.MACHINE_FRAMEWORK.get()   // The block this BE is attached to
+                            ModBlocks.MACHINE_FRAMEWORK.get(),
+                            ModBlocks.ADVANCED_FRAMEWORK.get()   // Blocks using this shared machine BE type
                     ).build(null)                                // null tag is valid here; suppresses IDE warning
             );
 
     /**
      * Registers this DeferredRegister with the mod's event bus.
      * Called from PraeteritumFuturumMod's constructor.
+     *
+     * @param eventBus mod event bus receiving the block entity registrations
      */
     public static void register(IEventBus eventBus) {
         BLOCK_ENTITIES.register(eventBus);

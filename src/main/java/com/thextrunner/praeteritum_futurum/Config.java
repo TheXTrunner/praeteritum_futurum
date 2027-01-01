@@ -22,10 +22,18 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 public class Config {
     private static final ModConfigSpec.Builder BUILDER = new ModConfigSpec.Builder();
 
+    /** Creates a configuration facade; its settings are exposed through static members. */
+    public Config() {
+    }
+
     // ========================================================================
     // General Settings
     // ========================================================================
+    /** General player-facing mod options. */
     public static final class General {
+        /** Creates an instance of the general settings category. */
+        public General() {
+        }
         static {
             BUILDER.translation("text.autoconfig.praeteritum_futurum.category.general")
                     .push("general");
@@ -54,7 +62,11 @@ public class Config {
     // ========================================================================
     // Machine Settings
     // ========================================================================
+    /** Machine and module behavior options. */
     public static final class Machine {
+        /** Creates an instance of the machine settings category. */
+        public Machine() {
+        }
         static {
             BUILDER.translation("text.autoconfig.praeteritum_futurum.category.machine")
                     .push("machine");
@@ -168,6 +180,7 @@ public class Config {
                 .translation("text.autoconfig.praeteritum_futurum.option.machine.allowFloatingBlocks")
                 .define("allowFloatingBlocks", false);
 
+        /** Maximum attraction distance available to a Feeder Module. */
         public static final ModConfigSpec.IntValue FEEDER_MAX_ATTRACTION_RANGE = BUILDER
                 .comment(
                         "Maximum allowed attraction distance in blocks for Feeder Modules",
@@ -178,6 +191,18 @@ public class Config {
                 .translation("text.autoconfig.praeteritum_futurum.option.machine.feederAttractionRange")
                 .defineInRange("feederAttractionRange", 24, 4, 64);
 
+        /** Maximum item collection distance available to a Catcher Module. */
+        public static final ModConfigSpec.IntValue CATCHER_MAX_ITEM_RANGE = BUILDER
+                .comment(
+                        "Maximum item collection distance in blocks for Catcher Modules",
+                        "Each Catcher Module can be configured to use a lower distance",
+                        "Default: 16 blocks",
+                        "Range: 4-16"
+                )
+                .translation("text.autoconfig.praeteritum_futurum.option.machine.catcherMaxItemRange")
+                .defineInRange("catcherMaxItemRange", 16, 4, 16);
+
+        /** Maximum local count of each supported animal species for a Feeder Module. */
         public static final ModConfigSpec.IntValue FEEDER_POPULATION_LIMIT = BUILDER
                 .comment(
                         "Maximum local count of each supported species for Feeder Modules",
@@ -188,6 +213,7 @@ public class Config {
                 .translation("text.autoconfig.praeteritum_futurum.option.machine.feederPopulationLimit")
                 .defineInRange("feederPopulationLimit", 24, 2, 128);
 
+        /** Tick interval between Feeder Module attraction and feeding checks. */
         public static final ModConfigSpec.IntValue FEEDER_TICK_RATE = BUILDER
                 .comment(
                         "Ticks between Feeder Module attraction and feeding checks",
@@ -198,6 +224,7 @@ public class Config {
                 .translation("text.autoconfig.praeteritum_futurum.option.machine.feederTickRate")
                 .defineInRange("feederTickRate", 8, 1, 100);
 
+        /** Maximum attraction distance available to a Grinder Module. */
         public static final ModConfigSpec.IntValue GRINDER_MAX_ATTRACTION_RANGE = BUILDER
                 .comment(
                         "Maximum allowed attraction distance in blocks for Grinder Modules",
@@ -208,6 +235,7 @@ public class Config {
                 .translation("text.autoconfig.praeteritum_futurum.option.machine.grinderAttractionRange")
                 .defineInRange("grinderAttractionRange", 24, 4, 64);
 
+        /** Tick interval between Grinder Module attraction, processing, and output checks. */
         public static final ModConfigSpec.IntValue GRINDER_TICK_RATE = BUILDER
                 .comment(
                         "Ticks between Grinder Module attraction, processing, and output checks",
@@ -226,7 +254,11 @@ public class Config {
     // ========================================================================
     // Loot Settings
     // ========================================================================
+    /** Mob loot options. */
     public static final class Loot {
+        /** Creates an instance of the loot settings category. */
+        public Loot() {
+        }
         static {
             BUILDER.translation("text.autoconfig.praeteritum_futurum.category.loot")
                     .push("loot");
@@ -299,7 +331,11 @@ public class Config {
     // ========================================================================
     // World Generation Settings
     // ========================================================================
+    /** World-generation options that affect newly created worlds. */
     public static final class WorldGen {
+        /** Creates an instance of the world-generation settings category. */
+        public WorldGen() {
+        }
         static {
             BUILDER.translation("text.autoconfig.praeteritum_futurum.category.worldgen")
                     .push("worldgen");
@@ -378,6 +414,8 @@ public class Config {
 
     /**
      * Gets the configured I/O transfer tick rate.
+     *
+     * @return the number of game ticks between transfer attempts
      */
     public static int getIoTransferTickRate() {
         return Machine.IO_TRANSFER_TICK_RATE.get();
@@ -385,6 +423,8 @@ public class Config {
 
     /**
      * Gets whether Yool rotation is enabled.
+     *
+     * @return whether the Yool can rotate supported blocks
      */
     public static boolean isYoolRotationEnabled() {
         return General.ENABLE_YOOL_ROTATION.get();
@@ -392,6 +432,8 @@ public class Config {
 
     /**
      * Gets the structure spawn rate multiplier used by the custom placement type.
+     *
+     * @return the structure spawn rate multiplier
      */
     public static double getStructureSpawnRate() {
         return WorldGen.STRUCTURE_SPAWN_RATE.get();
@@ -399,6 +441,8 @@ public class Config {
 
     /**
      * Gets the configured Anvil module maximum repair cost.
+     *
+     * @return the repair cost limit, where zero disables the limit
      */
     public static int getAnvilMaxRepairCost() {
         return Machine.ANVIL_MAX_REPAIR_COST.get();
@@ -406,6 +450,8 @@ public class Config {
 
     /**
      * Gets whether debug logging is enabled.
+     *
+     * @return whether verbose machine logging is enabled
      */
     public static boolean isDebugLoggingEnabled() {
         return Machine.ENABLE_DEBUG_LOGGING.get();
@@ -413,6 +459,8 @@ public class Config {
 
     /**
      * Gets whether Husk sand drops are enabled.
+     *
+     * @return whether Husks may drop sand
      */
     public static boolean isHuskSandDropEnabled() {
         return Loot.ENABLE_HUSK_SAND_DROP.get();
@@ -420,6 +468,8 @@ public class Config {
 
     /**
      * Gets the configured Husk sand drop chance.
+     *
+     * @return the probability of a sand drop, from zero to one
      */
     public static double getHuskSandDropChance() {
         return Loot.HUSK_SAND_DROP_CHANCE.get();
@@ -427,6 +477,8 @@ public class Config {
 
     /**
      * Gets the minimum number of sand items Husk can drop.
+     *
+     * @return the minimum sand drop count
      */
     public static int getHuskSandDropMin() {
         return Loot.HUSK_SAND_DROP_MIN.get();
@@ -434,6 +486,8 @@ public class Config {
 
     /**
      * Gets the maximum number of sand items Husk can drop.
+     *
+     * @return the maximum sand drop count
      */
     public static int getHuskSandDropMax() {
         return Loot.HUSK_SAND_DROP_MAX.get();
@@ -441,15 +495,25 @@ public class Config {
 
     /**
      * Gets the Redstone Module evaluation tick rate.
+     *
+     * @return the number of ticks between circuit evaluations
      */
     public static int getRedstoneEvaluationTickRate() {
         return Machine.REDSTONE_EVALUATION_TICK_RATE.get();
     }
 
+    /** Gets the Block Manipulator processing interval.
+     *
+     * @return the number of ticks between processing passes
+     */
     public static int getBlockModuleTickRate() {
         return Machine.BLOCK_MODULE_TICK_RATE.get();
     }
 
+    /** Gets whether the Block Manipulator may place unsupported blocks as a fallback.
+     *
+     * @return whether unsupported blocks may be placed
+     */
     public static boolean isAllowFloatingBlocks() {
         return Machine.ALLOW_FLOATING_BLOCKS.get();
     }

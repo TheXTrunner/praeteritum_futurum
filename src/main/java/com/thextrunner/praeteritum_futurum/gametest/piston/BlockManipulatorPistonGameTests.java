@@ -26,13 +26,19 @@ import net.minecraft.world.level.block.piston.PistonMovingBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+/** GameTests for piston movement and Block Manipulator interactions with moving blocks. */
 @PrefixGameTestTemplate(false)
 public final class BlockManipulatorPistonGameTests {
     private static final int MANIPULATOR_SLOT = 13;
 
+    /** Creates the stateless GameTest suite instance. */
     private BlockManipulatorPistonGameTests() {
     }
 
+    /** Ensures the Block Manipulator ignores transient piston blocks and preserves held machine data.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = "pistonunloadeddestinationgametests.empty", templateNamespace = PraeteritumFuturumMod.MODID,
             batch = "blockManipulatorPiston",
             timeoutTicks = 40)
@@ -86,6 +92,10 @@ public final class BlockManipulatorPistonGameTests {
         helper.succeed();
     }
 
+    /** Ensures a sticky piston move preserves the Block Manipulator configuration and operation.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = "pistonunloadeddestinationgametests.empty", templateNamespace = PraeteritumFuturumMod.MODID,
             batch = "blockManipulatorPiston",
             timeoutTicks = 240)
@@ -159,6 +169,10 @@ public final class BlockManipulatorPistonGameTests {
         });
     }
 
+    /** Ensures a northward piston move preserves machine module and inventory data.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = "pistonunloadeddestinationgametests.empty", templateNamespace = PraeteritumFuturumMod.MODID,
             batch = "blockManipulatorPistonDirections",
             timeoutTicks = 40)
@@ -166,6 +180,10 @@ public final class BlockManipulatorPistonGameTests {
         verifyMachineMovementInDirection(helper, Direction.NORTH);
     }
 
+    /** Ensures a southward piston move preserves machine module and inventory data.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = "pistonunloadeddestinationgametests.empty", templateNamespace = PraeteritumFuturumMod.MODID,
             batch = "blockManipulatorPistonDirections",
             timeoutTicks = 40)
@@ -173,6 +191,10 @@ public final class BlockManipulatorPistonGameTests {
         verifyMachineMovementInDirection(helper, Direction.SOUTH);
     }
 
+    /** Ensures an eastward piston move preserves machine module and inventory data.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = "pistonunloadeddestinationgametests.empty", templateNamespace = PraeteritumFuturumMod.MODID,
             batch = "blockManipulatorPistonDirections",
             timeoutTicks = 40)
@@ -180,6 +202,10 @@ public final class BlockManipulatorPistonGameTests {
         verifyMachineMovementInDirection(helper, Direction.EAST);
     }
 
+    /** Ensures a westward piston move preserves machine module and inventory data.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = "pistonunloadeddestinationgametests.empty", templateNamespace = PraeteritumFuturumMod.MODID,
             batch = "blockManipulatorPistonDirections",
             timeoutTicks = 40)
@@ -187,6 +213,10 @@ public final class BlockManipulatorPistonGameTests {
         verifyMachineMovementInDirection(helper, Direction.WEST);
     }
 
+    /** Ensures an upward piston move preserves machine module and inventory data.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = "pistonunloadeddestinationgametests.empty", templateNamespace = PraeteritumFuturumMod.MODID,
             batch = "blockManipulatorPistonDirections",
             timeoutTicks = 40)
@@ -194,6 +224,10 @@ public final class BlockManipulatorPistonGameTests {
         verifyMachineMovementInDirection(helper, Direction.UP);
     }
 
+    /** Ensures a downward piston move preserves machine module and inventory data.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = "pistonunloadeddestinationgametests.empty", templateNamespace = PraeteritumFuturumMod.MODID,
             batch = "blockManipulatorPistonDirections",
             timeoutTicks = 40)
@@ -201,6 +235,11 @@ public final class BlockManipulatorPistonGameTests {
         verifyMachineMovementInDirection(helper, Direction.DOWN);
     }
 
+    /** Verifies a piston moves a configured Machine Framework one block and preserves its data.
+     *
+     * @param helper active GameTest helper
+     * @param direction direction of the piston movement
+     */
     private static void verifyMachineMovementInDirection(GameTestHelper helper, Direction direction) {
         BlockPos pistonPos = new BlockPos(3, 5, 3);
         BlockPos machinePos = pistonPos.relative(direction);
@@ -241,6 +280,14 @@ public final class BlockManipulatorPistonGameTests {
         });
     }
 
+    /** Checks whether the moved machine retains the expected Block Manipulator setup and inventory.
+     *
+     * @param helper active GameTest helper
+     * @param machinePos machine position to inspect
+     * @param inventorySlot configured Inventory Module slot
+     * @param expectedStoneCount expected number of Stone items in that inventory slot
+     * @return whether the module modes, IO selection, face mode, and inventory match expectations
+     */
     private static boolean hasManipulatorState(GameTestHelper helper, BlockPos machinePos,
                                                int inventorySlot, int expectedStoneCount) {
         if (!(helper.getBlockEntity(machinePos) instanceof MachineFrameworkBlockEntity machine)) {

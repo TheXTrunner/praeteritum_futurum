@@ -21,14 +21,20 @@ import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.piston.PistonMovingBlockEntity;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+/** GameTest for a Machine Framework moved through a remote chunk unload and reload. */
 @PrefixGameTestTemplate(false)
 public final class PistonChunkUnloadGameTests {
     private static final int MAX_CHUNK_WAIT_TICKS = 100;
     private static final int MAX_TRANSIT_WAIT_TICKS = 20;
 
+    /** Prevents construction of this static GameTest suite. */
     private PistonChunkUnloadGameTests() {
     }
 
+    /** Checks piston transit preserves machine data while its remote chunk unloads and reloads.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = "pistonunloadeddestinationgametests.empty", templateNamespace = PraeteritumFuturumMod.MODID,
             batch = "pistonChunkUnload",
             timeoutTicks = 360)
@@ -46,6 +52,13 @@ public final class PistonChunkUnloadGameTests {
         helper.runAfterDelay(1, () -> waitForRemoteChunk(helper, level, context, 0));
     }
 
+    /** Waits for the remote chunk to load before preparing the piston scenario.
+     *
+     * @param helper GameTest fixture and assertion context
+     * @param level server world containing the remote piston
+     * @param context remote piston and machine positions
+     * @param waitedTicks elapsed checks while waiting for the chunk
+     */
     private static void waitForRemoteChunk(GameTestHelper helper, ServerLevel level, RemotePistonContext context,
                                            int waitedTicks) {
         if (level.hasChunkAt(context.pistonPos())) {
@@ -60,6 +73,12 @@ public final class PistonChunkUnloadGameTests {
         helper.runAfterDelay(1, () -> waitForRemoteChunk(helper, level, context, waitedTicks + 1));
     }
 
+    /** Places the piston and configured machine, records expected data, and powers the piston.
+     *
+     * @param helper GameTest fixture and assertion context
+     * @param level server world containing the remote piston
+     * @param context remote piston and machine positions
+     */
     private static void setUpAndExtendPiston(GameTestHelper helper, ServerLevel level, RemotePistonContext context) {
         level.setBlock(context.pistonPos().below(), Blocks.AIR.defaultBlockState(), 3);
         level.setBlock(context.pistonPos(), Blocks.AIR.defaultBlockState(), 3);
@@ -85,6 +104,13 @@ public final class PistonChunkUnloadGameTests {
         helper.runAfterDelay(1, () -> waitForMovingMachine(helper, level, configuredContext, 0));
     }
 
+    /** Waits for piston transit to begin, verifies carried data, then releases the remote chunk.
+     *
+     * @param helper GameTest fixture and assertion context
+     * @param level server world containing the remote piston
+     * @param context remote piston and expected machine data
+     * @param waitedTicks elapsed checks while waiting for transit
+     */
     private static void waitForMovingMachine(GameTestHelper helper, ServerLevel level, RemotePistonContext context,
                                              int waitedTicks) {
         if (level.getBlockState(context.destinationPos()).is(Blocks.MOVING_PISTON)
@@ -114,6 +140,13 @@ public final class PistonChunkUnloadGameTests {
         helper.runAfterDelay(1, () -> waitForMovingMachine(helper, level, context, waitedTicks + 1));
     }
 
+    /** Waits for the released remote chunk to unload, then requests it again.
+     *
+     * @param helper GameTest fixture and assertion context
+     * @param level server world containing the remote piston
+     * @param context remote chunk and machine positions
+     * @param waitedTicks elapsed checks while waiting for unload
+     */
     private static void waitForRemoteChunkUnload(GameTestHelper helper, ServerLevel level,
                                                   RemotePistonContext context, int waitedTicks) {
         if (!level.hasChunkAt(context.pistonPos())) {
@@ -129,6 +162,13 @@ public final class PistonChunkUnloadGameTests {
         helper.runAfterDelay(1, () -> waitForRemoteChunkUnload(helper, level, context, waitedTicks + 1));
     }
 
+    /** Waits for the force-loaded chunk to return before checking machine restoration.
+     *
+     * @param helper GameTest fixture and assertion context
+     * @param level server world containing the remote piston
+     * @param context remote chunk and machine positions
+     * @param waitedTicks elapsed checks while waiting for reload
+     */
     private static void waitForRemoteChunkReload(GameTestHelper helper, ServerLevel level,
                                                   RemotePistonContext context, int waitedTicks) {
         if (level.hasChunkAt(context.pistonPos())) {
@@ -143,6 +183,13 @@ public final class PistonChunkUnloadGameTests {
         helper.runAfterDelay(1, () -> waitForRemoteChunkReload(helper, level, context, waitedTicks + 1));
     }
 
+    /** Advances moving piston entities until the machine is restored and its data is verified.
+     *
+     * @param helper GameTest fixture and assertion context
+     * @param level server world containing the remote piston
+     * @param context remote piston and expected machine data
+     * @param waitedTicks elapsed checks while waiting for completion
+     */
     private static void waitForMachineRestoration(GameTestHelper helper, ServerLevel level,
                                                    RemotePistonContext context, int waitedTicks) {
         BlockEntity destinationEntity = level.getBlockEntity(context.destinationPos());
@@ -201,17 +248,34 @@ public final class PistonChunkUnloadGameTests {
         helper.runAfterDelay(1, () -> waitForMachineRestoration(helper, level, context, waitedTicks + 1));
     }
 
+    /** Checks the moved machine contains the Inventory Module and expected diamond stack.
+     *
+     * @param machine machine block entity to inspect
+     * @return whether the module and inventory contents match the fixture setup
+     */
     private static boolean hasExpectedMachineData(MachineFrameworkBlockEntity machine) {
         return machine.getModuleHandler().getStackInSlot(0).is(ModItems.INVENTORY_MODULE.get())
                 && machine.getInventoryHandler().getStackInSlot(0).is(Items.DIAMOND)
                 && machine.getInventoryHandler().getStackInSlot(0).getCount() == 7;
     }
 
+    /** Releases the remote chunk ticket and marks the GameTest successful.
+     *
+     * @param helper GameTest fixture and assertion context
+     * @param level server world containing the remote chunk
+     * @param context remote chunk whose force-load ticket is removed
+     */
     private static void completeTest(GameTestHelper helper, ServerLevel level, RemotePistonContext context) {
         level.setChunkForced(context.chunkPos().x, context.chunkPos().z, false);
         helper.succeed();
     }
 
+    /** Builds a diagnostic snapshot of piston, source, destination, and chunk-ticking state.
+     *
+     * @param level server world containing the remote piston
+     * @param context positions included in the diagnostic
+     * @return readable state summary for GameTest failure messages
+     */
     private static String describeState(ServerLevel level, RemotePistonContext context) {
         BlockEntity destinationEntity = level.getBlockEntity(context.destinationPos());
         String machineData = destinationEntity instanceof MachineFrameworkBlockEntity machine
@@ -229,15 +293,35 @@ public final class PistonChunkUnloadGameTests {
                 + ", blockTicking=" + level.shouldTickBlocksAt(context.chunkPos().toLong());
     }
 
+    /** Releases the remote chunk ticket before failing the GameTest.
+     *
+     * @param helper GameTest fixture and assertion context
+     * @param level server world containing the remote chunk
+     * @param context remote chunk whose force-load ticket is removed
+     * @param message failure reason
+     */
     private static void failAndReleaseChunk(GameTestHelper helper, ServerLevel level,
                                              RemotePistonContext context, String message) {
         level.setChunkForced(context.chunkPos().x, context.chunkPos().z, false);
         helper.fail(message);
     }
 
+    /** Positions and expected saved data shared by asynchronous steps of the remote piston test.
+     *
+     * @param chunkPos remote chunk being unloaded and reloaded
+     * @param pistonPos piston block position
+     * @param machinePos original machine position
+     * @param destinationPos piston destination position
+     * @param expectedMachineData serialized machine contents expected during transit
+     */
     private record RemotePistonContext(ChunkPos chunkPos, BlockPos pistonPos, BlockPos machinePos,
                                        BlockPos destinationPos,
                                        CompoundTag expectedMachineData) {
+        /** Returns a copy of the context with the expected serialized machine data.
+         *
+         * @param data captured machine data used for later comparison
+         * @return updated remote piston context
+         */
         private RemotePistonContext withExpectedMachineData(CompoundTag data) {
             return new RemotePistonContext(chunkPos, pistonPos, machinePos, destinationPos, data);
         }

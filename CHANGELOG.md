@@ -1,9 +1,31 @@
-﻿<!--suppress MarkdownUnresolvedLinkLabel -->
-# Changelog
+﻿# Changelog
 
 All notable changes to Praeteritum Futurum will be documented in this file.
 
 [Project README](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/README.md) | [Documentation index](https://github.com/TheXTrunner/praeteritum_futurum/blob/main/docs/README.md)
+
+## [0.7.0] - 2027-01-01
+
+### Added
+- **Advanced Framework** adds a second machine tier with 54 module positions in one 6×9 grid. It works like the Machine Framework, and crafting one from a Machine Framework and Strange Artifact preserves the original machine's contents.
+- **Tank Module** stores up to 8,960 mB per Tank. Adjacent Tanks holding the same fluid share a bank: fluid spreads evenly across horizontal runs, fills lower rows first, then overflows upward; draining starts at the highest occupied run. Compatible containers, linked inventories, and pipes can move fluids. The center control supports single-container transfers or shift-click batches; XP bottles use the vanilla average conversion, and shift-right-clicking with an empty cursor discards the connected Tank bank. Redstone Module comparators can read a Tank's fill level, including the pooled fullness of a connected bank.
+- **Experience Siphon** lets players deliberately move XP between themselves and a Tank Module: left-click deposits, right-click withdraws, and shift-click transfers as much as possible. A normal click moves up to 7 XP, successful transfers play randomized XP-orb pickup feedback, deposits respect fluid filters, and the Siphon exchanges only this mod's experience fluid.
+- **Filter Module fluid filters** let players sample fluids from filled containers and see the sample in the filter slot. Fluid filters can allow or block what enters a Tank, while item filters continue to work as before.
+- **Anvil Module** can use XP stored in a linked Tank bank to pay anvil costs, including costs above the vanilla limit. It waits without consuming items or XP if the bank or output storage cannot cover the operation.
+- **Grindstone Module** can send its vanilla XP reward to one linked Tank `OUTPUT` instead of spawning orbs when the Tank can accept the full reward; otherwise, the vanilla orbs remain available to the Catcher.
+- **Catcher Module** collects dropped items, XP orbs, or both and routes them to linked storage. It supports item filters and leaves items or XP in the world when storage cannot accept them.
+- **Fishing Module** fishes with a stored rod at nearby eligible water, preferring an open-water pool when one is available and otherwise using the nearest eligible source. It sends catches to linked inventories; catch XP can go to a Tank `OUTPUT`, while a Mending rod draws XP from a Tank `INPUT` to repair itself. Its bobber and tether provide visual feedback without controlling fishing, and the machine overview reports whether the selected water meets the open-water condition for treasure. Fishing Modules in the same machine use distinct water blocks, but separate machines may share a target.
+- **Feeder Axolotl support** lets the module breed Axolotls with Tropical Fish Buckets and safely returns the resulting Water Bucket to linked storage.
+- **Boundary Observers** detect selected state changes across modules, including stored queues/results, Tank bank fluid or fullness changes, and successful actions from Catcher, Anvil, Grindstone, Feeder, Block Manipulator, cooking, Brewing, Stonecutter, and Cartography. Block Manipulator signals only when the target block changes; blocked or failed actions do not signal.
+
+### Fixed
+- **Forester Module link modes** now match adjacent module types: I/O Modules can be configured as `INPUT` targets, while Inventory Modules can be configured as `OUTPUT` destinations. Invalid saved mode and module combinations are cleared.
+- **Smelting, Blast, and Smoker Modules** no longer consume fuel while their output is blocked, and return the empty Bucket when using a Lava Bucket as fuel.
+- **Cartography Module** checks that its output can accept a map before creating zoomed, cloned, or locked map data, preventing unused map data when output is blocked.
+- **I/O Module face access** now follows its selected mode: `INPUT` accepts items, `OUTPUT` provides them, and `OPEN` allows both. This prevents automation from taking items through input-only faces or inserting items through output-only faces.
+- **Ejection Module `DISPENSE` mode** now sends buckets filled by dispenser interactions to the configured `CATCH` inventory instead of unused machine slots. Without `CATCH`, these returns use available machine storage; when dispensing transforms the input item, such as emptying a water bucket, the returned item stays in its input slot.
+- **Piston movement of Machine Frameworks** respects vanilla's 12-block push limit and aborts sticky side-branch retractions that would overwrite an immovable destination.
+- **Redstone circuit state loading** tolerates saved per-slot arrays shorter than the circuit grid instead of crashing during restoration.
 
 ## [0.6.0] - 2026-12-26
 

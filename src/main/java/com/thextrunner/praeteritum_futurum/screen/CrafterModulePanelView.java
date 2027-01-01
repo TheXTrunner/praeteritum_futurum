@@ -14,6 +14,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.Objects;
 
+/** Client-side rendering and input handling for the Crafter recipe and contents panel. */
 public final class CrafterModulePanelView implements ModulePanelClientView {
     private static final int PANEL_WIDTH = 140;
     private static final int PANEL_HEIGHT = 80;
@@ -21,6 +22,14 @@ public final class CrafterModulePanelView implements ModulePanelClientView {
     private static final int RESULT_SLOT = CrafterModuleItem.RESULT_SLOT;
     private static final int INVENTORY_SIZE = CrafterModuleItem.INVENTORY_SIZE;
 
+    /** Creates the client view for the Crafter recipe and contents panel. */
+    public CrafterModulePanelView() {
+    }
+
+    /** Draws the popup, then renders its recipe-filter or editable-inventory state.
+     *
+     * @param context current panel layout, module state, and drawing context
+     */
     @Override
     public void render(Context context) {
         if (context.graphics() == null) return;
@@ -64,6 +73,10 @@ public final class CrafterModulePanelView implements ModulePanelClientView {
         }
     }
 
+    /** Renders recipe filters and the current recipe result as ghost-item previews.
+     *
+     * @param context current panel state and player registry context
+     */
     private void renderRecipe(Context context) {
         GuiGraphics graphics = Objects.requireNonNull(context.graphics());
         if (context.minecraft() == null || context.minecraft().player == null) return;
@@ -85,12 +98,21 @@ public final class CrafterModulePanelView implements ModulePanelClientView {
         }
     }
 
+    /** Draws the real Crafter menu slots while the contents state is active.
+     *
+     * @param context current panel state and menu-slot renderer
+     */
     private void renderContents(Context context) {
         for (int cell = 0; cell < INVENTORY_SIZE; cell++) {
             context.renderMenuSlot(getMenuSlot(context, cell));
         }
     }
 
+    /** Handles popup close/mode controls and recipe-filter clicks.
+     *
+     * @param context current panel pointer and module state
+     * @return whether the click was consumed by the panel
+     */
     @Override
     public boolean mouseClicked(Context context) {
         int popupX = context.panelX();
@@ -122,12 +144,23 @@ public final class CrafterModulePanelView implements ModulePanelClientView {
         return false;
     }
 
+    /** Allows tooltips on real inventory slots only in the contents view.
+     *
+     * @param context current panel state
+     * @param panelSlot slot index within this panel
+     * @return whether the slot belongs to the displayed Crafter inventory
+     */
     @Override
     public boolean allowsMenuSlotTooltip(Context context, int panelSlot) {
         return context.state() == CrafterModulePanel.CONTENTS_STATE
                 && panelSlot >= 0 && panelSlot < INVENTORY_SIZE;
     }
 
+    /** Copies or clears a recipe filter and notifies the server of the selected cell change.
+     *
+     * @param context current panel state, carried item, and server target
+     * @param cell recipe-grid cell whose filter is being changed
+     */
     private static void setRecipeFilter(Context context, int cell) {
         if (context.minecraft() == null || context.minecraft().player == null) return;
         ItemStack carried = context.carriedStack();
@@ -139,10 +172,24 @@ public final class CrafterModulePanelView implements ModulePanelClientView {
                 context.machinePos(), context.moduleSlot(), cell, clear));
     }
 
+    /** Resolves a panel-local slot through the active menu context.
+     *
+     * @param context active panel context
+     * @param panelSlot panel-local slot index
+     * @return menu slot corresponding to the requested panel slot
+     */
     private static Slot getMenuSlot(Context context, int panelSlot) {
         return context.getMenuSlot(panelSlot);
     }
 
+    /** Finds the recipe cell under the pointer within the popup's three-column grid.
+     *
+     * @param mouseX pointer x coordinate
+     * @param mouseY pointer y coordinate
+     * @param popupX popup left coordinate
+     * @param popupY popup top coordinate
+     * @return recipe cell index, or {@code -1} when the pointer is outside the grid
+     */
     private static int getRecipeCellAt(double mouseX, double mouseY, int popupX, int popupY) {
         int gridX = popupX + 12;
         int gridY = popupY + 20;
@@ -154,16 +201,36 @@ public final class CrafterModulePanelView implements ModulePanelClientView {
         return -1;
     }
 
+    /** Tests whether the pointer is inside the popup's close button.
+     *
+     * @param mouseX pointer x coordinate
+     * @param mouseY pointer y coordinate
+     * @param popupX popup left coordinate
+     * @param popupY popup top coordinate
+     * @return whether the close-button bounds contain the pointer
+     */
     private static boolean isCloseButtonAt(double mouseX, double mouseY, int popupX, int popupY) {
         return mouseX >= popupX + 120 && mouseX < popupX + 136
                 && mouseY >= popupY + 2 && mouseY < popupY + 18;
     }
 
+    /** Tests whether the pointer is inside the popup's recipe/contents mode button.
+     *
+     * @param mouseX pointer x coordinate
+     * @param mouseY pointer y coordinate
+     * @param popupX popup left coordinate
+     * @param popupY popup top coordinate
+     * @return whether the mode-button bounds contain the pointer
+     */
     private static boolean isModeButtonAt(double mouseX, double mouseY, int popupX, int popupY) {
         return mouseX >= popupX + 4 && mouseX < popupX + 98
                 && mouseY >= popupY + 2 && mouseY < popupY + 18;
     }
 
+    /** Plays the panel click sound when a client player is available.
+     *
+     * @param context current panel context
+     */
     private static void playClickSound(Context context) {
         if (context.minecraft() != null && context.minecraft().player != null) {
             context.minecraft().player.playNotifySound(SoundEvents.UI_BUTTON_CLICK.value(),
@@ -171,6 +238,12 @@ public final class CrafterModulePanelView implements ModulePanelClientView {
         }
     }
 
+    /** Draws a recessed inventory-slot background at the supplied screen position.
+     *
+     * @param graphics drawing context
+     * @param x slot left coordinate
+     * @param y slot top coordinate
+     */
     private static void drawPopupSlot(GuiGraphics graphics, int x, int y) {
         graphics.fill(x - 1, y - 1, x + 17, y + 17, 0xFF373737);
         graphics.fill(x, y, x + 16, y + 16, 0xFF8B8B8B);
@@ -180,6 +253,12 @@ public final class CrafterModulePanelView implements ModulePanelClientView {
         graphics.fill(x, y + 16, x + 17, y + 17, 0xFF555555);
     }
 
+    /** Draws the framed popup surface behind the Crafter panel controls and slots.
+     *
+     * @param graphics drawing context
+     * @param x popup left coordinate
+     * @param y popup top coordinate
+     */
     private static void drawPopupFrame(GuiGraphics graphics, int x, int y) {
         fillRoundedRect(graphics, x + 2, y + 2, PANEL_WIDTH, PANEL_HEIGHT, 3, 0x80000000);
         fillRoundedRect(graphics, x, y, PANEL_WIDTH, PANEL_HEIGHT, 3, 0xFF373737);
@@ -191,6 +270,15 @@ public final class CrafterModulePanelView implements ModulePanelClientView {
         graphics.fill(x + PANEL_WIDTH - 2, y + 4, x + PANEL_WIDTH - 1, y + PANEL_HEIGHT - 4, 0xFF777777);
     }
 
+    /** Draws a rounded popup button using a brighter face when hovered.
+     *
+     * @param graphics drawing context
+     * @param x button left coordinate
+     * @param y button top coordinate
+     * @param width button width
+     * @param height button height
+     * @param hovered whether the pointer is over the button
+     */
     private static void drawPopupButton(GuiGraphics graphics, int x, int y,
                                         int width, int height, boolean hovered) {
         fillRoundedRect(graphics, x + 1, y + 1, width, height, 2, 0x80000000);
@@ -203,6 +291,16 @@ public final class CrafterModulePanelView implements ModulePanelClientView {
         graphics.fill(x + width - 2, y + 3, x + width - 1, y + height - 3, 0xFF444444);
     }
 
+    /** Fills a rectangle with clipped corner rows to create a rounded appearance.
+     *
+     * @param graphics drawing context
+     * @param x rectangle left coordinate
+     * @param y rectangle top coordinate
+     * @param width rectangle width
+     * @param height rectangle height
+     * @param radius corner inset in pixels
+     * @param color packed ARGB fill color
+     */
     private static void fillRoundedRect(GuiGraphics graphics, int x, int y,
                                         int width, int height, int radius, int color) {
         for (int row = 0; row < radius; row++) {

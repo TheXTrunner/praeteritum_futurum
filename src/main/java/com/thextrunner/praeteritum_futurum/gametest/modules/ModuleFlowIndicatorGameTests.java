@@ -13,6 +13,7 @@ import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.api.module.RedstoneControlMode;
 import com.thextrunner.praeteritum_futurum.item.custom.BaseModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.BlockManipulatorModuleItem;
+import com.thextrunner.praeteritum_futurum.item.custom.CatcherModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.EjectionModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.FilterModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.ForesterModuleItem;
@@ -33,11 +34,20 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.List;
 
+/** GameTests for module flow, filter, effect, and redstone connection indicators. */
 @PrefixGameTestTemplate(false)
 public class ModuleFlowIndicatorGameTests {
     private static final String TEST_TEMPLATE = "ruined_outpost";
     private static final String TEST_NAMESPACE = "praeteritum_futurum";
 
+    /** Creates the module flow indicator GameTest suite. */
+    public ModuleFlowIndicatorGameTests() {
+    }
+
+    /** Checks I/O face modes determine the displayed item-flow direction and two-way links.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void ioFlowIndicatorsFollowWorldFaceModes(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = placeMachine(helper);
@@ -83,6 +93,10 @@ public class ModuleFlowIndicatorGameTests {
         helper.succeed();
     }
 
+    /** Checks an I/O input face links visually to a neighboring processor with redstone control enabled.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void ioRedstoneIndicatorsLinkInputFacesToAdjacentControlledProcessors(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = placeMachine(helper);
@@ -131,6 +145,10 @@ public class ModuleFlowIndicatorGameTests {
         helper.succeed();
     }
 
+    /** Checks an I/O input face shows a signal link to an adjacent Ejection Module.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void ioRedstoneIndicatorsLinkToAdjacentEjectionModule(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = placeMachine(helper);
@@ -169,6 +187,10 @@ public class ModuleFlowIndicatorGameTests {
         helper.succeed();
     }
 
+    /** Checks Redstone Modules show links to adjacent modules with active control settings.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void redstoneFlowIndicatorsPointToAdjacentModulesWithActiveControl(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = placeMachine(helper);
@@ -236,6 +258,10 @@ public class ModuleFlowIndicatorGameTests {
         helper.succeed();
     }
 
+    /** Checks Filter Modules show effect links to adjacent modules whose transfers they affect.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void filterFlowIndicatorsShowAffectedAdjacentModules(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = placeMachine(helper);
@@ -281,6 +307,10 @@ public class ModuleFlowIndicatorGameTests {
         helper.succeed();
     }
 
+    /** Checks Ejection indicators follow configured source and catch routes.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void ejectionFlowIndicatorsFollowConfiguredSourceAndCatchRoutes(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = placeMachine(helper);
@@ -331,6 +361,10 @@ public class ModuleFlowIndicatorGameTests {
         helper.succeed();
     }
 
+    /** Checks Forester indicators show its I/O and Inventory Module connections.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void foresterFlowIndicatorsShowIoAndInventoryConnections(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = placeMachine(helper);
@@ -373,6 +407,55 @@ public class ModuleFlowIndicatorGameTests {
         helper.succeed();
     }
 
+    /** Checks Catcher indicators distinguish its input link from storage links.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void catcherFlowIndicatorsShowInputAndStorageLinks(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = placeMachine(helper);
+        if (machine == null) return;
+
+        int catcherSlot = 13;
+        GridDirection ioDirection = GridDirection.LEFT;
+        GridDirection inventoryDirection = GridDirection.RIGHT;
+        GridDirection tankDirection = GridDirection.DOWN;
+        ItemStack catcherStack = new ItemStack(ModItems.CATCHER_MODULE.get());
+        machine.getModuleHandler().setStackInSlot(catcherSlot, catcherStack);
+        machine.getModuleHandler().setStackInSlot(ioDirection.getAdjacentSlotIndex(catcherSlot),
+                new ItemStack(ModItems.IO_MODULE.get()));
+        machine.getModuleHandler().setStackInSlot(inventoryDirection.getAdjacentSlotIndex(catcherSlot),
+                new ItemStack(ModItems.INVENTORY_MODULE.get()));
+        machine.getModuleHandler().setStackInSlot(tankDirection.getAdjacentSlotIndex(catcherSlot),
+                new ItemStack(ModItems.TANK_MODULE.get()));
+
+        CatcherModuleItem catcher = ModItems.CATCHER_MODULE.get();
+        ProcessingModuleItem.setSlotMode(catcherStack, ioDirection, CatcherModuleItem.SlotMode.INPUT,
+                catcher.getModuleConfigKey());
+        ProcessingModuleItem.setSlotMode(catcherStack, inventoryDirection, CatcherModuleItem.SlotMode.OUTPUT,
+                catcher.getModuleConfigKey());
+        ProcessingModuleItem.setSlotMode(catcherStack, tankDirection, CatcherModuleItem.SlotMode.OUTPUT,
+                catcher.getModuleConfigKey());
+
+        List<ModuleFlowIndicator> indicators = catcher.getModuleFlowIndicators(
+                catcherStack, machine, catcherSlot);
+        ModuleFlowIndicator input = findIndicator(indicators, ioDirection);
+        ModuleFlowIndicator itemOutput = findIndicator(indicators, inventoryDirection);
+        ModuleFlowIndicator xpOutput = findIndicator(indicators, tankDirection);
+        if (input == null || input.shape() != ModuleFlowIndicator.Shape.EFFECT_LINK
+                || input.flowDirection() != ModuleFlowIndicator.FlowDirection.NONE
+                || itemOutput == null || itemOutput.flowDirection() != ModuleFlowIndicator.FlowDirection.OUT_OF_MODULE
+                || xpOutput == null || xpOutput.flowDirection() != ModuleFlowIndicator.FlowDirection.OUT_OF_MODULE) {
+            helper.fail("Catcher should show its configured I/O input and Inventory/Tank output links");
+            return;
+        }
+        helper.succeed();
+    }
+
+    /** Checks Ejection indicators include every enabled output I/O route.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void ejectionFlowIndicatorsShowEveryEnabledOutputIoRoute(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = placeMachine(helper);
@@ -424,6 +507,10 @@ public class ModuleFlowIndicatorGameTests {
         helper.succeed();
     }
 
+    /** Checks Block Manipulator indicators show both linked Inventory and I/O connections.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorFlowIndicatorsShowInventoryAndIoConnections(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = placeMachine(helper);
@@ -471,6 +558,10 @@ public class ModuleFlowIndicatorGameTests {
         helper.succeed();
     }
 
+    /** Checks a Jukebox connection starts in playback mode and displays bidirectional item flow.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void jukeboxConnectionStartsInPlaybackModeAndShowsBidirectionalFlow(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = placeMachine(helper);
@@ -519,6 +610,10 @@ public class ModuleFlowIndicatorGameTests {
         helper.succeed();
     }
 
+    /** Checks built-in module family tags agree with adjacent-module family detection.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void moduleFamiliesMatchBuiltInTagsAndAdjacentTypes(GameTestHelper helper) {
         Item[] processingModules = {
@@ -540,7 +635,8 @@ public class ModuleFlowIndicatorGameTests {
         }
 
         Item[] logisticsModules = {
-                ModItems.INVENTORY_MODULE.get(), ModItems.IO_MODULE.get(), ModItems.FILTER_MODULE.get(),
+                ModItems.INVENTORY_MODULE.get(), ModItems.TANK_MODULE.get(), ModItems.CATCHER_MODULE.get(),
+                ModItems.IO_MODULE.get(), ModItems.FILTER_MODULE.get(),
                 ModItems.EJECTION_MODULE.get(), ModItems.BLOCK_MANIPULATOR_MODULE.get(),
                 ModItems.GRINDER_MODULE.get(), ModItems.FORESTER_MODULE.get(), ModItems.FEEDER_MODULE.get(),
                 ModItems.REDSTONE_MODULE.get()
@@ -549,6 +645,8 @@ public class ModuleFlowIndicatorGameTests {
             ItemStack stack = new ItemStack(item);
             BaseModuleItem.AdjacentModuleType expectedType = item == ModItems.INVENTORY_MODULE.get()
                     ? BaseModuleItem.AdjacentModuleType.INVENTORY
+                    : item == ModItems.TANK_MODULE.get()
+                    ? BaseModuleItem.AdjacentModuleType.TANK
                     : item == ModItems.IO_MODULE.get()
                     ? BaseModuleItem.AdjacentModuleType.IO
                     : item == ModItems.FILTER_MODULE.get()
@@ -595,6 +693,11 @@ public class ModuleFlowIndicatorGameTests {
         helper.succeed();
     }
 
+    /** Places a standard Machine Framework and returns its block entity.
+     *
+     * @param helper GameTest fixture and assertion context
+     * @return placed machine, or {@code null} if the block did not create its entity
+     */
     private static MachineFrameworkBlockEntity placeMachine(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
         helper.getLevel().setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
@@ -605,6 +708,12 @@ public class ModuleFlowIndicatorGameTests {
         return null;
     }
 
+    /** Finds the first indicator registered for a neighboring grid direction.
+     *
+     * @param indicators indicators provided by a module
+     * @param direction adjacent grid direction to find
+     * @return matching indicator, or {@code null} when no indicator uses that direction
+     */
     private static ModuleFlowIndicator findIndicator(List<ModuleFlowIndicator> indicators, GridDirection direction) {
         return indicators.stream()
                 .filter(indicator -> indicator.gridDirection() == direction)

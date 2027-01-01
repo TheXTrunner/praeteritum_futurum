@@ -9,6 +9,8 @@ The Ejection Module uses items through dispenser-style actions, drops them throu
 3. Install a neighboring I/O Module, enable its link on the Ejection Module, and set its world-facing sides to `OUTPUT` or `OPEN` where you want items used or dropped. `INPUT` and `DISABLED` faces are not ejection directions.
 4. Put the items to use or drop in the connected source inventories. Keep the target space beyond each enabled I/O face clear for behaviors that need it.
 
+![ejection.png](images/ejection.png)
+
 The link buttons beside the Ejection Module control its connections to neighboring modules. The I/O Module's face settings separately control which sides interact with the world. The Ejection Module can use several enabled I/O routes at once. Its source inventories are checked in machine-grid reading order; see [[Modules]] for the shared inventory priority rule. Only one Inventory Module can be assigned to `CATCH`, and the machine grid provides up to four adjacent module connections in total.
 
 ## Choose a Mode
@@ -25,7 +27,9 @@ The Ejection Module handles a few animal interactions directly:
 - Empty bowls can collect mushroom stew or suspicious stew from adult Mooshrooms.
 - An item that grants a suspicious-stew effect, such as a flower, can be used on an adult brown Mooshroom. After it accepts the item, a bowl collects suspicious stew with that effect. The next bowl produces mushroom stew until another effect item is used.
 
-Milk and stew go to the configured `CATCH` inventory when possible. If it cannot accept them, they are queued when the return buffer has room; any remaining overflow drops toward the configured I/O face. Returned containers, such as empty buckets or bottles, go into available machine storage slots. Any remainder that cannot fit is dropped. Only items created by the current use are routed to `CATCH`; it does not collect older item entities nearby.
+Milk and stew go to the configured `CATCH` inventory when possible. If it cannot accept them, they are queued when the return buffer has room; any remaining overflow drops toward the configured I/O face.
+
+Buckets returned by `DISPENSE` depend on how the dispenser action produces them. When a water bucket places water, its returned empty bucket goes to `CATCH` when configured; without `CATCH`, it stays in the source slot. When an empty bucket picks up water, the resulting water bucket goes to `CATCH` when configured; without `CATCH`, it goes into available machine storage, and anything that cannot fit is dropped. Only items created by the current use are routed to `CATCH`; it does not collect older item entities nearby.
 
 ## Returns, Filters, and the Catch Queue
 

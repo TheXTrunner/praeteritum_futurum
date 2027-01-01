@@ -19,10 +19,27 @@ import java.util.Objects;
 public record ModuleFlowIndicator(
         GridDirection gridDirection, FlowDirection flowDirection, Shape shape, int color,
         @Nullable ResourceLocation linkIconTexture) {
+    /** Creates a directional or undirected indicator without a custom link icon.
+     *
+     * @param gridDirection neighboring grid direction
+     * @param flowDirection flow direction relative to the providing module
+     * @param shape visual treatment
+     * @param color ARGB tint used by the renderer
+     */
     public ModuleFlowIndicator(GridDirection gridDirection, FlowDirection flowDirection, Shape shape, int color) {
         this(gridDirection, flowDirection, shape, color, null);
     }
 
+    /** Validates required fields and restricts custom textures to undirected link shapes.
+     *
+     * @param gridDirection neighboring grid direction
+     * @param flowDirection flow direction relative to the providing module
+     * @param shape visual treatment
+     * @param color ARGB tint used by the renderer
+     * @param linkIconTexture optional custom link texture
+     * @throws NullPointerException if a required direction or shape is {@code null}
+     * @throws IllegalArgumentException if a custom icon is used for a directional or non-link shape
+     */
     public ModuleFlowIndicator {
         Objects.requireNonNull(gridDirection);
         Objects.requireNonNull(flowDirection);

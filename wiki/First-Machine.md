@@ -19,7 +19,7 @@ Craft a Machine Framework block. This is the base of each machine; modules fit i
 
 ## Step 2: Place the Machine Framework
 
-Place the Machine Framework block, then right-click it empty-handed to open its information screen. The machine has 27 module slots arranged like a chest inventory: 9 columns by 3 rows.
+Place the base Machine Framework block, then right-click it empty-handed to open its information screen. It has 27 module slots arranged like a chest inventory: 9 columns by 3 rows. The Advanced Framework shows all 54 positions together in a 6×9 grid; see [[Advanced-Framework]].
 
 ![Machine Framework placed in the world](images/quickstart-framework-placed.png)
 ![Empty Machine Framework interface](images/empty-machine.png)

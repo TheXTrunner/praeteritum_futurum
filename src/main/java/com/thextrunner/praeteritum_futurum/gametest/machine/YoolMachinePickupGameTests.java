@@ -1,6 +1,7 @@
 package com.thextrunner.praeteritum_futurum.gametest.machine;
 
 import com.thextrunner.praeteritum_futurum.block.ModBlocks;
+import com.thextrunner.praeteritum_futurum.block.MachineGridLayout;
 import com.thextrunner.praeteritum_futurum.block.RelativeSide;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.event.YoolInteractHandler;
@@ -41,11 +42,20 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.List;
 
+/** GameTests for Yool rotation safety and pickup persistence for both machine tiers. */
 @PrefixGameTestTemplate(false)
 public class YoolMachinePickupGameTests {
     private static final String TEST_TEMPLATE = "ruined_outpost";
     private static final String TEST_NAMESPACE = "praeteritum_futurum";
 
+    /** Creates the Yool machine pickup GameTest suite. */
+    public YoolMachinePickupGameTests() {
+    }
+
+    /** Checks Yool leaves a wall torch unchanged when rotating it would remove its support.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void yoolDoesNotRotateWallTorchAwayFromSupport(GameTestHelper helper) {
         var level = helper.getLevel();
@@ -77,6 +87,10 @@ public class YoolMachinePickupGameTests {
         helper.succeed();
     }
 
+    /** Checks Yool skips invalid wall-torch orientations and selects the next supported rotation.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void yoolSkipsUnsupportedWallTorchOrientations(GameTestHelper helper) {
         var level = helper.getLevel();
@@ -114,6 +128,10 @@ public class YoolMachinePickupGameTests {
         helper.succeed();
     }
 
+    /** Checks Yool still rotates a directional block when the resulting state is supported.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void yoolStillRotatesSupportedDirectionalBlocks(GameTestHelper helper) {
         var level = helper.getLevel();
@@ -139,6 +157,10 @@ public class YoolMachinePickupGameTests {
         helper.succeed();
     }
 
+    /** Checks Yool does not rotate only one half of a double chest.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void yoolDoesNotRotateOneHalfOfDoubleChest(GameTestHelper helper) {
         var level = helper.getLevel();
@@ -165,6 +187,10 @@ public class YoolMachinePickupGameTests {
         helper.succeed();
     }
 
+    /** Checks Yool does not rotate only one half of a bed.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void yoolDoesNotRotateOneHalfOfBed(GameTestHelper helper) {
         var level = helper.getLevel();
@@ -188,6 +214,10 @@ public class YoolMachinePickupGameTests {
         helper.succeed();
     }
 
+    /** Checks Yool does not rotate only one half of a door.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void yoolDoesNotRotateOneHalfOfDoor(GameTestHelper helper) {
         var level = helper.getLevel();
@@ -209,6 +239,10 @@ public class YoolMachinePickupGameTests {
         helper.succeed();
     }
 
+    /** Checks Yool leaves an extended piston base unchanged rather than corrupting its head state.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void yoolDoesNotRotateAnExtendedPistonBase(GameTestHelper helper) {
         var level = helper.getLevel();
@@ -231,6 +265,10 @@ public class YoolMachinePickupGameTests {
         helper.succeed();
     }
 
+    /** Checks Yool does not rotate a moving piston block entity.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void yoolDoesNotRotateMovingPistonBlocks(GameTestHelper helper) {
         var level = helper.getLevel();
@@ -247,6 +285,10 @@ public class YoolMachinePickupGameTests {
         helper.succeed();
     }
 
+    /** Checks Yool continues to rotate a chest that is not paired with another chest.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void yoolStillRotatesSingleChest(GameTestHelper helper) {
         var level = helper.getLevel();
@@ -265,6 +307,10 @@ public class YoolMachinePickupGameTests {
         helper.succeed();
     }
 
+    /** Checks Yool pickup preserves standard Machine Framework modules, inventory, and saved settings.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void yoolPickupPreservesMachineContents(GameTestHelper helper) {
         var level = helper.getLevel();
@@ -346,6 +392,86 @@ public class YoolMachinePickupGameTests {
         helper.succeed();
     }
 
+    /** Checks Yool pickup preserves the Advanced Framework item tier and its expanded machine contents.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void yoolPickupPreservesAdvancedFrameworkTierAndContents(GameTestHelper helper) {
+        var level = helper.getLevel();
+        BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
+        level.setBlock(machinePos, ModBlocks.ADVANCED_FRAMEWORK.get().defaultBlockState(), 3);
+        if (!(level.getBlockEntity(machinePos) instanceof MachineFrameworkBlockEntity machine)) {
+            helper.fail("Advanced Framework should create its block entity", machinePos);
+            return;
+        }
+
+        machine.getModuleHandler().setStackInSlot(53, new ItemStack(ModItems.IO_MODULE.get()));
+        machine.getInventoryHandler().setStackInSlot(53, new ItemStack(Items.COBBLESTONE, 12));
+
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        machine.setOwnerUUID(player.getUUID().toString());
+        machine.togglePublic();
+        player.setShiftKeyDown(true);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.YOOL.get()));
+        BlockHitResult pickupHit = new BlockHitResult(Vec3.atCenterOf(machinePos), Direction.UP, machinePos, false);
+        InteractionResult pickupResult = ModItems.YOOL.get().useOn(
+                new UseOnContext(player, InteractionHand.MAIN_HAND, pickupHit));
+
+        if (!pickupResult.consumesAction() || !level.getBlockState(machinePos).isAir()) {
+            helper.fail("Sneaking with the Yool should pick up the Advanced Framework", machinePos);
+            return;
+        }
+
+        List<ItemEntity> droppedItems = level.getEntitiesOfClass(ItemEntity.class,
+                new AABB(machinePos).inflate(3));
+        List<ItemEntity> advancedDrops = droppedItems.stream()
+                .filter(itemEntity -> itemEntity.getItem().is(ModBlocks.ADVANCED_FRAMEWORK.get().asItem()))
+                .toList();
+        if (advancedDrops.size() != 1) {
+            helper.fail("Yool pickup should drop exactly one Advanced Framework item, found " + advancedDrops.size(),
+                    machinePos);
+            return;
+        }
+        if (droppedItems.stream().anyMatch(itemEntity ->
+                itemEntity.getItem().is(ModBlocks.MACHINE_FRAMEWORK.get().asItem()))) {
+            helper.fail("Yool pickup must not downgrade the Advanced Framework to a Machine Framework", machinePos);
+            return;
+        }
+
+        ItemStack advancedItem = advancedDrops.getFirst().getItem().copy();
+        if (advancedItem.get(DataComponents.BLOCK_ENTITY_DATA) == null
+                || !MachineFrameworkItemTooltip.hasSavedContents(advancedItem)) {
+            helper.fail("Yool-picked Advanced Framework should retain its saved-contents data", machinePos);
+            return;
+        }
+
+        BlockPos supportPos = helper.absolutePos(new BlockPos(4, 1, 1));
+        BlockPos placementPos = supportPos.above();
+        level.setBlock(supportPos, Blocks.STONE.defaultBlockState(), 3);
+        player.setShiftKeyDown(false);
+        player.setItemInHand(InteractionHand.MAIN_HAND, advancedItem);
+        BlockHitResult placementHit = new BlockHitResult(Vec3.atCenterOf(supportPos), Direction.UP, supportPos, false);
+        InteractionResult placementResult = ((BlockItem) ModBlocks.ADVANCED_FRAMEWORK.get().asItem()).useOn(
+                new UseOnContext(player, InteractionHand.MAIN_HAND, placementHit));
+
+        if (!placementResult.consumesAction()
+                || !(level.getBlockEntity(placementPos) instanceof MachineFrameworkBlockEntity restoredMachine)
+                || restoredMachine.getModuleHandler().getSlots() != MachineGridLayout.ADVANCED_FRAMEWORK.slotCount()
+                || !restoredMachine.getModuleHandler().getStackInSlot(53).is(ModItems.IO_MODULE.get())
+                || !restoredMachine.getInventoryHandler().getStackInSlot(53).is(Items.COBBLESTONE)
+                || restoredMachine.getInventoryHandler().getStackInSlot(53).getCount() != 12) {
+            helper.fail("Re-placed Advanced Framework should restore its slot-53 module and inventory", placementPos);
+            return;
+        }
+
+        helper.succeed();
+    }
+
+    /** Checks Yool cannot pick up another player's private Machine Framework.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void yoolCannotPickUpAnotherPlayersPrivateMachine(GameTestHelper helper) {
         var level = helper.getLevel();
@@ -386,6 +512,12 @@ public class YoolMachinePickupGameTests {
         helper.succeed();
     }
 
+    /** Creates and dispatches a Yool right-click event for the target block.
+     *
+     * @param helper active GameTest fixture
+     * @param pos target block position
+     * @return dispatched right-click event and its resulting cancellation state
+     */
     private static PlayerInteractEvent.RightClickBlock useYoolOn(GameTestHelper helper, BlockPos pos) {
         Player player = helper.makeMockPlayer(GameType.SURVIVAL);
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.YOOL.get()));

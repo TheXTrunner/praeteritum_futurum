@@ -4,6 +4,7 @@ import com.thextrunner.praeteritum_futurum.redstone.RedstoneCircuit;
 import com.thextrunner.praeteritum_futurum.redstone.RedstoneCircuitState;
 import com.thextrunner.praeteritum_futurum.redstone.RedstoneComponent;
 import com.thextrunner.praeteritum_futurum.redstone.RedstoneSlotData;
+import com.thextrunner.praeteritum_futurum.block.MachineGridLayout;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.item.custom.RedstoneModuleItem;
@@ -18,11 +19,20 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+/** GameTests for circuit components, signal propagation, timed transitions, and state persistence. */
 @PrefixGameTestTemplate(false)
 public class RedstoneCircuitGameTests {
     private static final String TEST_TEMPLATE = "ruined_outpost";
     private static final String TEST_NAMESPACE = "praeteritum_futurum";
 
+    /** Creates the redstone circuit GameTest suite. */
+    public RedstoneCircuitGameTests() {
+    }
+
+    /** Checks packet validation accepts supported actions and rejects invalid module, component, and value indices.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void redstoneConfigPacketValidationChecksIndicesAndActions(GameTestHelper helper) {
         for (int action = ServerboundRedstoneConfigPacket.ACTION_TOGGLE_LEVER;
@@ -55,16 +65,22 @@ public class RedstoneCircuitGameTests {
             return;
         }
 
-        if (!new ServerboundRedstoneConfigPacket(MachineFrameworkBlockEntity.GRID_SIZE - 1,
+        if (!new ServerboundRedstoneConfigPacket(MachineGridLayout.ADVANCED_FRAMEWORK.slotCount() - 1,
                 RedstoneCircuit.GRID_SIZE - 1, ServerboundRedstoneConfigPacket.ACTION_CYCLE_REPEATER_DELAY,
                 BlockPos.ZERO).isValid()) {
-            helper.fail("The last valid module and circuit slots must be accepted");
+            helper.fail("The last valid Advanced Framework module and circuit slots must be accepted");
+            return;
+        }
+
+        if (!new ServerboundRedstoneConfigPacket(MachineGridLayout.MACHINE_FRAMEWORK.slotCount(),
+                0, ServerboundRedstoneConfigPacket.ACTION_TOGGLE_LEVER, BlockPos.ZERO).isValid()) {
+            helper.fail("A tier-two module slot must be accepted by packet bounds validation");
             return;
         }
 
         if (new ServerboundRedstoneConfigPacket(-1, 0, ServerboundRedstoneConfigPacket.ACTION_TOGGLE_LEVER,
                     BlockPos.ZERO).isValid() ||
-            new ServerboundRedstoneConfigPacket(MachineFrameworkBlockEntity.GRID_SIZE, 0,
+            new ServerboundRedstoneConfigPacket(MachineGridLayout.ADVANCED_FRAMEWORK.slotCount(), 0,
                     ServerboundRedstoneConfigPacket.ACTION_TOGGLE_LEVER, BlockPos.ZERO).isValid() ||
             new ServerboundRedstoneConfigPacket(0, -1, ServerboundRedstoneConfigPacket.ACTION_TOGGLE_LEVER,
                     BlockPos.ZERO).isValid() ||
@@ -87,6 +103,36 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks truncated circuit-state arrays deserialize into complete fixed-size snapshots.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void redstoneCircuitStateIgnoresTruncatedSlotArrays(GameTestHelper helper) {
+        CompoundTag truncatedState = new CompoundTag();
+        String[] arrayKeys = {
+                "ComponentIds", "Rotations", "TorchRotations", "LeverRotations", "SignalStrengths",
+                "WireConnectionMasks", "OutputSignals", "InputStrengths", "RepeaterDelays",
+                "ButtonDurations", "ButtonRotations"
+        };
+        for (String key : arrayKeys) {
+            truncatedState.putIntArray(key, new int[]{1});
+        }
+
+        RedstoneCircuitState restored = RedstoneCircuitState.deserializeNBT(truncatedState);
+        for (String key : arrayKeys) {
+            if (restored.serializeNBT().getIntArray(key).length != RedstoneCircuit.GRID_SIZE) {
+                helper.fail("Truncated redstone slot data should restore to a complete circuit array: " + key);
+                return;
+            }
+        }
+        helper.succeed();
+    }
+
+    /** Checks the vanilla Observer item maps to the circuit Observer component.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void observerItemMapsToCircuitComponent(GameTestHelper helper) {
         if (RedstoneModuleItem.getComponentFromItem(new ItemStack(Items.OBSERVER)) != RedstoneComponent.OBSERVER) {
@@ -97,6 +143,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks configurable source strength drives dust and comparator output and survives circuit serialization.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void configurableSignalSourceDrivesDustAndComparatorAndPersists(GameTestHelper helper) {
         ItemStack sourceItem = new ItemStack(ModItems.SIGNAL_SOURCE.get());
@@ -156,6 +206,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks circuit snapshot serialization and arrays do not expose mutable internal state.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void circuitStateSerializationDoesNotExposeSnapshotArrays(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -176,6 +230,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks an Observer detects a watched slot change and pulses opposite its facing direction.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void observerDetectsWatchedSlotAndPulsesOppositeItsFacing(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -241,6 +299,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks an Observer's pending pulse timing survives circuit serialization and restoration.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void observerScheduledPulsePersistsAcrossSerialization(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -279,6 +341,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks an Observer ignores repeater lock-only changes that do not trigger a block-state update.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void observerIgnoresRepeaterLockOnlyChanges(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -299,6 +365,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks an isolated circuit wire remains unpowered without an adjacent source.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void isolatedWireIsUnpowered(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -311,6 +381,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks the first dust segment receives full strength directly from a source.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void dustKeepsSourceStrengthAtFirstWire(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -328,6 +402,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks dust signal decays to zero after fifteen wire-to-wire steps.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void dustSignalDiesAfterFifteenDustBlocks(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -347,6 +425,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a lever supplies full signal strength to adjacent dust.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void leverPowersAdjacentDustAtFullStrength(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -362,6 +444,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a pressed stone button remains powered for twenty game ticks.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void stoneButtonPulsesForTwentyGameTicks(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -401,6 +487,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a wooden button uses a thirty-game-tick pulse duration.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void woodenButtonsUseThirtyGameTickPulses(GameTestHelper helper) {
         ItemStack stoneButton = new ItemStack(Items.STONE_BUTTON);
@@ -430,6 +520,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a pressed wall-mounted button strongly powers its supporting wall cell.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void pressedButtonStronglyPowersItsAttachmentWall(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -453,6 +547,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a pressed button at the circuit border strongly powers its external attachment wall.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void pressedButtonStronglyPowersItsBorderWall(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -473,6 +571,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks button attachment cycling skips unsupported walls and includes its perched state.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void buttonAttachmentCyclesOnlyThroughValidWallsAndPerchedState(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -501,6 +603,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks button pulse state and pending release time persist through circuit NBT.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void buttonPulseStatePersistsThroughCircuitNbt(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -535,6 +641,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks an isolated wire defaults to a cross shape and synchronizes its connection mask.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void isolatedWireDefaultsToCrossAndSyncsItsMask(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -552,6 +662,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a wire with one eligible neighbor extends into a straight line.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void wireWithOneNeighborExtendsIntoAStraightLine(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -570,6 +684,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks wire shape connects to repeater axes and comparator side inputs as configured.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void wireConnectsToRepeaterAxisAndComparatorSides(GameTestHelper helper) {
         RedstoneCircuit repeaterCircuit = new RedstoneCircuit();
@@ -608,6 +726,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks dust powers a side wall only when its rendered connection shape points toward that wall.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void wireOnlyPowersSideWallWhenItsShapePointsThere(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -626,6 +748,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a wall receives dust power when it lies on the wire's single connection line.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void wirePowersWallInItsSingleConnectionLine(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -642,6 +768,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a repeater boosts its input and emits only from its facing side.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void repeaterBoostsAndOnlyPowersItsFacingSide(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -666,6 +796,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks directional components publish their output only on the matching circuit boundary edge.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void directionalComponentsPublishOutputsOnTheirFacingCircuitEdge(GameTestHelper helper) {
         for (Direction direction : horizontalDirections()) {
@@ -714,6 +848,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a repeater remains off until its minimum two-game-tick delay has elapsed.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void repeaterDoesNotOutputBeforeMinimumDelay(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -734,6 +872,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks repeater delay settings cycle through supported values and appear in the client snapshot.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void repeaterDelayCyclesAndSynchronizes(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -751,6 +893,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a repeater applies its configured delay to both turn-on and turn-off transitions.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void repeaterUsesConfiguredDelayForTurningOnAndOff(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -779,6 +925,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a two-repeater loop continues alternating after its startup pulse is removed.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void twoRepeaterLoopContinuesClockingAfterStartupPulse(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -829,6 +979,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a repeater produces its delayed output pulse even when input ends before the delay completes.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void repeaterExtendsOnPulseShorterThanItsDelay(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -854,6 +1008,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a repeater suppresses a short off pulse when power returns before its pending tick.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void repeaterSuppressesShortOffPulseWhileTickIsPending(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -877,6 +1035,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a repeater's pending transition and original due time survive serialization.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void repeaterPendingTickSurvivesCircuitSerialization(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -896,6 +1058,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a comparator waits two game ticks before changing to either on or off output.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void comparatorWaitsTwoGameTicksToTurnOnAndOff(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -929,6 +1095,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a scheduled comparator samples its current input when the delayed tick fires.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void comparatorSamplesCurrentInputWhenScheduledTickFires(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -954,6 +1124,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a comparator misses an input pulse that ends before its scheduled sample time.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void comparatorMissesPulseThatEndsBeforeItsScheduledTick(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -977,6 +1151,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a comparator's pending update survives circuit serialization and restoration.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void comparatorPendingTickSurvivesCircuitSerialization(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -996,6 +1174,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a side repeater locks its neighbor only after its own delayed output turns on.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void repeaterSideLockWaitsForSideRepeaterOutput(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -1025,6 +1207,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a repeater remains locked until the side repeater's delayed output has turned off.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void repeaterSideLockPersistsUntilSideRepeaterOutputTurnsOff(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -1061,6 +1247,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a comparator locks an adjacent repeater only while its output is powered.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void comparatorLocksRepeaterOnlyWhenItsOutputIsOn(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -1087,6 +1277,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a powered comparator output locks the adjacent repeater.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void repeaterLocksFromPoweredComparatorOutput(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -1114,6 +1308,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a locked repeater preserves its frozen output and continues powering its front.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void lockedRepeaterKeepsItsFrozenOutput(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -1132,6 +1330,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a repeater ignores a due transition while locked and schedules again after unlocking.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void repeaterLockedBeforeDueTickIgnoresThatTick(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -1164,6 +1366,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a chain of repeaters settles correctly despite reverse grid-slot iteration order.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void repeaterChainWorksAgainstSlotIterationOrder(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -1188,6 +1394,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks comparator compare and subtract modes combine rear and side strengths correctly.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void comparatorComparesAndSubtractsSideStrength(GameTestHelper helper) {
         RedstoneCircuit compareCircuit = comparatorSideCircuit(false);
@@ -1210,6 +1420,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks an adjacent Redstone Block supplies a comparator side input.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void comparatorAcceptsAdjacentRedstoneBlockSideInput(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -1227,6 +1441,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks comparator side input reads dust power when the wire connects toward that side.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void comparatorReadsDustSideInput(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -1245,6 +1463,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks lever power is not accepted as a comparator side input.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void comparatorIgnoresLeverSideInput(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -1264,6 +1486,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a powered repeater pointing into a comparator supplies its side strength.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void comparatorReadsRepeaterPointingIntoSide(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -1287,6 +1513,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a strongly powered wall supplies comparator side input strength.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void comparatorReadsStronglyPoweredWallSideInput(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -1313,6 +1543,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a strongly powered wall supplies full power to adjacent dust.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void stronglyPoweredWallCanPowerAdjacentDust(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -1335,6 +1569,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a weakly powered wall does not power adjacent dust.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void weaklyPoweredWallDoesNotPowerAdjacentDust(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -1352,6 +1590,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a wall-mounted lever strongly powers its attachment block.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void wallMountedLeverStronglyPowersAttachmentBlock(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -1371,6 +1613,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks an attached torch turns off when its support is powered and on when it is not.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void attachedTorchInvertsItsSupportPower(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -1394,6 +1640,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a lit torch powers adjacent dust without powering its attachment support.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void attachedTorchPowersAdjacentDustButNotItsSupport(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -1416,6 +1666,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks the ninth rapid turn-off burns out a torch and delays relighting until its retry tick.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void attachedTorchBurnoutPreventsImmediateReactivation(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -1465,6 +1719,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a support update retries a burned-out torch after enough turn-offs leave the burnout window.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void attachedTorchRetriesAfterBurnoutWindowClearsOnUpdate(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -1520,6 +1778,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks eight turn-offs within the burnout window do not burn out the torch.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void attachedTorchDoesNotBurnOutAfterEightTurnOffs(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -1551,6 +1813,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks an attached torch waits two game ticks before changing state.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void attachedTorchUsesTwoGameTickTransitionDelay(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -1573,6 +1839,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks a redstone block's strong power does not leak through an adjacent wall component.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void redstoneBlockDoesNotPowerAdjacentWall(GameTestHelper helper) {
         RedstoneCircuit circuit = new RedstoneCircuit();
@@ -1586,6 +1856,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks legacy NBT preserves default torch, lever, and repeater settings when values are absent or mistyped.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void legacyCircuitNbtKeepsComponentDefaultsWhenSettingsAreMissingOrMistyped(GameTestHelper helper) {
         CompoundTag circuitTag = new CompoundTag();
@@ -1623,6 +1897,10 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Checks circuit NBT clamps invalid torch, lever, and repeater settings to supported defaults.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void circuitNbtClampsInvalidTorchLeverAndRepeaterSettings(GameTestHelper helper) {
         CompoundTag circuitTag = new CompoundTag();
@@ -1676,6 +1954,11 @@ public class RedstoneCircuitGameTests {
         helper.succeed();
     }
 
+    /** Creates a comparator circuit with independent rear and side inputs for normal/subtract mode tests.
+     *
+     * @param subtract whether the primary comparator is configured to subtract its side input
+     * @return circuit containing the primary comparator, side comparator, wires, and reference sources
+     */
     private static RedstoneCircuit comparatorSideCircuit(boolean subtract) {
         RedstoneCircuit circuit = new RedstoneCircuit();
         int comparator = slot(4, 3);
@@ -1694,10 +1977,22 @@ public class RedstoneCircuitGameTests {
         return circuit;
     }
 
+    /** Converts circuit column and row coordinates to the row-major component slot index.
+     *
+     * @param x circuit column
+     * @param y circuit row
+     * @return flattened slot index
+     */
     private static int slot(int x, int y) {
         return y * RedstoneCircuit.GRID_WIDTH + x;
     }
 
+    /** Returns the middle slot on the requested horizontal circuit edge.
+     *
+     * @param direction circuit edge to address
+     * @return edge slot at the midpoint of that side
+     * @throws IllegalArgumentException when {@code direction} is vertical
+     */
     private static int edgeSlot(Direction direction) {
         return switch (direction) {
             case NORTH -> slot(RedstoneCircuit.GRID_WIDTH / 2, 0);
@@ -1708,6 +2003,13 @@ public class RedstoneCircuitGameTests {
         };
     }
 
+    /** Computes the neighboring slot in one horizontal direction without clipping at circuit edges.
+     *
+     * @param index source circuit slot
+     * @param direction horizontal direction of the neighbor
+     * @return flattened neighboring index, which may be outside the grid at an edge
+     * @throws IllegalArgumentException when {@code direction} is vertical
+     */
     private static int adjacentSlot(int index, Direction direction) {
         int x = index % RedstoneCircuit.GRID_WIDTH;
         int y = index / RedstoneCircuit.GRID_WIDTH;
@@ -1720,6 +2022,12 @@ public class RedstoneCircuitGameTests {
         };
     }
 
+    /** Converts a horizontal facing direction to the circuit's serialized rotation value.
+     *
+     * @param direction horizontal facing direction
+     * @return rotation value from north-zero clockwise through west
+     * @throws IllegalArgumentException when {@code direction} is vertical
+     */
     private static int rotationFor(Direction direction) {
         return switch (direction) {
             case NORTH -> 0;
@@ -1730,6 +2038,12 @@ public class RedstoneCircuitGameTests {
         };
     }
 
+    /** Creates the serialized component-slot record used by circuit NBT tests.
+     *
+     * @param index flattened circuit slot index
+     * @param component component type to encode
+     * @return tag containing the component's index and type ID
+     */
     private static CompoundTag savedSlot(int index, RedstoneComponent component) {
         CompoundTag slotTag = new CompoundTag();
         slotTag.putInt("Index", index);
@@ -1737,14 +2051,29 @@ public class RedstoneCircuitGameTests {
         return slotTag;
     }
 
+    /** Returns the four horizontal directions in stable north, east, south, west order.
+     *
+     * @return new array of horizontal directions
+     */
     private static Direction[] horizontalDirections() {
         return new Direction[]{Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST};
     }
 
+    /** Evaluates a circuit at a game time with no external input signals.
+     *
+     * @param circuit circuit to settle
+     * @param gameTime time through which scheduled component transitions are processed
+     */
     private static void evaluateCircuitAt(RedstoneCircuit circuit, long gameTime) {
         evaluateCircuitAt(circuit, gameTime, null);
     }
 
+    /** Propagates inputs, processes due repeater/comparator/torch events, then schedules future transitions.
+     *
+     * @param circuit circuit to settle
+     * @param gameTime time through which scheduled component transitions are processed
+     * @param inputSignals external input values, or {@code null} when the circuit has none
+     */
     private static void evaluateCircuitAt(RedstoneCircuit circuit, long gameTime, int[] inputSignals) {
         circuit.propagateSignals(inputSignals);
         while (true) {
@@ -1765,6 +2094,11 @@ public class RedstoneCircuitGameTests {
         circuit.scheduleTorchTransitions(gameTime);
     }
 
+    /** Finds the earliest non-negative scheduled time, ignoring entries used to represent no event.
+     *
+     * @param scheduledTimes candidate transition times
+     * @return earliest non-negative time, or {@code -1} when none is scheduled
+     */
     private static long minScheduledTime(long... scheduledTimes) {
         long earliest = Long.MAX_VALUE;
         for (long scheduledTime : scheduledTimes) {
@@ -1773,6 +2107,14 @@ public class RedstoneCircuitGameTests {
         return earliest == Long.MAX_VALUE ? -1L : earliest;
     }
 
+    /** Fails the GameTest when a slot's propagated signal strength differs from the expected value.
+     *
+     * @param helper GameTest assertion context
+     * @param circuit circuit under test
+     * @param slot circuit slot to inspect
+     * @param expected expected signal strength
+     * @param message failure context
+     */
     private static void assertSignal(GameTestHelper helper, RedstoneCircuit circuit,
                                      int slot, int expected, String message) {
         int actual = circuit.getSignalStrength(slot);
@@ -1781,6 +2123,15 @@ public class RedstoneCircuitGameTests {
         }
     }
 
+    /** Fails the GameTest when a wire's directional connection state differs from expectation.
+     *
+     * @param helper GameTest assertion context
+     * @param circuit circuit under test
+     * @param slot wire slot to inspect
+     * @param direction connection direction to inspect
+     * @param expected expected connection state
+     * @param message failure context
+     */
     private static void assertWireConnected(GameTestHelper helper, RedstoneCircuit circuit,
                                             int slot, Direction direction, boolean expected, String message) {
         boolean actual = circuit.isWireConnected(slot, direction);
@@ -1789,6 +2140,14 @@ public class RedstoneCircuitGameTests {
         }
     }
 
+    /** Fails the GameTest when a component's committed output signal differs from expectation.
+     *
+     * @param helper GameTest assertion context
+     * @param circuit circuit under test
+     * @param slot component slot to inspect
+     * @param expected expected output strength; an empty slot is treated as zero
+     * @param message failure context
+     */
     private static void assertOutput(GameTestHelper helper, RedstoneCircuit circuit,
                                      int slot, int expected, String message) {
         RedstoneSlotData data = circuit.getSlotData(slot);
@@ -1798,6 +2157,14 @@ public class RedstoneCircuitGameTests {
         }
     }
 
+    /** Fails the GameTest when a repeater's side-lock state differs from expectation.
+     *
+     * @param helper GameTest assertion context
+     * @param circuit circuit under test
+     * @param slot repeater slot to inspect
+     * @param expected expected locked state; an empty slot is treated as unlocked
+     * @param message failure context
+     */
     private static void assertRepeaterLocked(GameTestHelper helper, RedstoneCircuit circuit,
                                              int slot, boolean expected, String message) {
         RedstoneSlotData data = circuit.getSlotData(slot);

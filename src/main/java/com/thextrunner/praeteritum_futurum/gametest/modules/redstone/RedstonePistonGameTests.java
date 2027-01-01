@@ -28,15 +28,21 @@ import net.minecraft.world.level.block.piston.PistonMovingBlockEntity;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.items.ItemStackHandler;
 
+/** GameTests for Redstone Module output driving pistons and preserving moving machine contents. */
 @PrefixGameTestTemplate(false)
 public final class RedstonePistonGameTests {
     private static final BlockPos SELF_POWERED_PISTON_POS = new BlockPos(1, 2, 2);
     private static final BlockPos SELF_POWERED_MACHINE_POS = SELF_POWERED_PISTON_POS.east();
     private static final BlockPos SELF_POWERED_DESTINATION_POS = SELF_POWERED_MACHINE_POS.east();
 
+    /** Prevents instantiation of this static GameTest suite. */
     private RedstonePistonGameTests() {
     }
 
+    /** Checks a circuit Button pulse extends a piston and retracts it after the pulse expires.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = "pistonunloadeddestinationgametests.empty", templateNamespace = PraeteritumFuturumMod.MODID,
             batch = "redstonePiston", timeoutTicks = 60)
     public static void circuitButtonPulseExtendsAndRetractsAdjacentPiston(GameTestHelper helper) {
@@ -81,6 +87,10 @@ public final class RedstonePistonGameTests {
         });
     }
 
+    /** Checks a held circuit Lever keeps an adjacent piston extended with its head in place.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = "pistonunloadeddestinationgametests.empty", templateNamespace = PraeteritumFuturumMod.MODID,
             batch = "redstonePiston", timeoutTicks = 40)
     public static void heldCircuitSignalKeepsAdjacentPistonExtended(GameTestHelper helper) {
@@ -116,6 +126,10 @@ public final class RedstonePistonGameTests {
     }
 
 
+    /** Checks a moved machine's held output does not trigger repeated piston movement.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = "pistonunloadeddestinationgametests.empty", templateNamespace = PraeteritumFuturumMod.MODID,
             batch = "redstonePiston", timeoutTicks = 80)
     public static void heldMachineOutputKeepsThePistonMovingItExtended(GameTestHelper helper) {
@@ -159,6 +173,10 @@ public final class RedstonePistonGameTests {
         });
     }
 
+    /** Checks a short machine output pulse moves the machine once and returns it after pulse expiry.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = "pistonunloadeddestinationgametests.empty", templateNamespace = PraeteritumFuturumMod.MODID,
             batch = "redstonePiston", timeoutTicks = 90)
     public static void machineOutputPulseMovesAndReturnsTheMachineOnce(GameTestHelper helper) {
@@ -196,6 +214,10 @@ public final class RedstonePistonGameTests {
     }
 
 
+    /** Checks one circuit output activates pistons connected to multiple configured I/O faces.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = "pistonunloadeddestinationgametests.empty", templateNamespace = PraeteritumFuturumMod.MODID,
             batch = "redstonePiston", timeoutTicks = 30)
     public static void circuitOutputFansOutToMultipleConfiguredPistonFaces(GameTestHelper helper) {
@@ -236,6 +258,10 @@ public final class RedstonePistonGameTests {
         });
     }
 
+    /** Checks a moving machine retains its circuit, configuration, and inventory and resumes output after restoration.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = "pistonunloadeddestinationgametests.empty", templateNamespace = PraeteritumFuturumMod.MODID,
             batch = "redstonePiston", timeoutTicks = 50)
     public static void movingMachinePreservesRedstoneModuleAndRestoresOutput(GameTestHelper helper) {
@@ -271,6 +297,14 @@ public final class RedstonePistonGameTests {
                 expectedHeldData, 0));
     }
 
+    /** Waits for piston transit, then checks the moving block entity retains serialized machine data.
+     *
+     * @param helper GameTest fixture and assertion context
+     * @param sourcePos machine's original position
+     * @param destinationPos moving machine destination
+     * @param expectedHeldData serialized machine contents expected during transit
+     * @param waitedTicks elapsed checks while waiting for the moving block entity
+     */
     private static void findMovingMachinePayload(GameTestHelper helper, BlockPos sourcePos, BlockPos destinationPos,
                                                  CompoundTag expectedHeldData, int waitedTicks) {
         BlockPos absoluteDestinationPos = helper.absolutePos(destinationPos);
@@ -311,6 +345,12 @@ public final class RedstonePistonGameTests {
                 expectedHeldData, waitedTicks + 1));
     }
 
+    /** Checks the moved machine is restored with its configuration, inventory, and redstone output.
+     *
+     * @param helper GameTest fixture and assertion context
+     * @param sourcePos original machine position, which must no longer contain a machine
+     * @param destinationPos restored machine position
+     */
     private static void verifyRestoredMachineOutput(GameTestHelper helper, BlockPos sourcePos,
                                                     BlockPos destinationPos) {
         if (!helper.getBlockState(new BlockPos(1, 2, 2)).getValue(PistonBaseBlock.EXTENDED)
@@ -352,6 +392,12 @@ public final class RedstonePistonGameTests {
         helper.succeed();
     }
 
+    /** Builds a sticky-piston feedback loop around a machine using either a held Lever or a pulsed Button.
+     *
+     * @param helper GameTest fixture and assertion context
+     * @param pulse whether the circuit source should be a Button pulse instead of a held Lever
+     * @return configured machine, or {@code null} if its block entity could not be created
+     */
     private static MachineFrameworkBlockEntity configureSelfPoweredPistonMachine(GameTestHelper helper,
                                                                                   boolean pulse) {
         MachineFrameworkBlockEntity machine = placeMachine(helper, SELF_POWERED_MACHINE_POS, Direction.NORTH);
@@ -411,6 +457,11 @@ public final class RedstonePistonGameTests {
         return machine;
     }
 
+    /** Formats the world and redstone states used when a self-powered piston assertion fails.
+     *
+     * @param helper GameTest fixture and assertion context
+     * @return diagnostic summary of machine, wire, repeater, and piston states
+     */
     private static String feedbackCircuitState(GameTestHelper helper) {
         BlockPos machineWirePos = SELF_POWERED_MACHINE_POS.north();
         BlockPos destinationWirePos = SELF_POWERED_DESTINATION_POS.north();
@@ -430,6 +481,13 @@ public final class RedstonePistonGameTests {
     }
 
 
+    /** Places a Machine Framework at a relative test position and resolves its block entity.
+     *
+     * @param helper GameTest fixture and assertion context
+     * @param pos machine position relative to the test structure
+     * @param facing initial machine facing
+     * @return placed machine, or {@code null} after recording a fixture failure
+     */
     private static MachineFrameworkBlockEntity placeMachine(GameTestHelper helper, BlockPos pos, Direction facing) {
         helper.setBlock(pos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState()
                 .setValue(MachineFrameworkBlock.FACING, facing));
@@ -440,6 +498,10 @@ public final class RedstonePistonGameTests {
         return null;
     }
 
+    /** Creates an I/O Module stack with all faces initially disabled.
+     *
+     * @return initialized I/O Module stack
+     */
     private static ItemStack createIoModule() {
         ItemStack ioStack = new ItemStack(ModItems.IO_MODULE.get());
         for (RelativeSide side : RelativeSide.values()) {
@@ -448,6 +510,12 @@ public final class RedstonePistonGameTests {
         return ioStack;
     }
 
+    /** Creates a Redstone Module stack populated from the supplied circuit design.
+     *
+     * @param helper GameTest fixture and registry access
+     * @param circuit circuit whose components are installed into the module
+     * @return configured Redstone Module stack
+     */
     private static ItemStack createRedstoneModule(GameTestHelper helper, RedstoneCircuit circuit) {
         ItemStack moduleStack = new ItemStack(ModItems.REDSTONE_MODULE.get());
         ItemStackHandler inventory = RedstoneModuleItem.getRedstoneInventory(moduleStack,
@@ -463,6 +531,11 @@ public final class RedstonePistonGameTests {
         return moduleStack;
     }
 
+    /** Resolves the item representation used to place one circuit component.
+     *
+     * @param component component to represent
+     * @return vanilla or mod item corresponding to the component
+     */
     private static Item componentItem(RedstoneComponent component) {
         return switch (component) {
             case WIRE -> Items.REDSTONE;
@@ -481,6 +554,12 @@ public final class RedstonePistonGameTests {
         };
     }
 
+    /** Converts circuit coordinates to the row-major component slot index.
+     *
+     * @param x zero-based circuit column
+     * @param y zero-based circuit row
+     * @return row-major component slot index
+     */
     private static int slot(int x, int y) {
         return y * RedstoneCircuit.GRID_WIDTH + x;
     }

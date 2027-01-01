@@ -26,12 +26,21 @@ import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+/** GameTests for special, stateful Block Manipulator placement behavior. */
 @PrefixGameTestTemplate(false)
 public class BlockManipulatorSpecialPlacementGameTests {
     private static final String TEST_TEMPLATE = "ruined_outpost";
     private static final String TEST_NAMESPACE = "praeteritum_futurum";
     private static final int INVENTORY_SLOT = GridDirection.DOWN.getAdjacentSlotIndex(13);
 
+    /** Creates the stateless GameTest suite instance. */
+    public BlockManipulatorSpecialPlacementGameTests() {
+    }
+
+    /** Verifies a blocked double-block placement leaves neither half behind.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorRejectsBlockedDoubleBlockWithoutLeavingHalf(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -54,6 +63,10 @@ public class BlockManipulatorSpecialPlacementGameTests {
         helper.succeed();
     }
 
+    /** Verifies a bed is placed as an oriented foot-and-head pair without support beneath it.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorPlacesFloatingBedAsOrientedPair(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -82,6 +95,10 @@ public class BlockManipulatorSpecialPlacementGameTests {
         helper.succeed();
     }
 
+    /** Verifies bell placement prefers floor support when both floor and ceiling are available.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorPrioritizesFloorForBellPlacement(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -109,6 +126,14 @@ public class BlockManipulatorSpecialPlacementGameTests {
         helper.succeed();
     }
 
+    /** Verifies supported stackable blocks reach their limits without consuming extra items.
+     *
+     * @param helper active GameTest helper
+     */
+    /** Verifies supported blocks stack to their limits without consuming extra items.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorRespectsStackablePlacementLimits(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -213,6 +238,14 @@ public class BlockManipulatorSpecialPlacementGameTests {
         helper.succeed();
     }
 
+    /** Verifies external support is used for an amethyst cluster before the machine face.
+     *
+     * @param helper active GameTest helper
+     */
+    /** Verifies an amethyst cluster uses an external support before the machine face.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorUsesNonMachineSupportForAmethystFirst(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -236,6 +269,10 @@ public class BlockManipulatorSpecialPlacementGameTests {
         helper.succeed();
     }
 
+    /** Verifies attached blocks use the intended external faces as support.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorPlacesAttachedBlocksOnExternalFaces(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -260,6 +297,10 @@ public class BlockManipulatorSpecialPlacementGameTests {
         helper.succeed();
     }
 
+    /** Verifies pointed dripstone can be placed from floor or ceiling support.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorPlacesDripstoneFromEitherSupportDirection(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -294,6 +335,10 @@ public class BlockManipulatorSpecialPlacementGameTests {
         helper.succeed();
     }
 
+    /** Verifies kelp placement is rejected in horizontal flowing water.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorRejectsKelpInHorizontalFlow(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -318,6 +363,10 @@ public class BlockManipulatorSpecialPlacementGameTests {
         helper.succeed();
     }
 
+    /** Verifies kelp can extend through a vertical column of water.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorExtendsKelpColumnThroughWater(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -345,6 +394,10 @@ public class BlockManipulatorSpecialPlacementGameTests {
         helper.succeed();
     }
 
+    /** Verifies kelp can be placed in downward-flowing water.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorPlacesKelpInDownwardFlow(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -371,6 +424,10 @@ public class BlockManipulatorSpecialPlacementGameTests {
         helper.succeed();
     }
 
+    /** Verifies kelp placement does not replace waterlogged blocks.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorDoesNotReplaceWaterloggedBlocksWithKelp(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -412,6 +469,10 @@ public class BlockManipulatorSpecialPlacementGameTests {
         helper.succeed();
     }
 
+    /** Verifies new scaffolding extends an existing scaffolding chain.
+     *
+     * @param helper active GameTest helper
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blockManipulatorExtendsExistingScaffoldingChain(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -440,6 +501,11 @@ public class BlockManipulatorSpecialPlacementGameTests {
         helper.succeed();
     }
 
+    /** Places the machine used by these placement fixtures at a stable template-relative position.
+     *
+     * @param helper active GameTest helper
+     * @return created machine, or {@code null} after recording a failure when its block entity is absent
+     */
     private static MachineFrameworkBlockEntity createMachine(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
         helper.getLevel().setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
@@ -450,24 +516,56 @@ public class BlockManipulatorSpecialPlacementGameTests {
         return machine;
     }
 
+    /** Returns the north-facing target block adjacent to the fixture machine.
+     *
+     * @param machine machine whose front-side placement position is used
+     * @return block position immediately north of the machine
+     */
     private static BlockPos targetPos(MachineFrameworkBlockEntity machine) {
         return machine.getBlockPos().relative(Direction.NORTH);
     }
 
+    /** Loads the tested block item into the placement inventory slot.
+     *
+     * @param machine machine whose inventory is configured
+     * @param block block whose item form will be placed
+     * @param count number of items supplied
+     */
     private static void setInventory(MachineFrameworkBlockEntity machine, Block block, int count) {
         machine.getInventoryHandler().setStackInSlot(INVENTORY_SLOT, new ItemStack(block.asItem(), count));
     }
 
+    /** Recognizes either the kelp base or its upper plant segment.
+     *
+     * @param state block state to inspect
+     * @return whether the state is part of a kelp column
+     */
     private static boolean isKelpColumnBlock(BlockState state) {
         return state.getBlock() instanceof net.minecraft.world.level.block.KelpBlock
                 || state.getBlock() instanceof net.minecraft.world.level.block.KelpPlantBlock;
     }
 
+    /** Attempts one placement from the machine inventory in the requested direction.
+     *
+     * <p>The placement engine derives the world target from the machine and direction; {@code targetPos}
+     * identifies the expected fixture target for call-site clarity.
+     *
+     * @param machine machine supplying the placement item
+     * @param targetPos expected placement target in the fixture
+     * @param direction direction passed to the placement engine
+     */
     private static void place(MachineFrameworkBlockEntity machine, BlockPos targetPos, Direction direction) {
         BlockManipulatorPlacementEngine.placeBlockFromSlot(
                 machine.getLevel(), machine.getBlockPos(), machine, machine.getInventoryHandler(), INVENTORY_SLOT, direction);
     }
 
+    /** Repeats one placement attempt while preserving the same machine and direction.
+     *
+     * @param machine machine supplying each placement attempt
+     * @param targetPos expected target used to identify the fixture location
+     * @param direction direction passed to every placement attempt
+     * @param count number of attempts to make
+     */
     private static void placeRepeatedly(MachineFrameworkBlockEntity machine, BlockPos targetPos,
                                         Direction direction, int count) {
         for (int i = 0; i < count; i++) {
@@ -475,6 +573,13 @@ public class BlockManipulatorSpecialPlacementGameTests {
         }
     }
 
+    /** Clears all six neighboring positions except the two retained for a placement scenario.
+     *
+     * @param helper active GameTest helper
+     * @param targetPos center position whose neighbors are prepared
+     * @param retainedFirst first adjacent direction to leave unchanged
+     * @param retainedSecond second adjacent direction to leave unchanged
+     */
     private static void clearAdjacentPositions(GameTestHelper helper, BlockPos targetPos,
                                                Direction retainedFirst, Direction retainedSecond) {
         for (Direction direction : Direction.values()) {
@@ -484,6 +589,13 @@ public class BlockManipulatorSpecialPlacementGameTests {
         }
     }
 
+    /** Reads a named integer-valued property from a block state.
+     *
+     * @param state block state to inspect
+     * @param name property name
+     * @return current integer property value
+     * @throws IllegalStateException if the state has no integer property with that name
+     */
     private static int integerProperty(BlockState state, String name) {
         for (Property<?> property : state.getProperties()) {
             if (property instanceof IntegerProperty integerProperty && property.getName().equals(name)) {
@@ -493,6 +605,13 @@ public class BlockManipulatorSpecialPlacementGameTests {
         throw new IllegalStateException("Missing integer block state property " + name);
     }
 
+    /** Reads a named direction-valued property from a block state.
+     *
+     * @param state block state to inspect
+     * @param name property name
+     * @return current direction property value
+     * @throws IllegalStateException if the state has no direction property with that name
+     */
     private static Direction directionProperty(BlockState state, String name) {
         for (Property<?> property : state.getProperties()) {
             if (property instanceof DirectionProperty directionProperty && property.getName().equals(name)) {
@@ -502,6 +621,13 @@ public class BlockManipulatorSpecialPlacementGameTests {
         throw new IllegalStateException("Missing direction block state property " + name);
     }
 
+    /** Reads a named boolean-valued property from a block state.
+     *
+     * @param state block state to inspect
+     * @param name property name
+     * @return current boolean property value
+     * @throws IllegalStateException if the state has no boolean property with that name
+     */
     private static boolean booleanProperty(BlockState state, String name) {
         for (Property<?> property : state.getProperties()) {
             if (property instanceof BooleanProperty booleanProperty && property.getName().equals(name)) {
@@ -511,6 +637,13 @@ public class BlockManipulatorSpecialPlacementGameTests {
         throw new IllegalStateException("Missing boolean block state property " + name);
     }
 
+    /** Reads any named block-state property and returns its display value.
+     *
+     * @param state block state to inspect
+     * @param name property name
+     * @return property's value converted to text
+     * @throws IllegalStateException if the state has no property with that name
+     */
     private static String propertyValue(BlockState state, String name) {
         for (Property<?> property : state.getProperties()) {
             if (property.getName().equals(name)) {

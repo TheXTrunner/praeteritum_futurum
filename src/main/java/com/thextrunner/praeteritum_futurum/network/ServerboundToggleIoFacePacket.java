@@ -26,6 +26,11 @@ import java.util.Map;
  * <p>
  * The {@code shiftHeld} flag indicates whether the player held shift, allowing the server
  * to cycle modes in reverse order.
+ *
+ * @param slotIndex module-grid slot containing the I/O Module
+ * @param relativeSide machine-relative side whose mode changes
+ * @param blockPos position of the Machine Framework
+ * @param shiftHeld whether the client requested reverse cycling
  */
 public record ServerboundToggleIoFacePacket(int slotIndex, RelativeSide relativeSide, BlockPos blockPos, boolean shiftHeld) implements CustomPacketPayload {
     public static final Type<ServerboundToggleIoFacePacket> TYPE = new Type<>(
@@ -55,6 +60,7 @@ public record ServerboundToggleIoFacePacket(int slotIndex, RelativeSide relative
             ServerboundToggleIoFacePacket::new
     );
 
+    /** Returns the registered payload discriminator for this packet. */
     @Override
     public @NotNull Type<ServerboundToggleIoFacePacket> type() {
         return TYPE;
@@ -63,6 +69,9 @@ public record ServerboundToggleIoFacePacket(int slotIndex, RelativeSide relative
     /**
      * Handles the packet on the server side, updating the module face mode based on RelativeSide.
      * Validates that the player is within reach distance of the target block.
+     *
+     * @param packet requested face-mode change
+     * @param context server payload context
      */
     public static void handle(ServerboundToggleIoFacePacket packet, IPayloadContext context) {
         context.enqueueWork(() -> {

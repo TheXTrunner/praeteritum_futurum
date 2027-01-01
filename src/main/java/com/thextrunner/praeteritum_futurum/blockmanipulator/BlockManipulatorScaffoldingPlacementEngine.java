@@ -13,6 +13,7 @@ import net.neoforged.neoforge.items.ItemStackHandler;
 /** Handles scaffolding's stacking and chain extension, which can target occupied scaffolding. */
 final class BlockManipulatorScaffoldingPlacementEngine {
 
+    /** Prevents construction of this static scaffolding placement helper. */
     private BlockManipulatorScaffoldingPlacementEngine() {
     }
 

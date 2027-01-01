@@ -19,6 +19,14 @@ import java.util.Objects;
  */
 public record ModuleSettingContext(Player player, BlockPos machinePos, int moduleSlot,
                                    HolderLookup.Provider registries) {
+    /** Validates that player, machine position, and registry access are available.
+     *
+     * @param player player whose setting update or read is being processed
+     * @param machinePos target machine position
+     * @param moduleSlot target module grid slot
+     * @param registries registry access for registry-aware values
+     * @throws NullPointerException if a required reference is {@code null}
+     */
     public ModuleSettingContext {
         Objects.requireNonNull(player);
         Objects.requireNonNull(machinePos);

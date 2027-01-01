@@ -49,6 +49,11 @@ public class AnomalyCompassItem extends Item {
      * Called when the player uses (right-clicks) the compass.
      * Searches for nearby structures and stores their positions in the item's NBT data.
      * If shift is held, cycles to the next stored target.
+     *
+     * @param level world where the compass is used
+     * @param player player using the compass
+     * @param hand hand holding the compass
+     * @return the sided success result and compass stack
      */
     @NotNull
     @Override
@@ -172,6 +177,13 @@ public class AnomalyCompassItem extends Item {
         return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
     }
 
+    /** Calculates the compass needle rotation toward the saved target for an entity or display context.
+     *
+     * @param stack compass stack containing its target data
+     * @param level level used when no entity is available, or {@code null}
+     * @param entity holder whose position and facing determine the needle angle, or {@code null}
+     * @return normalized needle rotation from zero to one, or zero when no target is available
+     */
     public static float calculateAngle(ItemStack stack, @org.jetbrains.annotations.Nullable Level level, @org.jetbrains.annotations.Nullable net.minecraft.world.entity.LivingEntity entity) {
         if (level == null && entity != null) {
             level = entity.level();

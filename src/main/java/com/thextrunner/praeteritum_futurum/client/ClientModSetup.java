@@ -24,6 +24,10 @@ import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
  */
 public class ClientModSetup {
 
+    /** Creates the client setup event subscriber. */
+    public ClientModSetup() {
+    }
+
     /**
      * Called by NeoForge during client setup phase.
      * <p>
@@ -33,6 +37,8 @@ public class ClientModSetup {
      * <p>
      * The property key {@code praeteritum_futurum:angle} matches the predicate used
      * in the anomaly_compass.json item model overrides.
+     *
+     * @param event client setup event used to schedule client-only registrations
      */
     public static void onClientSetup(FMLClientSetupEvent event) {
         event.enqueueWork(() -> ItemProperties.register(
@@ -41,7 +47,7 @@ public class ClientModSetup {
                 (stack, level, entity, seed) -> com.thextrunner.praeteritum_futurum.item.AnomalyCompassItem.calculateAngle(stack, level, entity)
         ));
 
-        // Add "Contents saved" tooltip to Machine Framework block items containing saved data.
+        // Add "Contents saved" tooltip to Framework block items containing saved data.
         NeoForge.EVENT_BUS.addListener((ItemTooltipEvent evt) -> {
             if (MachineFrameworkItemTooltip.hasSavedContents(evt.getItemStack())) {
                 evt.getToolTip().add(Component.translatable("tooltip.praeteritum_futurum.contents_saved").withStyle(ChatFormatting.GREEN));

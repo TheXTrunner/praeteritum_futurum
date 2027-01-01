@@ -211,6 +211,8 @@ public class RedstoneSlotData {
 
     /**
      * Creates slot data for a specific component with default values.
+     *
+     * @param type component whose default settings should initialize the slot
      */
     public RedstoneSlotData(RedstoneComponent type) {
         this.type = type;

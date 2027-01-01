@@ -38,11 +38,20 @@ import net.neoforged.neoforge.items.ItemStackHandler;
 import java.util.List;
 import java.util.Map;
 
+/** GameTests for Blueprint material accounting, redstone preservation, and module pasting. */
 @PrefixGameTestTemplate(false)
 public class BlueprintItemGameTests {
     private static final String TEST_TEMPLATE = "ruined_outpost";
     private static final String TEST_NAMESPACE = "praeteritum_futurum";
 
+    /** Creates the Blueprint GameTest suite. */
+    public BlueprintItemGameTests() {
+    }
+
+    /** Checks embedded redstone components are counted and only material deficits are reported.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void blueprintCountsEmbeddedRedstoneComponentsAndOnlyReportsDeficits(GameTestHelper helper) {
         RedstoneModuleItem redstoneModule = ModItems.REDSTONE_MODULE.get();
@@ -104,6 +113,10 @@ public class BlueprintItemGameTests {
         helper.succeed();
     }
 
+    /** Checks Blueprint data preserves redstone design settings while clearing transient runtime state.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void redstoneBlueprintPreservesDesignButClearsRuntimeState(GameTestHelper helper) {
         RedstoneModuleItem module = ModItems.REDSTONE_MODULE.get();
@@ -209,6 +222,10 @@ public class BlueprintItemGameTests {
         helper.succeed();
     }
 
+    /** Checks cleaning a configured Redstone Module returns its embedded components to the player.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void cleaningConfiguredRedstoneModuleReturnsEmbeddedComponents(GameTestHelper helper) {
         Player player = helper.makeMockPlayer(GameType.SURVIVAL);
@@ -234,6 +251,10 @@ public class BlueprintItemGameTests {
         helper.succeed();
     }
 
+    /** Checks cleaning drops embedded components nearby when the player's inventory is full.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void cleaningConfiguredRedstoneModuleDropsComponentsWhenInventoryIsFull(GameTestHelper helper) {
         Player player = helper.makeMockPlayer(GameType.SURVIVAL);
@@ -272,6 +293,10 @@ public class BlueprintItemGameTests {
         helper.succeed();
     }
 
+    /** Checks survival Blueprint pasting consumes the required modules and embedded components.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void survivalBlueprintPasteConsumesModulesAndEmbeddedComponents(GameTestHelper helper) {
         Player player = helper.makeMockPlayer(GameType.SURVIVAL);
@@ -312,6 +337,10 @@ public class BlueprintItemGameTests {
         helper.succeed();
     }
 
+    /** Checks an incomplete material supply leaves the Blueprint and inventory unchanged.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void insufficientBlueprintMaterialsDoNotConsumeAnything(GameTestHelper helper) {
         Player player = helper.makeMockPlayer(GameType.SURVIVAL);
@@ -342,6 +371,13 @@ public class BlueprintItemGameTests {
         helper.succeed();
     }
 
+    /** Places an owned Machine Framework at a template-relative position for paste interaction tests.
+     *
+     * @param helper GameTest fixture and assertion context
+     * @param player player recorded as the machine owner
+     * @param relativePos machine position relative to the test template
+     * @return the placed machine, or {@code null} after recording a test failure if creation fails
+     */
     private static MachineFrameworkBlockEntity placeEmptyMachine(GameTestHelper helper, Player player, BlockPos relativePos) {
         BlockPos machinePos = helper.absolutePos(relativePos);
         helper.getLevel().setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
@@ -353,6 +389,12 @@ public class BlueprintItemGameTests {
         return machine;
     }
 
+    /** Builds a one-module Blueprint whose Redstone Module contains dust and a repeater.
+     *
+     * @param helper GameTest access for registry-aware component serialization
+     * @param dustCount number of redstone dust items stored in the module
+     * @return Blueprint stack containing the serialized module layout
+     */
     private static ItemStack createRedstoneBlueprint(GameTestHelper helper, int dustCount) {
         ItemStack redstoneModule = new ItemStack(ModItems.REDSTONE_MODULE.get());
         ItemStackHandler inventory = RedstoneModuleItem.getRedstoneInventory(
@@ -368,6 +410,12 @@ public class BlueprintItemGameTests {
         return blueprint;
     }
 
+    /** Counts an item across every slot in the player's inventory container.
+     *
+     * @param player player whose inventory is inspected
+     * @param item item type to count
+     * @return total number of matching items
+     */
     private static int countInventoryItem(Player player, Item item) {
         int count = 0;
         for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
@@ -377,6 +425,12 @@ public class BlueprintItemGameTests {
         return count;
     }
 
+    /** Encodes a module stack in the slot format consumed by Blueprint layout data.
+     *
+     * @param slot machine module-grid index
+     * @param moduleStack module stack whose item and custom data are copied
+     * @return serialized slot entry, including custom data when present
+     */
     private static CompoundTag createModuleSlot(int slot, ItemStack moduleStack) {
         CompoundTag slotTag = new CompoundTag();
         slotTag.putInt("Slot", slot);

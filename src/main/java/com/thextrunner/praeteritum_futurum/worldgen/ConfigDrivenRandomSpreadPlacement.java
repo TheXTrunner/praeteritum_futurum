@@ -119,6 +119,11 @@ public class ConfigDrivenRandomSpreadPlacement extends RandomSpreadStructurePlac
 
     /**
      * Simple constructor for programmatic creation (no codec fields).
+     *
+     * @param baseSpacing base distance between candidate structure regions, in chunks
+     * @param baseSeparation minimum distance between structures, in chunks
+     * @param spreadType rule used to distribute structures within each region
+     * @param salt random seed salt for structure placement
      */
     public ConfigDrivenRandomSpreadPlacement(int baseSpacing, int baseSeparation, RandomSpreadType spreadType, int salt) {
         super(Vec3i.ZERO, FrequencyReductionMethod.DEFAULT, 1.0F, salt, Optional.empty(),
@@ -129,18 +134,34 @@ public class ConfigDrivenRandomSpreadPlacement extends RandomSpreadStructurePlac
         this.spreadType = spreadType;
     }
 
+    /** Returns the configured base spacing before the spawn-rate multiplier is applied.
+     *
+     * @return base spacing in chunks
+     */
     public int getBaseSpacing() {
         return baseSpacing;
     }
 
+    /** Returns the configured minimum separation between structures.
+     *
+     * @return base separation in chunks
+     */
     public int getBaseSeparation() {
         return baseSeparation;
     }
 
+    /** Returns the random seed salt used to place structures.
+     *
+     * @return placement salt
+     */
     public int getSalt() {
         return salt;
     }
 
+    /** Returns the distribution rule used within each candidate structure region.
+     *
+     * @return the random spread type
+     */
     public RandomSpreadType getSpreadType() {
         return spreadType;
     }
@@ -170,6 +191,8 @@ public class ConfigDrivenRandomSpreadPlacement extends RandomSpreadStructurePlac
 
     /**
      * Calculates the effective separation to ensure spacing > separation.
+     *
+     * @return config-adjusted minimum separation in chunks
      */
     private int getEffectiveSeparation() {
         int spacing = getEffectiveSpacing();
@@ -181,6 +204,11 @@ public class ConfigDrivenRandomSpreadPlacement extends RandomSpreadStructurePlac
      * <p>
      * This overrides the parent method to use {@link #getEffectiveSpacing()} instead
      * of the fixed base spacing, allowing the config to control structure density.
+     *
+     * @param seed world seed used to choose the candidate structure chunk
+     * @param sourceX source chunk x coordinate
+     * @param sourceZ source chunk z coordinate
+     * @return potential structure chunk selected using the config-adjusted spacing
      */
     public ChunkPos getPotentialStructureChunk(long seed, int sourceX, int sourceZ) {
         int spacing = getEffectiveSpacing();
@@ -200,6 +228,11 @@ public class ConfigDrivenRandomSpreadPlacement extends RandomSpreadStructurePlac
      * Determines whether the given chunk is a placement chunk for this structure.
      * <p>
      * Uses config-adjusted spacing via {@link #getPotentialStructureChunk(long, int, int)}.
+     *
+     * @param state structure-generation state supplying the world seed
+     * @param x candidate chunk x coordinate
+     * @param z candidate chunk z coordinate
+     * @return whether the candidate chunk is the selected placement chunk
      */
     @Override
     protected boolean isPlacementChunk(ChunkGeneratorStructureState state, int x, int z) {
@@ -209,6 +242,8 @@ public class ConfigDrivenRandomSpreadPlacement extends RandomSpreadStructurePlac
 
     /**
      * Returns the registered placement type for this custom placement.
+     *
+     * @return registered config-driven random-spread placement type
      */
     @Override
     public @NotNull StructurePlacementType<?> type() {

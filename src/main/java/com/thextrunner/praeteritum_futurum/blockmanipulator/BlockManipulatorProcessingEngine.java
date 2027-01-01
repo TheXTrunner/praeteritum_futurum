@@ -5,6 +5,7 @@ import com.thextrunner.praeteritum_futurum.block.GridDirection;
 import com.thextrunner.praeteritum_futurum.block.RelativeSide;
 import com.thextrunner.praeteritum_futurum.block.custom.MachineFrameworkBlock;
 import com.thextrunner.praeteritum_futurum.block.entity.MachineFrameworkBlockEntity;
+import com.thextrunner.praeteritum_futurum.api.module.ModuleObserverEvents;
 import com.thextrunner.praeteritum_futurum.item.ModItems;
 import com.thextrunner.praeteritum_futurum.item.custom.BlockManipulatorModuleItem;
 import com.thextrunner.praeteritum_futurum.item.custom.FilterModuleItem;
@@ -31,6 +32,7 @@ public final class BlockManipulatorProcessingEngine {
 
     private static final Logger LOGGER = LogUtils.getLogger();
 
+    /** Prevents construction of this static processing coordinator. */
     private BlockManipulatorProcessingEngine() {
     }
 
@@ -73,9 +75,9 @@ public final class BlockManipulatorProcessingEngine {
             for (Direction dir : Direction.values()) {
                 BlockManipulatorModuleItem.ManipulatorMode mode = modes.get(dir);
                 if (mode != BlockManipulatorModuleItem.ManipulatorMode.DISABLED) {
-                    int adjacentSlot = getAdjacentSlotByDirection(slotIndex, dir);
+                    int adjacentSlot = getAdjacentSlotByDirection(slotIndex, dir, blockEntity);
                     ItemStack adjacentModule = adjacentSlot >= 0
-                            && adjacentSlot < MachineFrameworkBlockEntity.GRID_SIZE
+                            && adjacentSlot < moduleHandler.getSlots()
                             ? moduleHandler.getStackInSlot(adjacentSlot)
                             : ItemStack.EMPTY;
                     LOGGER.info("[BLOCK MANIPULATOR]   Direction {}: mode={}, adjSlot={}, adjModule={}",
@@ -139,8 +141,11 @@ public final class BlockManipulatorProcessingEngine {
                     LOGGER.info("[BLOCK MANIPULATOR]   Breaking block at worldDir {} into inventory slots {}",
                             ioWorldDir, breakSlots);
                 }
+                BlockPos targetPos = pos.relative(ioWorldDir);
+                BlockState before = level.getBlockState(targetPos);
                 BlockManipulatorBreakingEngine.breakBlockInSlots(
                         level, pos, blockEntity, itemHandler, breakSlots, slotIndex, ioModuleSlot, ioWorldDir);
+                recordEventIfTargetChanged(level, targetPos, before, blockEntity, slotIndex);
             } else if (faceMode == IoModuleItem.FaceMode.OUTPUT) {
                 int targetSlot = findPlacementSourceSlot(blockEntity, itemHandler, placeSlots, slotIndex, ioModuleSlot);
                 if (targetSlot < 0) {
@@ -153,8 +158,11 @@ public final class BlockManipulatorProcessingEngine {
                     LOGGER.info("[BLOCK MANIPULATOR]   Placing block at worldDir {} from inventory slot {}",
                             ioWorldDir, targetSlot);
                 }
+                BlockPos targetPos = pos.relative(ioWorldDir);
+                BlockState before = level.getBlockState(targetPos);
                 BlockManipulatorPlacementEngine.placeBlockFromSlot(
                         level, pos, blockEntity, itemHandler, targetSlot, ioWorldDir);
+                recordEventIfTargetChanged(level, targetPos, before, blockEntity, slotIndex);
             } else if (faceMode == IoModuleItem.FaceMode.OPEN) {
                 int placeSlot = findPlacementSourceSlot(blockEntity, itemHandler, placeSlots, slotIndex, ioModuleSlot);
                 if (placeSlot >= 0) {
@@ -162,18 +170,39 @@ public final class BlockManipulatorProcessingEngine {
                         LOGGER.info("[BLOCK MANIPULATOR]   OPEN mode: placing at worldDir {} from slot {}",
                                 ioWorldDir, placeSlot);
                     }
+                    BlockPos targetPos = pos.relative(ioWorldDir);
+                    BlockState before = level.getBlockState(targetPos);
                     BlockManipulatorPlacementEngine.placeBlockFromSlot(
                             level, pos, blockEntity, itemHandler, placeSlot, ioWorldDir);
+                    recordEventIfTargetChanged(level, targetPos, before, blockEntity, slotIndex);
                 }
                 if (!breakSlots.isEmpty()) {
                     if (logDebug) {
                         LOGGER.info("[BLOCK MANIPULATOR]   OPEN mode: breaking at worldDir {} into slots {}",
                                 ioWorldDir, breakSlots);
                     }
+                    BlockPos targetPos = pos.relative(ioWorldDir);
+                    BlockState before = level.getBlockState(targetPos);
                     BlockManipulatorBreakingEngine.breakBlockInSlots(
                             level, pos, blockEntity, itemHandler, breakSlots, slotIndex, ioModuleSlot, ioWorldDir);
+                    recordEventIfTargetChanged(level, targetPos, before, blockEntity, slotIndex);
                 }
             }
+        }
+    }
+
+    /** Signals the module Observer only when the processed target's state changed.
+     *
+     * @param level world containing the target
+     * @param targetPos processed block position
+     * @param before target state captured before the operation
+     * @param blockEntity machine containing the module
+     * @param slotIndex module-grid slot whose Observer should be signaled
+     */
+    private static void recordEventIfTargetChanged(Level level, BlockPos targetPos, BlockState before,
+                                                   MachineFrameworkBlockEntity blockEntity, int slotIndex) {
+        if (!before.equals(level.getBlockState(targetPos))) {
+            ModuleObserverEvents.recordSuccessfulEvent(blockEntity, slotIndex);
         }
     }
 
@@ -182,15 +211,13 @@ public final class BlockManipulatorProcessingEngine {
     // ========================================================================
 
     /** Returns the adjacent grid slot in a 2D module direction, or {@code -1} at an edge. */
-    private static int getAdjacentSlotByDirection(int slotIndex, Direction dir) {
-        int row = slotIndex / MachineFrameworkBlockEntity.GRID_WIDTH;
-        int col = slotIndex % MachineFrameworkBlockEntity.GRID_WIDTH;
+    private static int getAdjacentSlotByDirection(int slotIndex, Direction dir,
+                                                  MachineFrameworkBlockEntity blockEntity) {
         return switch (dir) {
-            case UP -> row > 0 ? slotIndex - MachineFrameworkBlockEntity.GRID_WIDTH : -1;
-            case DOWN -> row < MachineFrameworkBlockEntity.GRID_ROWS - 1
-                    ? slotIndex + MachineFrameworkBlockEntity.GRID_WIDTH : -1;
-            case WEST -> col > 0 ? slotIndex - 1 : -1;
-            case EAST -> col < MachineFrameworkBlockEntity.GRID_WIDTH - 1 ? slotIndex + 1 : -1;
+            case UP -> blockEntity.getGridLayout().getAdjacentSlotIndex(slotIndex, GridDirection.UP);
+            case DOWN -> blockEntity.getGridLayout().getAdjacentSlotIndex(slotIndex, GridDirection.DOWN);
+            case WEST -> blockEntity.getGridLayout().getAdjacentSlotIndex(slotIndex, GridDirection.LEFT);
+            case EAST -> blockEntity.getGridLayout().getAdjacentSlotIndex(slotIndex, GridDirection.RIGHT);
             default -> -1;
         };
     }
@@ -207,10 +234,11 @@ public final class BlockManipulatorProcessingEngine {
     ) {
         ItemStackHandler moduleHandler = blockEntity.getModuleHandler();
         int firstAdjacentIo = -1;
-        for (GridDirection gridDirection : GridDirection.getAdjacentDirectionsInSlotOrder(slotIndex)) {
+        for (GridDirection gridDirection : GridDirection.getAdjacentDirectionsInSlotOrder(
+                slotIndex, blockEntity.getGridLayout())) {
             Direction direction = toDirection(gridDirection);
-            int adjacentSlot = gridDirection.getAdjacentSlotIndex(slotIndex);
-            if (adjacentSlot < 0 || adjacentSlot >= MachineFrameworkBlockEntity.GRID_SIZE) {
+            int adjacentSlot = gridDirection.getAdjacentSlotIndex(slotIndex, blockEntity.getGridLayout());
+            if (adjacentSlot < 0 || adjacentSlot >= moduleHandler.getSlots()) {
                 continue;
             }
             if (moduleHandler.getStackInSlot(adjacentSlot).is(ModItems.IO_MODULE.get())) {
@@ -233,7 +261,7 @@ public final class BlockManipulatorProcessingEngine {
         List<Integer> slots = new ArrayList<>();
         ItemStackHandler moduleHandler = blockEntity.getModuleHandler();
         for (int adj : blockEntity.getAdjacentSlots(slotIndex)) {
-            if (adj >= 0 && adj < MachineFrameworkBlockEntity.GRID_SIZE
+            if (adj >= 0 && adj < moduleHandler.getSlots()
                     && moduleHandler.getStackInSlot(adj).is(ModItems.INVENTORY_MODULE.get())) {
                 slots.add(adj);
             }
@@ -250,10 +278,11 @@ public final class BlockManipulatorProcessingEngine {
     ) {
         List<Integer> slots = new ArrayList<>();
         ItemStackHandler moduleHandler = blockEntity.getModuleHandler();
-        for (GridDirection gridDirection : GridDirection.getAdjacentDirectionsInSlotOrder(slotIndex)) {
+        for (GridDirection gridDirection : GridDirection.getAdjacentDirectionsInSlotOrder(
+                slotIndex, blockEntity.getGridLayout())) {
             Direction direction = toDirection(gridDirection);
-            int adjacentSlot = gridDirection.getAdjacentSlotIndex(slotIndex);
-            if (adjacentSlot >= 0 && adjacentSlot < MachineFrameworkBlockEntity.GRID_SIZE
+            int adjacentSlot = gridDirection.getAdjacentSlotIndex(slotIndex, blockEntity.getGridLayout());
+            if (adjacentSlot >= 0 && adjacentSlot < moduleHandler.getSlots()
                     && moduleHandler.getStackInSlot(adjacentSlot).is(ModItems.INVENTORY_MODULE.get())
                     && modes.get(direction) == mode) {
                 slots.add(adjacentSlot);
@@ -262,6 +291,11 @@ public final class BlockManipulatorProcessingEngine {
         return slots;
     }
 
+    /** Converts a two-dimensional machine-grid direction to its world-axis direction.
+     *
+     * @param direction grid direction to convert
+     * @return corresponding world direction
+     */
     private static Direction toDirection(GridDirection direction) {
         return switch (direction) {
             case UP -> Direction.UP;
@@ -271,7 +305,15 @@ public final class BlockManipulatorProcessingEngine {
         };
     }
 
-    /** Finds the first configured, filter-allowed placement slot containing a block item. */
+    /** Finds the first block-item stack allowed by the selected manipulator, IO, and inventory filters.
+     *
+     * @param blockEntity machine containing the modules and inventory
+     * @param itemHandler machine inventory handler
+     * @param inventorySlots configured placement slots in priority order
+     * @param manipulatorModuleSlot grid slot containing the Block Manipulator
+     * @param ioModuleSlot selected IO Module grid slot
+     * @return eligible source inventory slot, or {@code -1} if none is available
+     */
     private static int findPlacementSourceSlot(MachineFrameworkBlockEntity blockEntity,
                                                ItemStackHandler itemHandler,
                                                List<Integer> inventorySlots,

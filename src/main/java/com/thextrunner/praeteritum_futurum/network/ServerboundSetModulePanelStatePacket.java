@@ -71,7 +71,8 @@ public record ServerboundSetModulePanelStatePacket(BlockPos blockPos, int module
             ModulePacketHandler.MachineMenuContext machineContext =
                     ModulePacketHandler.getOpenMachineMenuContext(player, packet.blockPos());
             if (machineContext == null
-                    || packet.moduleSlot() < 0 || packet.moduleSlot() >= MachineFrameworkBlockEntity.GRID_SIZE) {
+                    || packet.moduleSlot() < 0
+                    || packet.moduleSlot() >= machineContext.blockEntity().getGridSize()) {
                 return;
             }
             MachineInfoMenu menu = machineContext.menu();

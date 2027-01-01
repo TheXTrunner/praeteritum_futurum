@@ -23,6 +23,10 @@ import net.neoforged.neoforge.registries.DeferredRegister;
  */
 public class ModStructurePlacements {
 
+    /** Creates the structure placement registration holder. */
+    public ModStructurePlacements() {
+    }
+
     /**
      * Deferred register for structure placement types.
      * <p>

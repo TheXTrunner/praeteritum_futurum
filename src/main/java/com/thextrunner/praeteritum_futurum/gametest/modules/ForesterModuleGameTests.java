@@ -39,12 +39,21 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
+/** GameTests for Forester links, tree recognition, harvesting limits, and output delivery. */
 @PrefixGameTestTemplate(false)
 public class ForesterModuleGameTests {
     private static final String TEST_TEMPLATE = "ruined_outpost";
     private static final String TEST_NAMESPACE = "praeteritum_futurum";
     private static final int FORESTER_SLOT = 13;
 
+    /** Creates the Forester Module GameTest suite. */
+    public ForesterModuleGameTests() {
+    }
+
+    /** Checks Forester is a logistics module and advertises its supported redstone-control sources.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void foresterIsLogisticsOnlyAndSupportsRedstoneSourceBadges(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -76,6 +85,10 @@ public class ForesterModuleGameTests {
         helper.succeed();
     }
 
+    /** Checks Forester module data round-trips through machine save and load without duplicate channels.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void foresterChannelsAreSavedAndRestoredOnceAsLogisticsModule(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -116,6 +129,10 @@ public class ForesterModuleGameTests {
         helper.succeed();
     }
 
+    /** Checks Forester exposes per-direction input and output link modes.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void foresterExposesConfigurableInputAndOutputModes(GameTestHelper helper) {
         ForesterModuleItem forester = ModItems.FORESTER_MODULE.get();
@@ -143,6 +160,54 @@ public class ForesterModuleGameTests {
         helper.succeed();
     }
 
+    /** Checks Forester link modes are cleared when the adjacent module type is incompatible.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
+    @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
+    public static void foresterModesMatchAdjacentModuleTypes(GameTestHelper helper) {
+        MachineFrameworkBlockEntity machine = createMachine(helper);
+        if (machine == null) return;
+
+        ForesterModuleItem forester = ModItems.FORESTER_MODULE.get();
+        ItemStack stack = new ItemStack(forester);
+        machine.getModuleHandler().setStackInSlot(FORESTER_SLOT, stack);
+        int inventorySlot = GridDirection.LEFT.getAdjacentSlotIndex(FORESTER_SLOT);
+        int ioSlot = GridDirection.RIGHT.getAdjacentSlotIndex(FORESTER_SLOT);
+        machine.getModuleHandler().setStackInSlot(inventorySlot, new ItemStack(ModItems.INVENTORY_MODULE.get()));
+        machine.getModuleHandler().setStackInSlot(ioSlot, new ItemStack(ModItems.IO_MODULE.get()));
+
+        forester.toggleDirectionMode(stack, GridDirection.LEFT, machine, FORESTER_SLOT, false);
+        if (forester.getSlotModes(stack).get(GridDirection.LEFT) != ForesterModuleItem.SlotMode.OUTPUT) {
+            helper.fail("Forester should offer OUTPUT, not INPUT, for an adjacent Inventory Module");
+            return;
+        }
+        forester.toggleDirectionMode(stack, GridDirection.LEFT, machine, FORESTER_SLOT, false);
+        if (forester.getSlotModes(stack).get(GridDirection.LEFT) != ForesterModuleItem.SlotMode.DISABLED) {
+            helper.fail("Forester should allow disabling an Inventory Module output link");
+            return;
+        }
+
+        forester.toggleDirectionMode(stack, GridDirection.RIGHT, machine, FORESTER_SLOT, false);
+        if (forester.getSlotModes(stack).get(GridDirection.RIGHT) != ForesterModuleItem.SlotMode.INPUT) {
+            helper.fail("Forester should offer INPUT for an adjacent I/O Module");
+            return;
+        }
+
+        ProcessingModuleItem.setSlotMode(stack, GridDirection.LEFT, ForesterModuleItem.SlotMode.INPUT,
+                forester.getModuleConfigKey());
+        forester.validateDirectionConfig(stack, machine, FORESTER_SLOT);
+        if (forester.getSlotModes(stack).get(GridDirection.LEFT) != ForesterModuleItem.SlotMode.DISABLED) {
+            helper.fail("Forester should clear a saved INPUT mode on an Inventory Module");
+            return;
+        }
+        helper.succeed();
+    }
+
+    /** Checks Forester harvests through the configured open faces of an adjacent I/O Module.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void foresterHarvestsThroughOpenIoFaces(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -164,6 +229,10 @@ public class ForesterModuleGameTests {
         helper.succeed();
     }
 
+    /** Checks Forester does not pull candidate logs from unconfigured input directions.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void foresterUsesOnlyConfiguredInputDirections(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -192,6 +261,10 @@ public class ForesterModuleGameTests {
         helper.succeed();
     }
 
+    /** Checks registered recognition handles the generated dark-oak tree shape variants.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 200)
     public static void foresterHarvestsGeneratedDarkOakVariants(GameTestHelper helper) {
         ServerLevel level = (ServerLevel) helper.getLevel();
@@ -220,6 +293,10 @@ public class ForesterModuleGameTests {
         helper.succeed();
     }
 
+    /** Checks Forester recognizes a mangrove trunk supported by its root blocks.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void foresterHarvestsMangroveTrunkSupportedByRoots(GameTestHelper helper) {
         BlockPos root = helper.absolutePos(new BlockPos(8, 120, 8));
@@ -273,6 +350,10 @@ public class ForesterModuleGameTests {
         helper.succeed();
     }
 
+    /** Checks harvesting an azalea tree removes its leaves instead of leaving a canopy behind.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE, timeoutTicks = 200)
     public static void foresterHarvestsAzaleaCanopiesWithoutLeavingLeaves(GameTestHelper helper) {
         ServerLevel level = (ServerLevel) helper.getLevel();
@@ -311,6 +392,10 @@ public class ForesterModuleGameTests {
         helper.succeed();
     }
 
+    /** Checks ordinary tree harvesting clears recognized logs and queues their drops for delivery.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void foresterHarvestsAndQueuesOrdinaryTreeDrops(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -379,6 +464,10 @@ public class ForesterModuleGameTests {
         helper.succeed();
     }
 
+    /** Checks the Forester leaves a nearby player-built wooden structure untouched.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void foresterLeavesPlayerPlacedWoodenBuildUntouched(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -414,6 +503,10 @@ public class ForesterModuleGameTests {
         helper.succeed();
     }
 
+    /** Checks candidates exceeding configured vertical or horizontal scan bounds are rejected.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void foresterRefusesTreeComponentsBeyondScanBounds(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -450,6 +543,10 @@ public class ForesterModuleGameTests {
         helper.succeed();
     }
 
+    /** Checks tree recognition follows an acacia trunk whose logs bend away from its base.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void foresterHarvestsBentAcaciaTree(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -491,26 +588,34 @@ public class ForesterModuleGameTests {
         helper.succeed();
     }
 
+    /** Checks an added tree definition is used for recognition and harvesting.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void foresterUsesRegisteredTreeDefinition(GameTestHelper helper) {
         ResourceLocation definitionId = ResourceLocation.fromNamespaceAndPath(
                 TEST_NAMESPACE, "gametest_custom_tree");
         ForesterTreeDefinition definition = new ForesterTreeDefinition() {
+            /** Treats crimson stems as logs in this test-only tree definition. */
             @Override
             public boolean isLog(BlockState state) {
                 return state.is(Blocks.CRIMSON_STEM);
             }
 
+            /** Treats warped wart blocks as leaves for the registered-shape test. */
             @Override
             public boolean isLeaf(BlockState state) {
                 return state.is(Blocks.WARPED_WART_BLOCK);
             }
 
+            /** Treats crimson roots as additional harvestable parts of this fixture tree. */
             @Override
             public boolean isAdditionalTreePart(BlockState state) {
                 return state.is(Blocks.CRIMSON_ROOTS);
             }
 
+            /** Accepts only the fixture's single-log, single-leaf shape. */
             @Override
             public boolean matchesTree(ServerLevel level, BlockPos inputLog,
                                        Set<BlockPos> logs, Set<BlockPos> leaves) {
@@ -539,25 +644,33 @@ public class ForesterModuleGameTests {
         helper.succeed();
     }
 
+    /** Checks registered tree definitions cannot exceed the hard leaf-search radius limit.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void foresterTreeDefinitionsEnforceLeafSearchRadiusLimit(GameTestHelper helper) {
         ForesterTreeDefinition definition = new ForesterTreeDefinition() {
+            /** Uses crimson stem as the test log block. */
             @Override
             public boolean isLog(BlockState state) {
                 return state.is(Blocks.CRIMSON_STEM);
             }
 
+            /** Uses warped wart block as the test leaf block. */
             @Override
             public boolean isLeaf(BlockState state) {
                 return state.is(Blocks.WARPED_WART_BLOCK);
             }
 
+            /** Accepts any discovered shape so registration validation is the behavior under test. */
             @Override
             public boolean matchesTree(ServerLevel level, BlockPos inputLog,
                                        Set<BlockPos> logs, Set<BlockPos> leaves) {
                 return true;
             }
 
+            /** Requests a radius one above the registry's hard maximum to exercise rejection. */
             @Override
             public int maximumLeafSearchRadius() {
                 return ForesterTreeRegistry.HARD_MAX_LEAF_SEARCH_RADIUS + 1;
@@ -574,6 +687,10 @@ public class ForesterModuleGameTests {
         }
     }
 
+    /** Checks Forester does not harvest a tree until a compatible output inventory is linked.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void foresterRequiresAnOutputInventoryBeforeHarvesting(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -593,6 +710,10 @@ public class ForesterModuleGameTests {
         helper.succeed();
     }
 
+    /** Checks an occupied output queue prevents Forester from starting another harvest.
+     *
+     * @param helper GameTest fixture and assertion context
+     */
     @GameTest(template = TEST_TEMPLATE, templateNamespace = TEST_NAMESPACE)
     public static void foresterDoesNotHarvestWhenItsQueueIsOccupied(GameTestHelper helper) {
         MachineFrameworkBlockEntity machine = createMachine(helper);
@@ -614,6 +735,11 @@ public class ForesterModuleGameTests {
         helper.succeed();
     }
 
+    /** Places the Machine Framework fixture at a stable template-relative position.
+     *
+     * @param helper GameTest fixture and assertion context
+     * @return created machine, or {@code null} after recording a failure if creation fails
+     */
     private static MachineFrameworkBlockEntity createMachine(GameTestHelper helper) {
         BlockPos machinePos = helper.absolutePos(new BlockPos(1, 1, 1));
         helper.getLevel().setBlock(machinePos, ModBlocks.MACHINE_FRAMEWORK.get().defaultBlockState(), 3);
@@ -624,6 +750,13 @@ public class ForesterModuleGameTests {
         return machine;
     }
 
+    /** Installs a Forester, its front-side input I/O, and optionally its linked output inventory.
+     *
+     * @param machine machine receiving the module and links
+     * @param forester Forester item implementation to configure
+     * @param withOutputInventory whether to link an Inventory Module in the output direction
+     * @return configured Forester stack installed in the machine
+     */
     private static ItemStack configureForester(MachineFrameworkBlockEntity machine,
                                                ForesterModuleItem forester, boolean withOutputInventory) {
         ItemStack foresterStack = new ItemStack(forester);
@@ -644,12 +777,23 @@ public class ForesterModuleGameTests {
         return foresterStack;
     }
 
+    /** Resolves the world block in front of the machine's current facing.
+     *
+     * @param machine machine whose facing determines the input target
+     * @param helper GameTest access to the machine's placed block state
+     * @return adjacent front-side block position
+     */
     private static BlockPos getInputTarget(MachineFrameworkBlockEntity machine, GameTestHelper helper) {
         Direction facing = helper.getLevel().getBlockState(machine.getBlockPos())
                 .getValue(MachineFrameworkBlock.FACING);
         return machine.getBlockPos().relative(facing);
     }
 
+    /** Builds the compact oak-tree shape used by Forester harvest tests.
+     *
+     * @param helper GameTest access to the world
+     * @param root base log position of the tree
+     */
     private static void placeSimpleOakTree(GameTestHelper helper, BlockPos root) {
         helper.getLevel().setBlock(root.below(), Blocks.DIRT.defaultBlockState(), 3);
         for (int height = 0; height < 3; height++) {
@@ -661,6 +805,12 @@ public class ForesterModuleGameTests {
         }
     }
 
+    /** Totals matching items across all slots in a handler.
+     *
+     * @param handler inventory to inspect
+     * @param item item type to count
+     * @return total matching stack count
+     */
     private static int countItem(ItemStackHandler handler, net.minecraft.world.item.Item item) {
         int count = 0;
         for (int slot = 0; slot < handler.getSlots(); slot++) {
@@ -670,6 +820,12 @@ public class ForesterModuleGameTests {
         return count;
     }
 
+    /** Checks whether any handler slot contains the requested item.
+     *
+     * @param handler inventory to inspect
+     * @param item item type to find
+     * @return whether at least one slot contains the item
+     */
     private static boolean containsItem(ItemStackHandler handler, net.minecraft.world.item.Item item) {
         for (int slot = 0; slot < handler.getSlots(); slot++) {
             if (handler.getStackInSlot(slot).is(item)) return true;
